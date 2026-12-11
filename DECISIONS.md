@@ -241,3 +241,56 @@ bloquea el COMMIT, WAL no).
 - Mutaciones con `POST` desde otro `Origin` → 403 (`assertSameOrigin`), además de `sameSite=lax`.
 
 **Pendiente.** Sin límite de intentos de login en esta fase; se evalúa junto con el despliegue (fase 9).
+
+## D-021 · Catálogo y ajustes de la fase 2 (2026-12-11)
+**Decisión.**
+- **Precios de demostración.** Ni el zip de marca ni los PDF del cliente traen lista de precios. Los nombres de las
+  líneas salen de las carpetas de la sesión de fotos («01 copa rosinelda» … «20 late frio» y el arte «Mocaccino»);
+  sabores, conos y toppings se añaden sin foto para cubrir las categorías que nombran las bases. Los precios del seed
+  (`src/db/seed-catalog.ts`, 9 categorías y 37 productos) son valores de demostración en centavos; el administrador
+  los cambia desde el panel y el seed nunca los sobrescribe.
+- **Versión.** `products.version` sube solo si cambia precio, nombre, categoría o estado (`VERSIONED_FIELDS`, D-011);
+  descripción e imagen no la mueven, así que editarlas no invalida un cobro en curso. Un PATCH que no cambia nada no
+  escribe. `settings.version` sube solo si cambia la tasa.
+- **Concurrencia optimista.** Editar un producto o el IVA exige `expectedVersion`; si no coincide → 409
+  `PRODUCT_CHANGED` / `SETTINGS_CHANGED`. La comprobación y el `UPDATE … WHERE version = ?` van en la misma UoW.
+  Dos ediciones de descripción o imagen sobre la misma versión no se detectan (no suben versión): gana la última.
+- **Sin borrado físico.** No hay `DELETE` de productos ni categorías: se desactivan (`sale_items` los referencia).
+  Una categoría inactiva oculta sus productos en la caja sin tocar su `active` (`isSellable`). El slug de la
+  categoría no cambia al renombrarla (enlaces del sitio estables).
+- **Nombres únicos sin distinguir mayúsculas** (ASCII, `lower()` de SQLite) por categoría, además del `UNIQUE` del esquema.
+- **Lecturas sin caché.** Panel, caja y `GET /api/catalog/*` leen Turso en cada petición (sin `use cache`, D-003);
+  tras guardar, el cliente llama a `router.refresh()`. La caja muestra ya la lista de productos vendibles con su
+  precio (solo lectura; el cobro es de la fase 4) para demostrar M1 «se refleja de inmediato en el POS».
+- **Permisos.** `catalog.manage` y `settings.manage` para escribir; `catalog.read` para listar vendibles;
+  `?scope=all` (incluye inactivos) exige `catalog.manage`. `GET /api/settings` está abierto a todo el personal
+  (la caja necesita el IVA). Las páginas de administración siguen el patrón de la fase 1 (`getPageAccess(["ADMIN"])`).
+- **Imágenes de producto.** Solo se aceptan URL de nuestro `ImageStorage` (`owns(url)`; R7: nada de hosts ajenos).
+  La subida se valida por la firma de bytes (JPEG, PNG, WebP; nunca SVG) y por tamaño ≤ 4 MB (el límite de cuerpo de
+  Vercel Functions es 4,5 MB) y se guarda tal cual, sin recomprimir. Una foto subida y no guardada queda huérfana en
+  el almacén (aceptado; limpieza fuera de alcance).
+
+## D-022 · Selección de `ImageStorage` por entorno y respaldo `/uploads` (2026-12-11)
+**Decisión.** `resolveImageStorageMode(env)` (`src/shared/images/config.ts`):
+- con `BLOB_READ_WRITE_TOKEN` → `VercelBlobStorage` (público, nombre fijo, sobrescribe: el seed es repetible);
+- sin token en Vercel producción (`VERCEL_ENV=production`) → `instrumentation.ts` lanza `ImageStorageConfigError`
+  al arrancar. Comprobado: `next build` con ese entorno termina bien (la comprobación no corre al compilar) y
+  `next start` responde 500 a toda petición;
+- sin token en otro despliegue de Vercel (preview) → las subidas fallan con ese mismo error (el disco es de solo
+  lectura), el resto funciona;
+- fuera de Vercel → `LocalDevStorage` en `public/uploads/` (ignorado). `pnpm seed` contra una base remota exige el
+  token; Playwright fija `BLOB_READ_WRITE_TOKEN=""` y `e2e-db` usa `LocalDevStorage` para que las pruebas nunca
+  escriban en un almacén real.
+
+**Respaldo `/uploads`.** Comprobado: `next start` solo sirve los archivos de `public/` que existían **al arrancar**;
+una foto subida después devolvía 404 hasta reiniciar. `src/app/uploads/[...path]/route.ts` lee de
+`public/uploads/` cuando el modo es `local-dev` (si no, 404), con nombres saneados y solo extensiones de imagen. Es
+público como las imágenes que sirve y está fuera de `src/app/api` porque es contenido estático, no una API: por eso
+no lo recorre la meta-prueba de guardias ni amplía su lista blanca. En `next dev` y con Blob no interviene.
+
+## D-023 · `sharp` como dependencia de desarrollo (2026-12-11)
+`scripts/prepare-images.ts` usa `sharp` **0.35.6** (fijada sin caret), publicada el 2026-11-28 (`pnpm view sharp
+time`): supera la ventana de antigüedad mínima de 24 h (D-016) y es la misma versión que ya instala Next como
+dependencia opcional, así que el lockfile no añade binarios nuevos. Solo `devDependencies`: la app no transforma
+imágenes en tiempo de ejecución. El script necesita el comando `unzip` del sistema; extrae solo las entradas
+elegidas a un directorio temporal del sistema (fuera del repositorio) y lo borra al terminar.

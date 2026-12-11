@@ -75,6 +75,21 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
     `app/api` usa `handleRoute` y llama a `requireRole`/`requireUser`/`requirePermission`, salvo la lista blanca
     justificada (login, logout).
 
+## Fase 2 (catálogo, IVA, imágenes)
+- Unitarias: `catalog.test.ts` (campos que suben versión, `isSellable`, DTO Zod de productos y categorías, precio vía
+  `Money`, `parseIdParam`), `iva.test.ts` (15 % por defecto, parseo/formato de porcentaje, DTO), `images.test.ts`
+  (firmas, límite de 4 MB, modo de almacenamiento por entorno, fallo de arranque, adaptadores, respaldo `/uploads`),
+  `image-selection.test.ts` (exclusiones `._*`/videos/fuentes/PDF, presupuesto ~5 MB del manifiesto).
+- Integración: `catalog.test.ts` ejecuta los `route.ts` reales (solo se sustituyen la lectura de cookies del DAL y el
+  contenedor): matriz anónimo/cajero/admin con 401/403 sin escrituras/2xx, CRUD y desactivación por la UoW, versión,
+  409 por versión obsoleta y edición concurrente (gana una), duplicados, URL de imagen ajena, rollback con fallo
+  inyectado tras el `UPDATE`, subidas con `FakeImageStorage`, IVA. `seed.test.ts`: catálogo con fotos, segunda
+  ejecución sin cambios ni subidas, precios editados conservados, rollback total ante un fallo a mitad de
+  transacción, fallo de subida antes de escribir.
+- E2E (`e2e/catalog.spec.ts`, desktop y Pixel 7): crear con foto, editar precio y verlo al recargar en panel y caja;
+  desactivar/reactivar; precio inválido; IVA solo por admin y visible en la caja; cajero con «Acceso denegado» y 403
+  por `fetch` directo en cada escritura; nombre y rol visibles en la cabecera.
+
 ## E2E críticos
 1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).
 2. Venta completa en efectivo → factura → stock descontado → panel actualizado.
@@ -113,3 +128,9 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-11 | 1 | `pnpm test:int` | ✅ 163/163 (7 archivos: schema-constraints, uow, local-write-lock, local-write-cross-process, reader-blocked-commit, auth, seed) |
 | 2026-12-11 | 1 | `pnpm build` | ✅ exit 0 |
 | 2026-12-11 | 1 | `pnpm e2e` | ✅ 20/20 (10 pruebas × desktop y Pixel 7, base `data/e2e.db`) |
+| 2026-12-11 | 2 | `pnpm lint` | ✅ exit 0 |
+| 2026-12-11 | 2 | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-11 | 2 | `pnpm test` | ✅ 225/225 (12 archivos; nuevos: catalog, iva, images, image-selection) |
+| 2026-12-11 | 2 | `pnpm test:int` | ✅ 195/195 (8 archivos; nuevo: catalog; seed ampliado) |
+| 2026-12-11 | 2 | `pnpm build` | ✅ exit 0 (también con `VERCEL_ENV=production` sin token: el fallo es al arrancar, D-022) |
+| 2026-12-11 | 2 | `pnpm e2e` | ✅ 36/36 (18 pruebas × desktop y Pixel 7) |
