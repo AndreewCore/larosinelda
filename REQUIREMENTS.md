@@ -32,7 +32,7 @@ Estado: ⬜ pendiente · 🟨 en progreso · ✅ cumplido (con la prueba que lo 
 | R8 | Tokens solo en variables de entorno, nunca en el repo. | 0 | ✅ `.env*` ignorado; `.env.example` sin valores |
 | R9 | Seed: catálogo, insumos, recetas, usuarios. Credenciales en README. | 1–3 | ⬜ |
 | R10 | Responsive celular y computador. | 8 | ⬜ |
-| R11 | Vibe Pack: logo SVG + paleta de 3 HEX como base del diseño; micro-interacción implementada. | 8 | ⬜ |
+| R11 | Vibe Pack: logo SVG + paleta oficial como base del diseño; micro-interacción implementada. Las bases hablan de 3 HEX; la guía del cliente fija 7 (D-018). | 0, 8 | 🟨 logo, 7 tokens y Open Sans aplicados (`brand-contrast.test.ts`); micro-interacción pendiente (fase 8) |
 
 ## Reglas técnicas aprobadas
 

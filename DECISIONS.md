@@ -88,10 +88,10 @@ Fotos reales del archivo de marca → `scripts/prepare-images.ts` → WebP (1600
 Desarrollo: Blob si hay token, si no `LocalDevStorage` en `public/uploads/` (ignorado). Pruebas:
 `FakeImageStorage`. Productos sin foto: `image_url = NULL` con placeholder neutro de marca.
 
-## D-015 · Tema provisional
+## D-015 · Tema provisional — **sustituida por D-018**
 Tres tokens `--brand-1/2/3` (provisionales del documento de marca: `#E81F76`, `#6BC4E8`, `#F5CE3E`), reemplazables
 por la paleta oficial del Vibe Pack (exactamente 3 HEX), logo en un único componente y micro-interacción en un
-único módulo.
+único módulo. *Los tres tokens provisionales ya no existen; ver D-018.*
 
 ## D-016 · Playwright fijado en 1.65.2 por política de antigüedad mínima de pnpm
 El CI falló en `pnpm install --frozen-lockfile` con `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`: Playwright 1.66.0
@@ -115,3 +115,39 @@ reciente y coincide con el entorno local (v26.13.0). Se alinea:
 - CI → `actions/setup-node` con `node-version: 26`.
 - `@types/node` → `26.6.11` exacto: 26.6.12 se publicó el 2026-12-10 11:38 UTC (menos de 24 h) y violaría la
   política de antigüedad mínima del CI (D-016). Se deduplicó el lockfile para que `@types/ws` no arrastre 26.6.12.
+
+## D-018 · Identidad visual oficial: logo SVG, paleta de 7 colores y Open Sans (2026-12-11)
+**Contexto.** El cliente entregó «Guía visual · La Rosinelda» (PDF), el logo `rosinelda_logo_Color.svg` y
+`MyriadPro-Bold.otf`. La guía fija **7 colores** del logo con HEX exactos y Myriad Pro como fuente, con Open Sans
+como respaldo si no se puede usar en la web. Las bases (sección 5) describen el Vibe Pack como logo SVG + paleta
+de **3** HEX + una micro-interacción, revelado en el stream de inauguración.
+
+**Decisión.**
+- Paleta: los 7 HEX de la guía son los únicos colores de marca del tema (`--brand-*` en `globals.css`, espejo en
+  `src/components/brand/tokens.ts`): marrón principal `#61340E` (títulos, texto, banner), marrón claro `#875C38`
+  (detalles, texto secundario), beige `#D9C090` (fondos suaves, tarjetas), rojo `#BB1F34` (botones, CTA), amarillo
+  `#FBD356` (resaltados, promociones), celeste `#7DCBE3` (fondos y detalles frescos), blanco `#FFFFFF` (fondo
+  principal, tarjetas). Se mapean a los tokens de shadcn: `primary` rojo/blanco, `secondary` beige/marrón,
+  `accent` amarillo/marrón, `foreground` marrón, `muted-foreground` marrón claro, `sidebar` marrón/blanco.
+- `muted` es un tinte `color-mix(in srgb, beige 30 %, blanco)` (≈ `#F4ECDE`), no un HEX nuevo: sobre beige
+  sólido el texto secundario (marrón claro) solo alcanza 3.29.
+- Contraste WCAG AA (verificado por `tests/unit/brand-contrast.test.ts`, que lee `globals.css`): el texto sobre
+  amarillo y celeste es siempre marrón principal (blanco: 1.44 y 1.82); marrón claro y rojo no van como texto sobre
+  beige (3.29 y 3.54); los botones rojos llevan texto blanco (6.25). Bordes de input y anillos de foco ≥ 3:1.
+- Sin modo oscuro: la guía no define colores oscuros y no se inventan. Si el Vibe Pack lo pide como
+  micro-interacción, se diseña en la fase 8 con estos mismos tokens.
+- Tipografía: Myriad Pro es comercial (Adobe) y no hay licencia web, así que **no se publica** (el `.otf` queda en
+  `assets-source/`, ignorado). Open Sans con `next/font/google` (coherente con D-005) en títulos, menús, botones y
+  texto. «Rosinelda» solo aparece como parte del logo, nunca como fuente.
+- Logo: `public/brand/rosinelda-logo.svg`, copia byte a byte del SVG entregado (sin optimizar: conserva su
+  manifiesto de procedencia C2PA, que cualquier reescritura invalidaría; 98 KB). `<BrandLogo/>` es el único
+  componente que lo muestra, con texto alternativo accesible.
+- Materiales fuente (PDF, `.otf`, vista previa JPEG, zips) en `assets-source/`; nunca se versionan.
+
+**Diferencia con las bases.** La guía oficial del cliente trae 7 colores, no 3. Se usa la guía porque es la
+fuente de la marca; si el Vibe Pack revelado en la inauguración trae 3 HEX distintos, se reconcilia en la fase 8 y
+se documenta aquí. La micro-interacción queda **pendiente** en `src/components/brand/interaction/` (fase 8): no
+se inventa antes de conocerla.
+
+**Consecuencias.** R11 pasa a «logo SVG + paleta oficial + micro-interacción». Cualquier color nuevo debe salir de
+estos tokens; la prueba de contraste falla si aparece un HEX fuera de la paleta en `:root`.

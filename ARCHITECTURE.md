@@ -171,5 +171,9 @@ Tras Zod estricto (campos ajenos al método se rechazan, no se ignoran):
   `assets/images/**` + `manifest.json`. El zip nunca entra al repositorio.
 - Producción: Vercel Blob (seed y panel); sin token en producción el arranque falla. Desarrollo local: Blob si
   hay token, si no `LocalDevStorage` en `public/uploads/` (ignorado por git). Pruebas: `FakeImageStorage`.
-- Tema: exactamente tres tokens `--brand-1/2/3` (provisionales `#E81F76`, `#6BC4E8`, `#F5CE3E`) mapeados a
-  los tokens de shadcn; `<BrandLogo/>` único; micro-interacción en `src/components/brand/interaction/`.
+- Tema (D-018): los 7 colores oficiales de la guía como `--brand-*` en `src/app/globals.css` (espejo en
+  `src/components/brand/tokens.ts`) mapeados a los tokens de shadcn; contraste AA comprobado por
+  `tests/unit/brand-contrast.test.ts`. Tipografía Open Sans (`next/font/google`); Myriad Pro no se publica.
+- Logo: `public/brand/rosinelda-logo.svg` mostrado solo por `<BrandLogo/>` (`src/components/brand/brand-logo.tsx`).
+- Micro-interacción del Vibe Pack: pendiente en `src/components/brand/interaction/` (fase 8).
+- Materiales fuente del cliente (PDF, `.otf`, JPEG, zips) en `assets-source/`, ignorado por git.
