@@ -1,0 +1,628 @@
+{
+  "widths": [
+    1600,
+    480
+  ],
+  "images": [
+    {
+      "id": "arts/banana-split/arte",
+      "kind": "art",
+      "group": "banana-split",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/ARTES FOTOGRÁFICOS/ARTES Rosinelda 1ra parte-02.jpg",
+      "variants": {
+        "480": {
+          "path": "arts/banana-split/arte-480.webp",
+          "width": 480,
+          "height": 600,
+          "bytes": 25920
+        },
+        "1600": {
+          "path": "arts/banana-split/arte-1600.webp",
+          "width": 1600,
+          "height": 2000,
+          "bytes": 120782
+        }
+      }
+    },
+    {
+      "id": "arts/copa-frisky/arte",
+      "kind": "art",
+      "group": "copa-frisky",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/ARTES FOTOGRÁFICOS/ARTES Rosinelda 1ra parte-01.jpg",
+      "variants": {
+        "480": {
+          "path": "arts/copa-frisky/arte-480.webp",
+          "width": 480,
+          "height": 600,
+          "bytes": 23802
+        },
+        "1600": {
+          "path": "arts/copa-frisky/arte-1600.webp",
+          "width": 1600,
+          "height": 2000,
+          "bytes": 116886
+        }
+      }
+    },
+    {
+      "id": "arts/copa-rosinelda/arte",
+      "kind": "art",
+      "group": "copa-rosinelda",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/ARTES FOTOGRÁFICOS/ARTES Rosinelda 1ra parte-06.jpg",
+      "variants": {
+        "480": {
+          "path": "arts/copa-rosinelda/arte-480.webp",
+          "width": 480,
+          "height": 600,
+          "bytes": 29250
+        },
+        "1600": {
+          "path": "arts/copa-rosinelda/arte-1600.webp",
+          "width": 1600,
+          "height": 2000,
+          "bytes": 159198
+        }
+      }
+    },
+    {
+      "id": "arts/crepes/arte",
+      "kind": "art",
+      "group": "crepes",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/ARTES FOTOGRÁFICOS/ARTES Rosinelda 2da parte-05.jpg",
+      "variants": {
+        "480": {
+          "path": "arts/crepes/arte-480.webp",
+          "width": 480,
+          "height": 600,
+          "bytes": 30376
+        },
+        "1600": {
+          "path": "arts/crepes/arte-1600.webp",
+          "width": 1600,
+          "height": 2000,
+          "bytes": 223854
+        }
+      }
+    },
+    {
+      "id": "arts/frozen-de-sabores/arte",
+      "kind": "art",
+      "group": "frozen-de-sabores",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/ARTES FOTOGRÁFICOS/ARTES Rosinelda 1ra parte-07.jpg",
+      "variants": {
+        "480": {
+          "path": "arts/frozen-de-sabores/arte-480.webp",
+          "width": 480,
+          "height": 600,
+          "bytes": 26508
+        },
+        "1600": {
+          "path": "arts/frozen-de-sabores/arte-1600.webp",
+          "width": 1600,
+          "height": 2000,
+          "bytes": 166758
+        }
+      }
+    },
+    {
+      "id": "arts/mocaccino/arte",
+      "kind": "art",
+      "group": "mocaccino",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/ARTES FOTOGRÁFICOS/ARTES Rosinelda 2da parte-09.jpg",
+      "variants": {
+        "480": {
+          "path": "arts/mocaccino/arte-480.webp",
+          "width": 480,
+          "height": 600,
+          "bytes": 22726
+        },
+        "1600": {
+          "path": "arts/mocaccino/arte-1600.webp",
+          "width": 1600,
+          "height": 2000,
+          "bytes": 129992
+        }
+      }
+    },
+    {
+      "id": "products/afogato/p1144877",
+      "kind": "product",
+      "group": "afogato",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/19 afogato/P1144877.jpg",
+      "variants": {
+        "480": {
+          "path": "products/afogato/p1144877-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 12168
+        },
+        "1600": {
+          "path": "products/afogato/p1144877-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 58606
+        }
+      }
+    },
+    {
+      "id": "products/banana-split/p1145977",
+      "kind": "product",
+      "group": "banana-split",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/06 banana split/P1145977.jpg",
+      "variants": {
+        "480": {
+          "path": "products/banana-split/p1145977-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 9504
+        },
+        "1600": {
+          "path": "products/banana-split/p1145977-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 46340
+        }
+      }
+    },
+    {
+      "id": "products/banana-split/p1145990",
+      "kind": "product",
+      "group": "banana-split",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/06 banana split/P1145990.jpg",
+      "variants": {
+        "480": {
+          "path": "products/banana-split/p1145990-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 15644
+        },
+        "1600": {
+          "path": "products/banana-split/p1145990-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 83006
+        }
+      }
+    },
+    {
+      "id": "products/copa-amor/p1146094",
+      "kind": "product",
+      "group": "copa-amor",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/03 copa amor/P1146094.jpg",
+      "variants": {
+        "480": {
+          "path": "products/copa-amor/p1146094-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 9496
+        },
+        "1600": {
+          "path": "products/copa-amor/p1146094-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 47486
+        }
+      }
+    },
+    {
+      "id": "products/copa-frisky/p1145865",
+      "kind": "product",
+      "group": "copa-frisky",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/10 copa frisky/P1145865.jpg",
+      "variants": {
+        "480": {
+          "path": "products/copa-frisky/p1145865-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 8692
+        },
+        "1600": {
+          "path": "products/copa-frisky/p1145865-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 42320
+        }
+      }
+    },
+    {
+      "id": "products/copa-mix/p1146137",
+      "kind": "product",
+      "group": "copa-mix",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/04 copa mix/P1146137.jpg",
+      "variants": {
+        "480": {
+          "path": "products/copa-mix/p1146137-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 9534
+        },
+        "1600": {
+          "path": "products/copa-mix/p1146137-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 51188
+        }
+      }
+    },
+    {
+      "id": "products/copa-payaso/p1146156",
+      "kind": "product",
+      "group": "copa-payaso",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/05 copa payaso/P1146156.jpg",
+      "variants": {
+        "480": {
+          "path": "products/copa-payaso/p1146156-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 9428
+        },
+        "1600": {
+          "path": "products/copa-payaso/p1146156-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 47524
+        }
+      }
+    },
+    {
+      "id": "products/copa-rosinelda/p1145962",
+      "kind": "product",
+      "group": "copa-rosinelda",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/01 copa rosinelda/P1145962.jpg",
+      "variants": {
+        "480": {
+          "path": "products/copa-rosinelda/p1145962-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 10290
+        },
+        "1600": {
+          "path": "products/copa-rosinelda/p1145962-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 52036
+        }
+      }
+    },
+    {
+      "id": "products/copa-tropical/p1146080",
+      "kind": "product",
+      "group": "copa-tropical",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/02 copa tropical/P1146080.jpg",
+      "variants": {
+        "480": {
+          "path": "products/copa-tropical/p1146080-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 10630
+        },
+        "1600": {
+          "path": "products/copa-tropical/p1146080-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 53378
+        }
+      }
+    },
+    {
+      "id": "products/copa-tropical/p1146082",
+      "kind": "product",
+      "group": "copa-tropical",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/02 copa tropical/P1146082.jpg",
+      "variants": {
+        "480": {
+          "path": "products/copa-tropical/p1146082-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 9718
+        },
+        "1600": {
+          "path": "products/copa-tropical/p1146082-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 48762
+        }
+      }
+    },
+    {
+      "id": "products/crepes/p1146006",
+      "kind": "product",
+      "group": "crepes",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/16 crepes/P1146006.jpg",
+      "variants": {
+        "480": {
+          "path": "products/crepes/p1146006-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 13010
+        },
+        "1600": {
+          "path": "products/crepes/p1146006-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 88310
+        }
+      }
+    },
+    {
+      "id": "products/desayuno/p1160659",
+      "kind": "product",
+      "group": "desayuno",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/18 desayuno/P1160659.jpg",
+      "variants": {
+        "480": {
+          "path": "products/desayuno/p1160659-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 13940
+        },
+        "1600": {
+          "path": "products/desayuno/p1160659-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 66754
+        }
+      }
+    },
+    {
+      "id": "products/duraznos-con-crema/p1146166",
+      "kind": "product",
+      "group": "duraznos-con-crema",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/08 duraznos con crema/P1146166.jpg",
+      "variants": {
+        "480": {
+          "path": "products/duraznos-con-crema/p1146166-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 9756
+        },
+        "1600": {
+          "path": "products/duraznos-con-crema/p1146166-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 47394
+        }
+      }
+    },
+    {
+      "id": "products/ensalada-de-frutas/p1144718",
+      "kind": "product",
+      "group": "ensalada-de-frutas",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/09 ensalada de frutas/P1144718.jpg",
+      "variants": {
+        "480": {
+          "path": "products/ensalada-de-frutas/p1144718-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 13048
+        },
+        "1600": {
+          "path": "products/ensalada-de-frutas/p1144718-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 77414
+        }
+      }
+    },
+    {
+      "id": "products/fresas-con-crema/p1146045",
+      "kind": "product",
+      "group": "fresas-con-crema",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/07 fresas con crema/P1146045.jpg",
+      "variants": {
+        "480": {
+          "path": "products/fresas-con-crema/p1146045-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 9548
+        },
+        "1600": {
+          "path": "products/fresas-con-crema/p1146045-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 49192
+        }
+      }
+    },
+    {
+      "id": "products/frozen-de-sabores/p1144761",
+      "kind": "product",
+      "group": "frozen-de-sabores",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/11 Frozen de sabores/P1144761.jpg",
+      "variants": {
+        "480": {
+          "path": "products/frozen-de-sabores/p1144761-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 10464
+        },
+        "1600": {
+          "path": "products/frozen-de-sabores/p1144761-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 52940
+        }
+      }
+    },
+    {
+      "id": "products/granizado-natural/p1146110-granizados-de-sabores",
+      "kind": "product",
+      "group": "granizado-natural",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/13 Granizado natural/P1146110 Granizados de sabores.jpg",
+      "variants": {
+        "480": {
+          "path": "products/granizado-natural/p1146110-granizados-de-sabores-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 10322
+        },
+        "1600": {
+          "path": "products/granizado-natural/p1146110-granizados-de-sabores-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 51346
+        }
+      }
+    },
+    {
+      "id": "products/granizados-de-sabores/p1146120-granizados-de-sabores",
+      "kind": "product",
+      "group": "granizados-de-sabores",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/12 Granizados de sabores/P1146120 Granizados de sabores.jpg",
+      "variants": {
+        "480": {
+          "path": "products/granizados-de-sabores/p1146120-granizados-de-sabores-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 9258
+        },
+        "1600": {
+          "path": "products/granizados-de-sabores/p1146120-granizados-de-sabores-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 47790
+        }
+      }
+    },
+    {
+      "id": "products/helados-de-palo/p1144726",
+      "kind": "product",
+      "group": "helados-de-palo",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/14 Helados de palo/P1144726.jpg",
+      "variants": {
+        "480": {
+          "path": "products/helados-de-palo/p1144726-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 8358
+        },
+        "1600": {
+          "path": "products/helados-de-palo/p1144726-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 49212
+        }
+      }
+    },
+    {
+      "id": "products/helados-de-palo/p1144734",
+      "kind": "product",
+      "group": "helados-de-palo",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/14 Helados de palo/P1144734.jpg",
+      "variants": {
+        "480": {
+          "path": "products/helados-de-palo/p1144734-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 7540
+        },
+        "1600": {
+          "path": "products/helados-de-palo/p1144734-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 37636
+        }
+      }
+    },
+    {
+      "id": "products/late-frio/p1144848",
+      "kind": "product",
+      "group": "late-frio",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/20 late frio/P1144848.jpg",
+      "variants": {
+        "480": {
+          "path": "products/late-frio/p1144848-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 7596
+        },
+        "1600": {
+          "path": "products/late-frio/p1144848-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 35120
+        }
+      }
+    },
+    {
+      "id": "products/sanduches/p1144827",
+      "kind": "product",
+      "group": "sanduches",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/15 sanduches/P1144827.jpg",
+      "variants": {
+        "480": {
+          "path": "products/sanduches/p1144827-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 11988
+        },
+        "1600": {
+          "path": "products/sanduches/p1144827-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 59952
+        }
+      }
+    },
+    {
+      "id": "products/sanduches/p1144837",
+      "kind": "product",
+      "group": "sanduches",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/15 sanduches/P1144837.jpg",
+      "variants": {
+        "480": {
+          "path": "products/sanduches/p1144837-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 15262
+        },
+        "1600": {
+          "path": "products/sanduches/p1144837-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 104586
+        }
+      }
+    },
+    {
+      "id": "products/waffles/p1145909",
+      "kind": "product",
+      "group": "waffles",
+      "source": "Rosinelda /FOTOS DE PRODUCTO/fotografias exportadas/17 waffles/P1145909.jpg",
+      "variants": {
+        "480": {
+          "path": "products/waffles/p1145909-480.webp",
+          "width": 480,
+          "height": 269,
+          "bytes": 9688
+        },
+        "1600": {
+          "path": "products/waffles/p1145909-1600.webp",
+          "width": 1600,
+          "height": 898,
+          "bytes": 47286
+        }
+      }
+    },
+    {
+      "id": "sites/portada/principal",
+      "kind": "site",
+      "group": "portada",
+      "source": "Rosinelda /Copia de foto portada ROSINELDA v2.0-07.jpg",
+      "variants": {
+        "480": {
+          "path": "sites/portada/principal-480.webp",
+          "width": 480,
+          "height": 183,
+          "bytes": 13964
+        },
+        "1600": {
+          "path": "sites/portada/principal-1600.webp",
+          "width": 1600,
+          "height": 609,
+          "bytes": 77276
+        }
+      }
+    }
+  ]
+}

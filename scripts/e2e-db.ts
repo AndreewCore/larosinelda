@@ -1,9 +1,10 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { migrate } from "drizzle-orm/libsql/migrator";
-import { runSeed, seedConfigFromEnv } from "@/db/seed";
+import { fileSeedAssets, runSeed, seedConfigFromEnv } from "@/db/seed";
 import { ScryptPasswordHasher } from "@/modules/auth/infrastructure/scrypt-password-hasher";
 import { createDatabase } from "@/shared/db/client";
+import { LocalDevStorage } from "@/shared/images/adapters";
 
 /**
  * Prepares the end-to-end database before Playwright starts the server: the
@@ -17,8 +18,12 @@ async function main(): Promise<void> {
   const database = createDatabase({ url });
   try {
     await migrate(database.db, { migrationsFolder: "drizzle" });
-    const result = await runSeed(database, seedConfigFromEnv(process.env), new ScryptPasswordHasher());
-    console.log(`e2e database ready (${url}); users created: ${result.usersCreated.length}`);
+    const result = await runSeed(database, seedConfigFromEnv(process.env), new ScryptPasswordHasher(), {
+      // Always local: e2e must never write to a real Blob store.
+      images: new LocalDevStorage(),
+      assets: fileSeedAssets("assets/images"),
+    });
+    console.log(`e2e database ready (${url}); users created: ${result.usersCreated.length}, products created: ${result.productsCreated}`);
   } finally {
     database.client.close();
   }

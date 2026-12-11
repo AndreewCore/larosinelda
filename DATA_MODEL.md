@@ -5,6 +5,10 @@ Estado: **implementado en la fase 1**. Fuente de verdad: `src/db/schema/*.ts` y 
 `drizzle/0001_append_only_triggers.sql` (7 triggers). `tests/integration/schema-constraints.test.ts` prueba que
 cada `CHECK`, `UNIQUE`, `FOREIGN KEY` y `NOT NULL` rechaza datos inválidos.
 
+La fase 2 (catálogo e IVA) usa este esquema **sin migraciones nuevas**. Reglas de escritura en D-021: `products.version`
+sube con precio, nombre, categoría o estado (no con descripción ni imagen); `settings.version` con cada cambio de tasa;
+ambas ediciones exigen la versión esperada. `products.image_url` guarda solo URL del `ImageStorage` propio (o `NULL`).
+
 ### Diferencias del esquema real respecto al diseño
 - `customers.id_type IN ('CEDULA','RUC')` con formato: cédula 10 dígitos, RUC 13 (ficticios).
 - `sales`: `discount_type`/`discount_value` (descuento de la venta). `invoices`: `sequence_value`,

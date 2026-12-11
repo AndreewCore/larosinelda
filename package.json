@@ -21,7 +21,8 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "seed": "tsx scripts/seed.ts",
-    "check": "pnpm lint && pnpm typecheck && pnpm test:all"
+    "check": "pnpm lint && pnpm typecheck && pnpm test:all",
+    "prepare-images": "tsx scripts/prepare-images.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",
@@ -50,6 +51,7 @@
     "drizzle-kit": "^0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
+    "sharp": "0.35.6",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5",

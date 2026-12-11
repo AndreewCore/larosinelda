@@ -22,6 +22,9 @@ assets/images/              WebP optimizados (fuente para el seed → Blob)
 tests/unit, tests/integration, e2e/
 ```
 
+Implementados: `auth` (fase 1), `catalog` y `settings` (fase 2: dominio puro, DTO Zod, servicio con UoW, repositorio
+Drizzle; rutas `/api/catalog/{categories,products,images}` y `/api/settings`; lecturas sin caché, D-021).
+
 Módulos: `auth`, `settings`, `catalog`, `promotions`, `inventory`, `sales`, `payments`, `billing`,
 `dashboard`, `site`.
 
@@ -37,7 +40,7 @@ El dominio no importa Next, Drizzle ni Zod.
 | Dependency Injection | `shared/container.ts` (manual) | Casos de uso reciben repos/adaptadores/reloj/hooks; las pruebas inyectan fallos y pausas. |
 | Domain Services | `PricingService`, `StockService` | Totales al centavo; explosión de recetas a insumos. Puros. |
 | DTO | `application/*.dto.ts` | Zod estricto + normalización en el borde HTTP. |
-| Adapter | `ImageStorage` → `VercelBlobStorage` / `LocalDevStorage` / `FakeImageStorage` | Aísla el SDK de Blob. |
+| Adapter | `shared/images`: `ImageStorage` → `VercelBlobStorage` / `LocalDevStorage` / `FakeImageStorage` | Aísla el SDK de Blob; las pruebas inyectan el falso por el contenedor. |
 | Generador de secuencia | `billing`: puerto `InvoiceSequence` + `formatInvoiceNumber()` puro | Número secuencial respaldado por `invoice_sequence`. |
 | Máquinas de estado explícitas | factura, venta, operación, intento | Tablas de transición + `assertTransition`, reflejadas en guardas SQL `WHERE status = …`. |
 | Hooks de prueba | `CheckoutHooks` (no-op en producción) | Pausar entre pasos para pruebas de carreras deterministas. |
@@ -178,8 +181,15 @@ Tras Zod estricto (campos ajenos al método se rechazan, no se ignoran):
 - `scripts/prepare-images.ts <zip>`: extrae solo fotos seleccionadas («fotografias exportadas», artes para
   hero/promociones), excluye `._*`, videos, fuentes y PDFs; `sharp` → WebP 1600 px y 480 px en
   `assets/images/**` + `manifest.json`. El zip nunca entra al repositorio.
-- Producción: Vercel Blob (seed y panel); sin token en producción el arranque falla. Desarrollo local: Blob si
-  hay token, si no `LocalDevStorage` en `public/uploads/` (ignorado por git). Pruebas: `FakeImageStorage`.
+  Reglas de selección puras en `scripts/lib/image-selection.ts`; duplicados por SHA-256 descartados. Resultado actual:
+  31 imágenes (24 fotos de producto, 6 artes, 1 portada) → 62 WebP, 2,64 MB. El seed sube la variante de 480 px.
+- `src/shared/images/`: puerto `ImageStorage` (`put`, `owns`), adaptadores y `createImageStorage(env)`
+  (`resolveImageStorageMode`, D-022). Producción: Vercel Blob (seed y panel); sin token en Vercel producción
+  `src/instrumentation.ts` hace fallar el arranque. Desarrollo local: Blob si hay token, si no `LocalDevStorage` en
+  `public/uploads/` (ignorado por git), con respaldo `GET /uploads/[...path]` para lo subido tras `next start`.
+  Pruebas: `FakeImageStorage` (en memoria, puede fallar a demanda).
+- Subidas (`POST /api/catalog/images`): firma de bytes JPEG/PNG/WebP y ≤ 4 MB (`shared/images/image-file.ts`); la
+  longitud declarada se comprueba antes de leer el cuerpo.
 - Tema (D-018): los 7 colores oficiales de la guía como `--brand-*` en `src/app/globals.css` (espejo en
   `src/components/brand/tokens.ts`) mapeados a los tokens de shadcn; contraste AA comprobado por
   `tests/unit/brand-contrast.test.ts`. Tipografía Open Sans (`next/font/google`); Myriad Pro no se publica.

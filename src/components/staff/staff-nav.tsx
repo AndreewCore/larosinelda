@@ -4,15 +4,29 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
-export type NavItem = { href: string; label: string };
+/** `exact`: highlight only on that path, not its sub-pages (the area home). */
+export type NavItem = { href: string; label: string; exact?: boolean };
 
-/** Section links of a staff area; the current page is highlighted in yellow with brown text. */
+/** Whether `item` is the section of `pathname` (its page or, unless exact, any page below it). */
+export function isActiveItem(item: NavItem, pathname: string): boolean {
+  return pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`));
+}
+
+/** Section links of a staff area; the current section is highlighted in yellow with brown text. */
 export function StaffNav({ items }: { items: readonly NavItem[] }) {
-  const pathname = usePathname();
+  return <StaffNavLinks items={items} pathname={usePathname()} />;
+}
+
+/**
+ * The links themselves. With `pathname` null nothing is highlighted: that is
+ * the prerendered fallback, because on dynamic routes (/admin/catalogo/[id])
+ * the path is request data and usePathname() must wait behind <Suspense>.
+ */
+export function StaffNavLinks({ items, pathname }: { items: readonly NavItem[]; pathname: string | null }) {
   return (
     <nav aria-label="Secciones" className="-mx-1 flex gap-1 overflow-x-auto px-1">
       {items.map((item) => {
-        const active = pathname === item.href;
+        const active = pathname !== null && isActiveItem(item, pathname);
         return (
           <Link
             key={item.href}

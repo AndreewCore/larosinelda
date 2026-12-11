@@ -3,6 +3,8 @@ import {
   BadRequestError,
   DomainError,
   ForbiddenError,
+  NotFoundError,
+  UnprocessableError,
   ValidationError,
   type ErrorKind,
 } from "@/shared/errors";
@@ -67,6 +69,38 @@ export async function parseJsonBody<S extends z.ZodType>(
     throw new BadRequestError("El cuerpo de la petición no es JSON válido.");
   }
   return validate(schema, raw);
+}
+
+/**
+ * Parses a numeric id from a route segment. Anything that is not a positive
+ * integer is a 404 (no such resource can exist), not a validation error.
+ */
+export function parseIdParam(value: string, message = "El recurso no existe."): number {
+  const id = /^[1-9]\d{0,15}$/.test(value) ? Number(value) : NaN;
+  if (!Number.isSafeInteger(id)) throw new NotFoundError(message);
+  return id;
+}
+
+/**
+ * Reads the single file field `field` of a multipart body. The declared
+ * length is checked first so an oversized upload is refused before it is
+ * buffered in memory.
+ */
+export async function readUploadedImage(request: Request, field: string, maxBytes: number): Promise<Uint8Array> {
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  // The multipart envelope adds a few hundred bytes around the file itself.
+  if (declared > maxBytes + 16 * 1024) throw new UnprocessableError("IMAGE_TOO_LARGE", "La imagen supera el máximo de 4 MB.");
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    throw new BadRequestError("Se esperaba un formulario multipart con el archivo.");
+  }
+  const file = form.get(field);
+  if (!(file instanceof Blob)) {
+    throw new ValidationError([{ path: field, message: "Adjunta un archivo de imagen." }]);
+  }
+  return new Uint8Array(await file.arrayBuffer());
 }
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
