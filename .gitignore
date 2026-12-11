@@ -1,0 +1,37 @@
+# deps
+node_modules/
+.pnpm-store/
+
+# next
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# env / secrets
+.env
+.env*.local
+!.env.example
+
+# local db
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+data/
+
+# tests
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# source material (not part of the repo)
+*.zip
+VibeThon*.pdf
+assets-source/
+
+# misc
+.DS_Store
+.vercel
+CLAUDE.md
