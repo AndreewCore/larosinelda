@@ -3,7 +3,7 @@
 Sistema de gestión (POS, pagos simulados, facturación interna, inventario, panel) y sitio promocional para
 la heladería **La Rosinelda** de Ibarra · VibeThon 2026 (IEEE Computer Society UTN SBC).
 
-> Estado: fase 2 (catálogo, ajustes de IVA e imágenes). Este README se completa por fases; la versión final
+> Estado: fase 3 (inventario, recetas y alertas de stock bajo). Este README se completa por fases; la versión final
 > incluirá el mapa de la base de datos, instrucciones de prueba y credenciales de demostración.
 
 ## Stack
@@ -16,7 +16,7 @@ pnpm install                 # Node 26 LTS (ver .nvmrc)
 cp .env.example .env.local   # lo lee Next (pnpm dev / start)
 cp .env.example .env         # lo leen los scripts (db:*, seed); completar SEED_*_PASSWORD (mín. 8)
 pnpm db:migrate              # aplica drizzle/*.sql a TURSO_DATABASE_URL (local: file:data/local.db)
-pnpm seed                    # usuarios demo, IVA 15 %, secuencia de facturas y catálogo con fotos; idempotente
+pnpm seed                    # usuarios demo, IVA 15 %, facturas, catálogo con fotos, insumos y recetas; idempotente
 pnpm dev                     # http://localhost:3000 · personal: /login
 ```
 
@@ -36,6 +36,19 @@ carpeta temporal del sistema y se borra al terminar (requiere `unzip`). Los WebP
 se versionan; nunca los originales. `pnpm seed` sube la variante de 480 px de cada producto por `ImageStorage` (solo
 para productos que aún no existen) y crea 9 categorías y 37 productos; sin foto → placeholder de marca. Los precios
 son de demostración (D-021) y se editan en **/admin/catalogo**; el IVA en **/admin/ajustes**.
+
+### Inventario
+**/admin/inventario**: insumos con stock y mínimo (unidad base entera: g, ml o unidades), ingresos con motivo,
+historial de movimientos (solo se agregan) y alerta de stock bajo (también en **/admin**). La receta de cada producto se
+edita en **/admin/catalogo/:id/receta**. El seed crea 32 insumos con su stock inicial y las recetas de los 37 productos;
+las cantidades son de demostración (D-024) y el seed no cambia stock ni recetas que ya existan.
+
+### Seed con Vercel Blob
+Con `BLOB_READ_WRITE_TOKEN` en `.env`, `pnpm seed` sube las fotos a Vercel Blob (nombres fijos: repetirlo no duplica
+objetos); es obligatorio para sembrar una base remota. **El seed lee `.env`, no `.env.local`.** Cuidado:
+`vercel env pull` **sobrescribe `.env.local`** (no `.env`); si el token llega así, copia esa línea de `.env.local` a `.env`
+sin mostrarla en pantalla (por ejemplo, un `grep` de la variable redirigido con `>>` a `.env`). Ambos archivos están ignorados por git (solo
+`.env.example` se versiona) y nunca deben subirse.
 
 - Esquema: `src/db/schema/`. Tras cambiarlo, `pnpm db:generate` y revisar el SQL generado en `drizzle/`.
 - El seed no cambia usuarios ni ajustes que ya existan (no resetea contraseñas).

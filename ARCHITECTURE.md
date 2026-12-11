@@ -23,7 +23,12 @@ tests/unit, tests/integration, e2e/
 ```
 
 Implementados: `auth` (fase 1), `catalog` y `settings` (fase 2: dominio puro, DTO Zod, servicio con UoW, repositorio
-Drizzle; rutas `/api/catalog/{categories,products,images}` y `/api/settings`; lecturas sin caché, D-021).
+Drizzle; rutas `/api/catalog/{categories,products,images}` y `/api/settings`; lecturas sin caché, D-021) e `inventory`
+(fase 3, D-024): dominio puro (`supply.ts`: stock bajo y alertas; `stock.ts`: `StockService` con explosión de recetas y
+faltantes), DTO Zod, `InventoryService` con UoW, `DrizzleInventoryRepository`, `DrizzleInventoryLedger` y
+`consumeRecipe()` (descuento por receta para el checkout de la fase 4). Rutas `/api/inventory/supplies[/:id[/entries|
+/movements]]`, `/api/inventory/low-stock` y `/api/inventory/recipes/:productId`; pantallas `/admin/inventario[/nuevo|/:id]`
+y `/admin/catalogo/:id/receta`; alerta de stock bajo en `/admin`.
 
 Módulos: `auth`, `settings`, `catalog`, `promotions`, `inventory`, `sales`, `payments`, `billing`,
 `dashboard`, `site`.
@@ -151,6 +156,11 @@ Tras Zod estricto (campos ajenos al método se rechazan, no se ignoran):
 - «Total por forma de pago» del panel = ventas `COMPLETED` unidas a su único intento `APPROVED`.
 
 ## 9. Ledger de inventario
+- Implementado en la fase 3: puerto `InventoryLedger` (`inventory/application/ports.ts`) y `DrizzleInventoryLedger`, que
+  recibe un `Tx` (no puede escribir fuera de una UoW). `receive` (`INITIAL`/`IN`, con `expectedSeq` opcional como guarda
+  `last_movement_seq = ?`) y `consume` (`SALE_OUT`, guarda `stock_qty >= ?`) devuelven `null` sin escribir si la guarda
+  falla. `consumeRecipe()` es la operación que usará el checkout: lee receta y stock en la transacción, planifica con
+  `planRecipeConsumption` y aplica un `SALE_OUT` por insumo en orden de id.
 - `InventoryLedger` es el único código que modifica `supplies.stock_qty`. Cada operación, dentro de la
   transacción del llamador: `UPDATE supplies SET stock_qty = stock_qty ± ?, last_movement_seq = last_movement_seq + 1
   WHERE id=? [AND stock_qty >= ?] RETURNING stock_qty, last_movement_seq` + `INSERT inventory_movements
@@ -172,8 +182,10 @@ Tras Zod estricto (campos ajenos al método se rechazan, no se ignoran):
   `httpOnly`, `secure`, `sameSite=lax`.
 - `proxy.ts`: solo redirección optimista si falta la cookie. **No es frontera de seguridad.**
 - `src/shared/auth/dal.ts` (`server-only`): `getSessionUser()`, `requireUser()`, `requireRole()`,
-  `requirePermission()`; usado por cada Route Handler (meta-prueba `tests/unit/route-guards.test.ts`, con lista
-  blanca justificada para login y logout) y cada página admin/POS (detrás de `<Suspense>`). Sin Server Actions de
+  `requirePermission()`; usado por cada Route Handler (meta-prueba `tests/unit/route-guards.test.ts`, que recorre todas
+  las `route.ts` de `src/app`, con lista blanca justificada para login, logout y el respaldo `/uploads`, D-022) y cada
+  página admin/POS (detrás de `<Suspense>`). Antes de resolver la sesión el DAL hace `await io()` (D-025).
+  `handleRoute` devuelve a Next sus errores de control con `unstable_rethrow` (D-025). Sin Server Actions de
   mutación. Las comprobaciones viven en `shared/auth/guard.ts`, sin Next, para probarlas en integración.
 - Política pura `can(role, action)`: el cajero vende y consulta; anular es solo de administrador.
 

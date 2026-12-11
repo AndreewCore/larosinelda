@@ -288,9 +288,69 @@ una foto subida después devolvía 404 hasta reiniciar. `src/app/uploads/[...pat
 público como las imágenes que sirve y está fuera de `src/app/api` porque es contenido estático, no una API: por eso
 no lo recorre la meta-prueba de guardias ni amplía su lista blanca. En `next dev` y con Blob no interviene.
 
+**Actualización (fase 3).** La meta-prueba `route-guards.test.ts` recorre ahora **todas** las `route.ts` de `src/app`,
+no solo `/api`, para que una futura ruta pública no pueda colarse sin guardia. `uploads/[...path]/route.ts` entra en
+su lista blanca con esta justificación (público como el sitio, solo en modo `local-dev`, 404 en otro caso).
+
 ## D-023 · `sharp` como dependencia de desarrollo (2026-12-11)
 `scripts/prepare-images.ts` usa `sharp` **0.35.6** (fijada sin caret), publicada el 2026-11-28 (`pnpm view sharp
 time`): supera la ventana de antigüedad mínima de 24 h (D-016) y es la misma versión que ya instala Next como
 dependencia opcional, así que el lockfile no añade binarios nuevos. Solo `devDependencies`: la app no transforma
 imágenes en tiempo de ejecución. El script necesita el comando `unzip` del sistema; extrae solo las entradas
 elegidas a un directorio temporal del sistema (fuera del repositorio) y lo borra al terminar.
+
+## D-024 · Inventario y recetas de la fase 3 (2026-12-11)
+**Decisión.**
+- **Cantidades de demostración.** El material del cliente no trae existencias, mínimos ni porciones. Los 32 insumos,
+  su stock inicial, su mínimo y las recetas de los 37 productos (`src/db/seed-inventory.ts`) son valores inventados en
+  unidades base enteras (bola = 80 g; vasos, copas y conos por unidad). «Canasta de waffle» arranca bajo su mínimo
+  (12 ≤ 15) a propósito, para que el panel muestre una alerta desde el primer arranque.
+- **Seed idempotente.** Insumos por nombre (`ON CONFLICT DO NOTHING`); solo los nuevos reciben stock, como un
+  movimiento `INITIAL` registrado por el `InventoryLedger` en la misma transacción del seed. Las recetas se siembran
+  solo en productos **sin ninguna** línea de receta; si el producto ya existía, su `version` sube (cambio de receta,
+  D-011). Consecuencia aceptada: un producto cuya receta se vació a propósito en el panel recibe la de demostración
+  si se vuelve a ejecutar el seed.
+- **`supplies.version`** (migración `0002`, escrita a mano). drizzle-kit generó una reconstrucción de la tabla que
+  copiaba `version` desde la tabla vieja (que no la tiene) y confiaba en `PRAGMA foreign_keys=OFF`, que no tiene efecto
+  dentro de la transacción del migrador. Se sustituyó por `ALTER TABLE … ADD COLUMN … CHECK(version >= 1)`, que
+  conserva filas, FK e índices; el snapshot de Drizzle sí es el generado. `migrations.test.ts` aplica `0002` sobre una
+  base con datos de las fases 1–2. `version` sube con nombre, mínimo o estado; editar exige `expectedVersion`
+  (409 `SUPPLY_CHANGED`).
+- **Ingresos con posición del ledger.** El token de concurrencia del stock es `last_movement_seq`: el formulario envía
+  la posición que leyó (`expectedSeq`) y el `UPDATE` del ledger la exige (`WHERE last_movement_seq = ?`). Otro ingreso
+  o una venta intermedia, o un doble envío, dan 409 `STOCK_CHANGED` sin escribir nada. Motivo obligatorio (3–200
+  caracteres) aunque el esquema solo lo exige en `ADJUST`.
+- **Unidad fija.** La unidad (`g`, `ml`, `unit`) se elige al crear y no se edita: cambiarla reinterpretaría el stock y
+  el historial. Cantidades siempre enteras; las fracciones (2,5 g) se rechazan, no se redondean.
+- **Stock bajo** = insumo **activo** con `stock_qty <= min_stock` (con mínimo 0, solo el stock 0 alerta). Un insumo
+  inactivo no alerta. Orden: menor cobertura (`stock/mínimo`) primero.
+- **Recetas.** `PUT /api/inventory/recipes/:productId` reemplaza la receta completa con la `version` del producto y la
+  sube (misma versión que usa el catálogo, así una edición de catálogo con la versión vieja da 409). Receta idéntica →
+  sin escritura. Receta vacía permitida (el producto no descuenta insumos). Insumos inexistentes o inactivos → 422.
+  Máximo 20 líneas, sin insumos repetidos. `recipe_items` es configuración, no historia: reemplazar sus filas no pierde
+  nada (la anulación devolverá lo registrado en cada `SALE_OUT`, T11).
+- **Descuento por receta sin conectar a ventas.** `consumeRecipe()` (`inventory/application/consume-recipe.ts`)
+  explota la receta (`StockService` puro), rechaza con `InsufficientStockError` (409 `INSUFFICIENT_STOCK`, con todos
+  los faltantes) y aplica un `SALE_OUT` por insumo con la guarda `stock_qty >= ?`. Corre dentro de la UoW del llamador:
+  un faltante en un ítem posterior revierte los anteriores. La fase 4 la llamará desde el checkout.
+- **Permisos (D-020).** Escribir inventario y recetas exige `inventory.manage` (solo administración); `inventory.read`
+  (lectura de insumos, historial, alertas y recetas por la API) sigue abierto al cajero. Las pantallas `/admin/inventario`
+  y `/admin/catalogo/:id/receta` son de administración (cajero: «Acceso denegado»).
+- **Fuera de alcance.** Ajustes manuales (`ADJUST`) y sugerencias de reposición (anexo opcional) quedan para después
+  del proyecto base.
+
+## D-025 · Errores de control de Next en `handleRoute` y `io()` antes de la sesión (2026-12-11)
+**Contexto.** (1) Durante `next build`, Next intenta prerenderizar los `GET`; en `/api/auth/session`, `cookies()`
+devuelve una promesa que se rechaza con `HANGING_PROMISE_REJECTION` al abandonar el prerender, y `handleRoute` la
+capturaba y la registraba como «[route] unexpected error». (2) Con `next start`, las páginas de personal registraban
+«Next.js encountered the unstable value `Date.now()` while prerendering»: `resolveSession` compara la caducidad con el
+reloj durante el prerender en tiempo de ejecución.
+
+**Decisión.** (1) `handleRoute` llama a `unstable_rethrow(error)` (guía `unstable_rethrow` de la documentación
+incluida de Next 16.5) en lugar de la comprobación propia de `digest`: devuelve a Next `redirect`/`notFound`, los
+abandonos dinámicos y el rechazo de `cookies()`/`headers()` al prerenderizar, así la ruta queda dinámica (ƒ) sin
+ruido en el log. `export const dynamic` no se admite con Cache Components. (2) El DAL ejecuta `await io()` (de
+`next/cache`) antes de resolver la sesión: durante una petición resuelve al instante; al prerenderizar suspende.
+Comprobado: el log de `pnpm build` y el del servidor e2e tienen 0 apariciones de «unexpected error»,
+`HANGING_PROMISE` y «unstable value».
+
