@@ -58,8 +58,8 @@ export class Money {
       throw new RangeError(`Basis points must be a non-negative integer, got ${basisPoints}`);
     }
     const product = BigInt(this.cents) * BigInt(basisPoints);
-    const magnitude = (abs(product) + 5_000n) / 10_000n;
-    return Money.fromCents(Number(product < 0n ? -magnitude : magnitude));
+    const magnitude = (abs(product) + HALF_BASIS) / BASIS;
+    return Money.fromCents(Number(product < ZERO_BIG ? -magnitude : magnitude));
   }
 
   isNegative(): boolean {
@@ -94,7 +94,12 @@ export class Money {
   }
 }
 
+// BigInt() calls instead of `n` literals: tsconfig targets ES2017 (Next template).
+const ZERO_BIG = BigInt(0);
+const BASIS = BigInt(10_000);
+const HALF_BASIS = BigInt(5_000);
+
 /** Absolute value of a BigInt. */
 function abs(n: bigint): bigint {
-  return n < 0n ? -n : n;
+  return n < ZERO_BIG ? -n : n;
 }
