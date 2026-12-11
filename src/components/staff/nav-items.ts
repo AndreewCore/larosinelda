@@ -2,7 +2,9 @@ import type { NavItem } from "./staff-nav";
 
 // Only sections that exist; each phase adds its own link (no placeholder screens).
 export const ADMIN_NAV: readonly NavItem[] = [
-  { href: "/admin", label: "Panel" },
+  { href: "/admin", label: "Panel", exact: true },
+  { href: "/admin/catalogo", label: "Catálogo" },
+  { href: "/admin/ajustes", label: "Ajustes" },
   { href: "/pos", label: "Caja" },
 ];
 
