@@ -38,3 +38,5 @@ assets-source/
 .DS_Store
 .vercel
 CLAUDE.md
+.env*
+!.env.example
