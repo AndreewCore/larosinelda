@@ -8,6 +8,8 @@ const externalBaseUrl = process.env.E2E_BASE_URL;
 /** Local e2e runs on their own database file, never the development one (D-019). */
 const e2eEnv = {
   TURSO_DATABASE_URL: "file:data/e2e.db",
+  // Defined but empty, so a token in .env.local never sends e2e uploads to a real Blob store.
+  BLOB_READ_WRITE_TOKEN: "",
   SEED_ADMIN_EMAIL: E2E_USERS.admin.email,
   SEED_ADMIN_PASSWORD: E2E_USERS.admin.password,
   SEED_CASHIER_EMAIL: E2E_USERS.cashier.email,
