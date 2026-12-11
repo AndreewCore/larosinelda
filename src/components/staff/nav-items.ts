@@ -4,6 +4,7 @@ import type { NavItem } from "./staff-nav";
 export const ADMIN_NAV: readonly NavItem[] = [
   { href: "/admin", label: "Panel", exact: true },
   { href: "/admin/catalogo", label: "Catálogo" },
+  { href: "/admin/inventario", label: "Inventario" },
   { href: "/admin/ajustes", label: "Ajustes" },
   { href: "/pos", label: "Caja" },
 ];

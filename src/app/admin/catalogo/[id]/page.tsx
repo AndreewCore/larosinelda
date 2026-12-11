@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ListChecks } from "lucide-react";
 import { Suspense } from "react";
 import { ProductForm } from "@/components/catalog/product-form";
 import { ProductStatusToggle } from "@/components/catalog/product-status-toggle";
@@ -6,6 +8,7 @@ import { StatusBadge } from "@/components/catalog/status-badge";
 import { AccessDenied } from "@/components/staff/access-denied";
 import { PageBanner } from "@/components/staff/page-banner";
 import { PageSkeleton } from "@/components/staff/page-skeleton";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getPageAccess } from "@/shared/auth/dal";
 import { getContainer } from "@/shared/container";
@@ -46,7 +49,7 @@ async function EditProduct({ params }: { params: Promise<{ id: string }> }) {
         </span>
       </PageBanner>
       <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
-        <Card>
+        <Card className="lg:row-span-2">
           <CardContent>
             {/* key: a new version remounts the form so it never edits stale values. */}
             <ProductForm key={product.version} categories={categories} product={product} />
@@ -63,6 +66,20 @@ async function EditProduct({ params }: { params: Promise<{ id: string }> }) {
                 : "No se muestra en la caja. Actívalo para volver a venderlo."}
             </p>
             <ProductStatusToggle id={product.id} version={product.version} active={product.active} />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Receta</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-muted-foreground">Insumos que descuenta cada unidad vendida.</p>
+            <Button asChild variant="outline" size="lg">
+              <Link href={`/admin/catalogo/${product.id}/receta`}>
+                <ListChecks aria-hidden />
+                Editar receta
+              </Link>
+            </Button>
           </CardContent>
         </Card>
       </div>
