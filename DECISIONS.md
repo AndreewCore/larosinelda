@@ -88,10 +88,10 @@ Fotos reales del archivo de marca → `scripts/prepare-images.ts` → WebP (1600
 Desarrollo: Blob si hay token, si no `LocalDevStorage` en `public/uploads/` (ignorado). Pruebas:
 `FakeImageStorage`. Productos sin foto: `image_url = NULL` con placeholder neutro de marca.
 
-## D-015 · Tema provisional
+## D-015 · Tema provisional — **sustituida por D-018**
 Tres tokens `--brand-1/2/3` (provisionales del documento de marca: `#E81F76`, `#6BC4E8`, `#F5CE3E`), reemplazables
 por la paleta oficial del Vibe Pack (exactamente 3 HEX), logo en un único componente y micro-interacción en un
-único módulo.
+único módulo. *Los tres tokens provisionales ya no existen; ver D-018.*
 
 ## D-016 · Playwright fijado en 1.65.2 por política de antigüedad mínima de pnpm
 El CI falló en `pnpm install --frozen-lockfile` con `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`: Playwright 1.66.0
@@ -115,3 +115,129 @@ reciente y coincide con el entorno local (v26.13.0). Se alinea:
 - CI → `actions/setup-node` con `node-version: 26`.
 - `@types/node` → `26.6.11` exacto: 26.6.12 se publicó el 2026-12-10 11:38 UTC (menos de 24 h) y violaría la
   política de antigüedad mínima del CI (D-016). Se deduplicó el lockfile para que `@types/ws` no arrastre 26.6.12.
+
+## D-018 · Identidad visual oficial: logo SVG, paleta de 7 colores y Open Sans (2026-12-11)
+**Contexto.** El cliente entregó «Guía visual · La Rosinelda» (PDF), el logo `rosinelda_logo_Color.svg` y
+`MyriadPro-Bold.otf`. La guía fija **7 colores** del logo con HEX exactos y Myriad Pro como fuente, con Open Sans
+como respaldo si no se puede usar en la web. Las bases (sección 5) describen el Vibe Pack como logo SVG + paleta
+de **3** HEX + una micro-interacción, revelado en el stream de inauguración.
+
+**Decisión.**
+- Paleta: los 7 HEX de la guía son los únicos colores de marca del tema (`--brand-*` en `globals.css`, espejo en
+  `src/components/brand/tokens.ts`): marrón principal `#61340E` (títulos, texto, banner), marrón claro `#875C38`
+  (detalles, texto secundario), beige `#D9C090` (fondos suaves, tarjetas), rojo `#BB1F34` (botones, CTA), amarillo
+  `#FBD356` (resaltados, promociones), celeste `#7DCBE3` (fondos y detalles frescos), blanco `#FFFFFF` (fondo
+  principal, tarjetas). Se mapean a los tokens de shadcn: `primary` rojo/blanco, `secondary` beige/marrón,
+  `accent` amarillo/marrón, `foreground` marrón, `muted-foreground` marrón claro, `sidebar` marrón/blanco.
+- `muted` es un tinte `color-mix(in srgb, beige 30 %, blanco)` (≈ `#F4ECDE`), no un HEX nuevo: sobre beige
+  sólido el texto secundario (marrón claro) solo alcanza 3.29.
+- Contraste WCAG AA (verificado por `tests/unit/brand-contrast.test.ts`, que lee `globals.css`): el texto sobre
+  amarillo y celeste es siempre marrón principal (blanco: 1.44 y 1.82); marrón claro y rojo no van como texto sobre
+  beige (3.29 y 3.54); los botones rojos llevan texto blanco (6.25). Bordes de input y anillos de foco ≥ 3:1.
+- Sin modo oscuro: la guía no define colores oscuros y no se inventan. Si el Vibe Pack lo pide como
+  micro-interacción, se diseña en la fase 8 con estos mismos tokens.
+- Tipografía: Myriad Pro es comercial (Adobe) y no hay licencia web, así que **no se publica** (el `.otf` queda en
+  `assets-source/`, ignorado). Open Sans con `next/font/google` (coherente con D-005) en títulos, menús, botones y
+  texto. «Rosinelda» solo aparece como parte del logo, nunca como fuente.
+- Logo: `public/brand/rosinelda-logo.svg`, copia byte a byte del SVG entregado (sin optimizar: conserva su
+  manifiesto de procedencia C2PA, que cualquier reescritura invalidaría; 98 KB). `<BrandLogo/>` es el único
+  componente que lo muestra, con texto alternativo accesible.
+- Materiales fuente (PDF, `.otf`, vista previa JPEG, zips) en `assets-source/`; nunca se versionan.
+
+**Diferencia con las bases.** La guía oficial del cliente trae 7 colores, no 3. Se usa la guía porque es la
+fuente de la marca; si el Vibe Pack revelado en la inauguración trae 3 HEX distintos, se reconcilia en la fase 8 y
+se documenta aquí. La micro-interacción queda **pendiente** en `src/components/brand/interaction/` (fase 8): no
+se inventa antes de conocerla.
+
+**Consecuencias.** R11 pasa a «logo SVG + paleta oficial + micro-interacción». Cualquier color nuevo debe salir de
+estos tokens; la prueba de contraste falla si aparece un HEX fuera de la paleta en `:root`.
+
+## D-019 · Escrituras locales `file:`: mutex por archivo y reinicio tras SQLITE_BUSY (2026-12-11)
+**Contexto (defecto real).** Con el driver local `file:` de `@libsql/client` 0.18.0 (libsql 0.5.29, las últimas
+estables), cuando una sentencia falla con `SQLITE_BUSY` la sentencia preparada **no se finaliza ni se resetea**
+(`Statement` no tiene `reset()`) y la conexión vuelve al pool. Desde entonces esa conexión rechaza todo `COMMIT`
+(«SQLITE_BUSY: cannot commit transaction - SQL statements in progress») hasta que el GC finalice la sentencia, y el
+`BEGIN` abandonado puede retener el lock de escritura. Igual con un `COMMIT` que falla por `SQLITE_BUSY`: libsql
+devuelve la conexión al pool con la transacción abierta y el archivo queda bloqueado hasta que el proceso termina.
+Upstream: [tursodatabase/libsql-client-ts#352](https://github.com/tursodatabase/libsql-client-ts/issues/352) y
+[#361](https://github.com/tursodatabase/libsql-client-ts/issues/361) (abiertas). Además el driver nativo es
+**síncrono**: el busy handler bloquea el event loop, así que un poseedor del lock en el mismo proceso nunca puede
+liberarlo mientras otro espera. Turso en producción (HTTP/WS) no pasa por este código.
+
+Reproducción mínima (también en `tests/integration/local-write-cross-process.test.ts`):
+```js
+const blocker = createClient({ url }), victim = createClient({ url, timeout: 0 });
+const held = await blocker.transaction("write");
+await held.execute("UPDATE settings SET version = version + 1");
+await victim.transaction("write");            // rechaza: SQLITE_BUSY
+await held.commit();                          // el lock ya está libre
+const tx = await victim.transaction("write"); // BEGIN funciona…
+await tx.execute("INSERT INTO categories (name, slug) VALUES ('x','x')");
+await tx.commit();                            // …pero falla: "SQL statements in progress"
+```
+
+**Alternativas rechazadas.**
+- *Parchear `@libsql/client`* (`pnpm patch` para cerrar la conexión tras BUSY): funciona en sondas, pero cambia
+  una dependencia central que hay que mantener en cada actualización; no aprobado.
+- *`client.reconnect()` tras BUSY*: cierra también las conexiones de otras transacciones en curso del proceso
+  (rollback y fallo de trabajo ajeno). Queda deshabilitado en el cliente local guardado.
+- *Forzar GC en caliente*: no fiable (un `gc()` no bastó en las sondas) y es un hack.
+- *Reintentar con `withWriteRetry`*: el reintento cae en la conexión contaminada; el COMMIT falla igual.
+
+**Decisión: mutex asíncrono por archivo, en el proceso.**
+- `src/shared/db/local-write-guard.ts` envuelve el `Client` de cada base `file:` (lo hace `createDatabase`). Hay
+  **un** `AsyncMutex` FIFO por archivo, con clave canónica (ruta absoluta con `realpath`: `file:data/x.db`,
+  `file:./data/x.db`, `file:///abs/data/x.db` y symlinks son la misma clave), en un registro en `globalThis`
+  compartido por todos los clientes, repositorios, UoW y bundles de Next del proceso.
+- Cubre **todas** las escrituras porque está en el cliente, no en la UoW: `execute` que no sea `SELECT`/`EXPLAIN`,
+  `batch` (salvo modo `read`), `migrate`, `executeMultiple` y toda transacción (también las de lectura, que en modo
+  rollback-journal retendrían un lock SHARED entre `await`s). Así quedan cubiertos claims de checkout, intentos de
+  pago, sesiones de auth, inventario, catálogo, ajustes, seed y migrador. Las lecturas autocommit no toman el lock.
+- Sin adquisición recursiva: `uow.write()` abre un ámbito (`AsyncLocalStorage`); dentro de él, escribir por `db`
+  en vez de `tx`, o abrir otra UoW anidada, lanza `WriteLockReentryError` al instante en vez de bloquearse. Una
+  `db.transaction()` directa fuera de una UoW no tiene esa detección y queda cubierta por un tope de espera
+  (`WriteLockTimeoutError`, 30 s por defecto). El lock se libera en `commit`, `rollback` o `close`, salga bien o mal.
+- **Tras cualquier `SQLITE_BUSY/LOCKED` en un cliente local** (solo puede venir de otro proceso), el cliente queda
+  marcado `LocalDatabaseRestartRequiredError`: se registra el error y se rechaza toda operación posterior. No se
+  reintenta sobre un cliente posiblemente contaminado: **hay que reiniciar el proceso**. `isRetryableWriteError`
+  devuelve `false` para ese error y para los de reentrada y tope de espera.
+- `withWriteRetry` se mantiene para el transporte remoto HTTP/WS (Turso). **No** hace recuperable el driver local.
+
+**Límites (el mutex no resuelve todo `SQLITE_BUSY`).** Un mutex en memoria no coordina procesos distintos: otro
+proceso que retenga el lock más que el busy timeout (5 s) deja el cliente local en estado de reinicio (probado).
+Un **lector** en otro proceso también bloquea el COMMIT con el journal por defecto (`delete`) de libSQL; con
+**WAL** ese caso desaparece (investigado en `tests/integration/reader-blocked-commit.test.ts`), pero un escritor
+externo sigue causando BUSY. El modo WAL **no** se adopta en esta fase: es una decisión aparte.
+
+**Aislamiento de bases locales (obligatorio).**
+- Dos sesiones de trabajo en paralelo (p. ej. dos sesiones de agente) **nunca** escriben a la vez sobre el mismo
+  archivo SQLite: cada una usa su propio `TURSO_DATABASE_URL` (`file:data/<sesion>.db`).
+- Cada proceso de pruebas usa su propio archivo temporal (ya lo hace `tests/integration/helpers/test-db.ts`); los
+  e2e usan un archivo propio, distinto del de desarrollo.
+- No ejecutar `pnpm db:migrate` ni `pnpm seed` mientras `pnpm dev` está abierto sobre el mismo archivo.
+
+**Pendiente antes de la fase 4.** Verificar contra un servidor libSQL por HTTP (`sqld` local o `turso dev`) que
+`withWriteRetry` y la UoW se comportan como se espera en el transporte remoto (BUSY/red antes de COMMIT
+reintentado, COMMIT ambiguo verificado), y decidir allí la estrategia de concurrencia del checkout.
+
+**Pruebas.** `tests/integration/local-write-lock.test.ts` (una clave y un mutex por archivo, todas las rutas de
+escritura pasan por él, N UoW y N clientes concurrentes sin BUSY ni actualizaciones perdidas, orden FIFO, sin
+reentrada), `local-write-cross-process.test.ts` (lock externo breve absorbido; lock externo largo → reinicio
+requerido, sin reintento; reproducción del defecto) y `reader-blocked-commit.test.ts` (lector externo: `delete`
+bloquea el COMMIT, WAL no).
+
+## D-020 · Matriz de roles y sesiones de la fase 1 (2026-12-11)
+**Decisión.**
+- `can(role, action)` en `src/modules/auth/domain/policy.ts` es la única fuente de permisos. El administrador
+  puede todo. El cajero: acceso al POS, leer catálogo e inventario, cobrar, consultar ventas y facturas e imprimir
+  facturas. **No** edita catálogo, precios, inventario, ajustes ni sitio, **no** anula facturas, **no** ve el
+  panel (M6 es de administración) y **no** recupera operaciones. La matriz completa (15 acciones × 2 roles) está
+  escrita a mano en `tests/unit/policy.test.ts`.
+- Sesión: token opaco de 32 bytes aleatorios en la cookie `rosinelda_session` (`httpOnly`, `secure`,
+  `sameSite=lax`, `path=/`); en la BD solo su SHA-256. Caducidad fija de 8 h (un turno), sin renovación
+  deslizante. Logout borra la fila. Desactivar un usuario invalida sus sesiones abiertas.
+- Login sin enumeración: correo desconocido, cuenta inactiva y contraseña errónea dan el mismo 401
+  `INVALID_CREDENTIALS` y pagan una verificación scrypt (N=2^15, r=8, p=1), con comparación en tiempo constante.
+- Mutaciones con `POST` desde otro `Origin` → 403 (`assertSameOrigin`), además de `sameSite=lax`.
+
+**Pendiente.** Sin límite de intentos de login en esta fase; se evalúa junto con el despliegue (fase 9).

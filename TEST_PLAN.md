@@ -12,6 +12,9 @@ Reglas: nunca se declara una prueba aprobada sin ejecutarla; no se desactivan ni
 Las pruebas de concurrencia usan archivo temporal (con `:memory:` el cliente tiene una sola conexión).
 `assertLedgerConsistent(db)` se ejecuta tras **cada** prueba de integración que toque inventario.
 
+E2E en local: Playwright prepara su propia base `data/e2e.db` (migraciones + seed idempotente,
+`pnpm e2e:db`) antes del build; nunca usa la base de desarrollo (D-019).
+
 `pnpm test:int` usa `--passWithNoTests` (solo en ese script): en Vitest 5 esa opción es global y no se admite
 dentro de un proyecto de `vitest.config.mts`. Mientras no haya pruebas de integración (fase 0) termina con
 exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El CI ejecuta lint, typecheck,
@@ -49,7 +52,11 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
    control → completa.
 10. Fallo inyectado tras insertar la factura → rollback total; intento `CHECKOUT_FAILED/DB_ERROR`.
 11. `COMMIT` ambiguo → la verificación previa al reintento encuentra la venta; no duplica.
-12. `SQLITE_BUSY` → reintento exitoso al liberarse; falla tras 3 intentos si no; errores de negocio sin reintento.
+12. `SQLITE_BUSY`: en transporte remoto (HTTP/WS) → reintento exitoso al liberarse, falla tras 3 intentos si no;
+    errores de negocio sin reintento (verificación contra `sqld`/`turso dev` antes de la fase 4). En `file:` local
+    (D-019): escrituras del mismo proceso serializadas por el mutex, sin BUSY; BUSY de otro proceso → cliente en
+    «requiere reinicio», sin reintento (`local-write-lock`, `local-write-cross-process`,
+    `reader-blocked-commit`).
 13. Dos checkouts por la última unidad → uno gana, stock nunca < 0. Números de factura concurrentes únicos y
     sin huecos.
 14. `PROCESSING` atascado (transacción abandonada) → 409 con lease vigente; luego recuperación.
@@ -65,7 +72,8 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
 17. Snapshots: cambiar precio/nombre/categoría/receta tras una venta no altera `sale_items`, factura ni
     movimientos.
 18. Autorización: matriz ruta × {anónimo, cajero, admin} → 401/403/2xx; meta-prueba: todo `route.ts` bajo
-    `app/api` llama a `requireRole`.
+    `app/api` usa `handleRoute` y llama a `requireRole`/`requireUser`/`requirePermission`, salvo la lista blanca
+    justificada (login, logout).
 
 ## E2E críticos
 1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).
@@ -99,3 +107,9 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-11 | 0 (revisión PR #1) | `pnpm test:int` | ✅ exit 0 (sin archivos de prueba aún) |
 | 2026-12-11 | 0 (revisión PR #1) | `pnpm build` | ✅ exit 0 |
 | 2026-12-11 | 0 (revisión PR #1) | `pnpm e2e` | ✅ 2/2 |
+| 2026-12-11 | 1 | `pnpm lint` | ✅ exit 0 |
+| 2026-12-11 | 1 | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-11 | 1 | `pnpm test` | ✅ 134/134 (8 archivos: money, result, http, retry, policy, password, brand-contrast, route-guards) |
+| 2026-12-11 | 1 | `pnpm test:int` | ✅ 163/163 (7 archivos: schema-constraints, uow, local-write-lock, local-write-cross-process, reader-blocked-commit, auth, seed) |
+| 2026-12-11 | 1 | `pnpm build` | ✅ exit 0 |
+| 2026-12-11 | 1 | `pnpm e2e` | ✅ 20/20 (10 pruebas × desktop y Pixel 7, base `data/e2e.db`) |

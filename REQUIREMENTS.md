@@ -15,7 +15,7 @@ Estado: ⬜ pendiente · 🟨 en progreso · ✅ cumplido (con la prueba que lo 
 | M4 | Facturación | Número secuencial, cliente o «Consumidor final», detalle, subtotal, IVA, total, forma de pago. Consultar, imprimir, anular con motivo. | No se repiten números. Anular devuelve stock. | 5 | ⬜ |
 | M5 | Inventario | Insumos con stock actual y mínimo, ingreso, salida automática por venta, alerta de stock bajo, historial. Receta por producto. | Cada venta descuenta insumos de su receta. Sin stock no se vende. | 3 | ⬜ |
 | M6 | Panel | Ventas del día, más vendidos, insumos con stock bajo, total por forma de pago. | Cifras coinciden con ventas registradas. | 6 | ⬜ |
-| M7 | Acceso por rol | Login; administrador (total) y cajero (vender y consultar). | Cajero no edita catálogo, precios ni inventario. | 1 | ⬜ |
+| M7 | Acceso por rol | Login; administrador (total) y cajero (vender y consultar). | Cajero no edita catálogo, precios ni inventario. | 1 | 🟨 login, sesiones y `can()` (`policy.test.ts`, `auth.test.ts`, `e2e/auth.spec.ts`); las rutas de catálogo/inventario llegan en las fases 2–3 |
 | M8 | Sitio promocional | Página pública: presentación, catálogo, promociones, contacto. | Cambio en el panel aparece en el sitio. | 7 | ⬜ |
 
 ## Reglas de las bases
@@ -25,21 +25,21 @@ Estado: ⬜ pendiente · 🟨 en progreso · ✅ cumplido (con la prueba que lo 
 | R1 | Todo dato operativo proviene de Turso; nada comercial hardcodeado ni pantallas simuladas. | todas | 🟨 |
 | R2 | Una venta se guarda completa o no se guarda (venta + detalle + pago aprobado + factura + descuento de insumos + movimientos en una transacción; rollback ante fallo). | 4 | ⬜ |
 | R3 | Pago rechazado conserva su intento y estado; no crea venta, factura ni descuento. | 4 | ⬜ |
-| R4 | Dinero en centavos (enteros). | 1 | ⬜ |
+| R4 | Dinero en centavos (enteros). | 1 | ✅ `Money` (`money.test.ts`) y columnas `*_cents` enteras con `CHECK` (`schema-constraints.test.ts`) |
 | R5 | IVA configurable, 15 % por defecto. | 2 | ⬜ |
 | R6 | Imágenes del catálogo y del sitio en Vercel Blob. | 2 | ⬜ |
 | R7 | Sin pasarela real, sin SRI, sin APIs externas; RUC/cédulas ficticios; no se piden ni guardan datos reales de tarjetas ni de personas. | todas | 🟨 |
 | R8 | Tokens solo en variables de entorno, nunca en el repo. | 0 | ✅ `.env*` ignorado; `.env.example` sin valores |
-| R9 | Seed: catálogo, insumos, recetas, usuarios. Credenciales en README. | 1–3 | ⬜ |
+| R9 | Seed: catálogo, insumos, recetas, usuarios. Credenciales en README. | 1–3 | 🟨 usuarios demo, ajustes (IVA 15 %) y secuencia de facturas (`seed.test.ts`); catálogo, insumos y recetas en las fases 2–3 |
 | R10 | Responsive celular y computador. | 8 | ⬜ |
-| R11 | Vibe Pack: logo SVG + paleta de 3 HEX como base del diseño; micro-interacción implementada. | 8 | ⬜ |
+| R11 | Vibe Pack: logo SVG + paleta oficial como base del diseño; micro-interacción implementada. Las bases hablan de 3 HEX; la guía del cliente fija 7 (D-018). | 0, 8 | 🟨 logo, 7 tokens y Open Sans aplicados (`brand-contrast.test.ts`); micro-interacción pendiente (fase 8) |
 
 ## Reglas técnicas aprobadas
 
 | ID | Regla | Fase | Estado |
 |----|-------|------|--------|
-| T1 | Sin borrado físico de ventas, facturas, intentos de pago ni movimientos (triggers `BEFORE DELETE`; movimientos además sin `UPDATE`). | 1 | ⬜ |
-| T2 | Protección en frontend y backend: `proxy.ts` solo redirige; cada Route Handler y página admin valida sesión y rol. | 1 | ⬜ |
+| T1 | Sin borrado físico de ventas, facturas, intentos de pago ni movimientos (triggers `BEFORE DELETE`; movimientos además sin `UPDATE`). | 1 | ✅ `drizzle/0001_append_only_triggers.sql` (`schema-constraints.test.ts`) |
+| T2 | Protección en frontend y backend: `proxy.ts` solo redirige; cada Route Handler y página admin valida sesión y rol. | 1 | ✅ DAL + meta-prueba `route-guards.test.ts`; 401/403 en `auth.test.ts`; redirecciones en `e2e/auth.spec.ts` |
 | T3 | Validación (Zod) y manejo de errores tipados en toda modificación. | todas | ⬜ |
 | T4 | Ciclo del intento de pago: `PENDING` antes de simular → `REJECTED` / `APPROVED` (solo con venta confirmada) / `CHECKOUT_FAILED`. Decisión simulada separada del resultado final. | 4 | ⬜ |
 | T5 | La inserción del intento `PENDING` verifica atómicamente la propiedad de la operación (`INSERT … SELECT … WHERE state='PROCESSING' AND generation=?`, exactamente 1 fila). Sin propiedad no se crea el intento. | 4 | ⬜ |

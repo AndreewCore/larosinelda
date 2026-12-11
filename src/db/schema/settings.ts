@@ -1,0 +1,73 @@
+import { sql } from "drizzle-orm";
+import { check, index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { createdAt, flag, updatedAt } from "./_columns";
+import { users } from "./access";
+
+/** Single-row business settings. `version` bumps on every change (D-011). */
+export const settings = sqliteTable(
+  "settings",
+  {
+    id: integer("id").primaryKey(),
+    ivaRateBp: integer("iva_rate_bp").notNull().default(1500),
+    version: integer("version").notNull().default(1),
+    updatedAt: updatedAt(),
+    updatedBy: integer("updated_by").references(() => users.id),
+  },
+  (t) => [
+    check("settings_single_row", sql`${t.id} = 1`),
+    check("settings_iva_rate_range", sql`${t.ivaRateBp} BETWEEN 0 AND 10000`),
+    check("settings_version_positive", sql`${t.version} >= 1`),
+  ],
+);
+
+/** Single-row public information of the shop, edited from the admin panel (M8). */
+export const shopInfo = sqliteTable(
+  "shop_info",
+  {
+    id: integer("id").primaryKey(),
+    name: text("name").notNull(),
+    tagline: text("tagline"),
+    about: text("about"),
+    address: text("address"),
+    phone: text("phone"),
+    whatsapp: text("whatsapp"),
+    email: text("email"),
+    openingHours: text("opening_hours"),
+    instagramUrl: text("instagram_url"),
+    facebookUrl: text("facebook_url"),
+    tiktokUrl: text("tiktok_url"),
+    heroImageUrl: text("hero_image_url"),
+    updatedAt: updatedAt(),
+    updatedBy: integer("updated_by").references(() => users.id),
+  },
+  (t) => [
+    check("shop_info_single_row", sql`${t.id} = 1`),
+    check("shop_info_name_not_blank", sql`length(trim(${t.name})) > 0`),
+  ],
+);
+
+/** Promotions shown on the public site (M8). */
+export const promotions = sqliteTable(
+  "promotions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    title: text("title").notNull(),
+    description: text("description"),
+    imageUrl: text("image_url"),
+    startsAt: integer("starts_at"),
+    endsAt: integer("ends_at"),
+    active: flag("active"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("promotions_active_idx").on(t.active, t.sortOrder),
+    check("promotions_title_not_blank", sql`length(trim(${t.title})) > 0`),
+    check("promotions_active_bool", sql`${t.active} IN (0, 1)`),
+    check(
+      "promotions_window_order",
+      sql`${t.startsAt} IS NULL OR ${t.endsAt} IS NULL OR ${t.endsAt} >= ${t.startsAt}`,
+    ),
+  ],
+);

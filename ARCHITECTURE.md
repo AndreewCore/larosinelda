@@ -51,9 +51,16 @@ El dominio no importa Next, Drizzle ni Zod.
 - Guardas: stock `stock_qty >= ?` (+ `CHECK (stock_qty >= 0)`), estados `status = '<esperado>'`, operaciones
   `state = 'PROCESSING' AND generation = ?`.
 - Reloj de leases: el de la BD (`CAST(unixepoch('subsec')*1000 AS INTEGER)`), no el de la instancia.
-- `withWriteRetry`: máx. 3 intentos (50/150/400 ms + jitter) solo ante `SQLITE_BUSY`, `SQLITE_LOCKED`,
-  «database is locked» o error de red **antes** del `COMMIT`. Nunca ante errores de negocio, de restricción,
-  de lease ni de `rowsAffected`. `COMMIT` ambiguo → comprobar si la venta existe antes de reintentar.
+- `withWriteRetry`: máx. 3 intentos (esperas de 50 y 150 ms + jitter; la tabla de esperas sigue con 400 ms solo
+  si se piden más intentos) solo ante `SQLITE_BUSY`, `SQLITE_LOCKED`, «database is locked» o error de red
+  **antes** del `COMMIT`. Nunca ante errores de negocio, de restricción, de lease ni de `rowsAffected`.
+  `COMMIT` ambiguo → comprobar si la venta existe; nunca se reintenta a ciegas. Útil para el transporte remoto
+  HTTP/WS (Turso); **no** hace recuperable el driver local (D-019).
+- Bases locales `file:` (D-019): `createDatabase` envuelve el cliente con `shared/db/local-write-guard.ts`, un
+  mutex asíncrono FIFO **por archivo y por proceso** que serializa toda escritura (autocommit, batch, migrador,
+  transacciones). Escribir por `db` dentro de una UoW lanza `WriteLockReentryError`. Un `SQLITE_BUSY` causado por
+  otro proceso deja el cliente en «requiere reinicio» (`LocalDatabaseRestartRequiredError`), sin reintentos.
+  Nunca dos procesos escriben a la vez en el mismo archivo local.
 - Pruebas de concurrencia usan archivo temporal (con `:memory:` el cliente tiene una sola conexión).
 
 ## 4. Límites de ejecución
@@ -161,8 +168,10 @@ Tras Zod estricto (campos ajenos al método se rechazan, no se ignoran):
 - Contraseñas con `scrypt` (`node:crypto`); token de sesión opaco aleatorio, en BD solo su hash; cookie
   `httpOnly`, `secure`, `sameSite=lax`.
 - `proxy.ts`: solo redirección optimista si falta la cookie. **No es frontera de seguridad.**
-- `src/shared/auth/dal.ts` (`server-only`): `getSessionUser()`, `requireUser()`, `requireRole()`; usado por
-  cada Route Handler y cada página/layout admin (detrás de `<Suspense>`). Sin Server Actions de mutación.
+- `src/shared/auth/dal.ts` (`server-only`): `getSessionUser()`, `requireUser()`, `requireRole()`,
+  `requirePermission()`; usado por cada Route Handler (meta-prueba `tests/unit/route-guards.test.ts`, con lista
+  blanca justificada para login y logout) y cada página admin/POS (detrás de `<Suspense>`). Sin Server Actions de
+  mutación. Las comprobaciones viven en `shared/auth/guard.ts`, sin Next, para probarlas en integración.
 - Política pura `can(role, action)`: el cajero vende y consulta; anular es solo de administrador.
 
 ## 12. Imágenes y Vibe Pack
@@ -171,5 +180,9 @@ Tras Zod estricto (campos ajenos al método se rechazan, no se ignoran):
   `assets/images/**` + `manifest.json`. El zip nunca entra al repositorio.
 - Producción: Vercel Blob (seed y panel); sin token en producción el arranque falla. Desarrollo local: Blob si
   hay token, si no `LocalDevStorage` en `public/uploads/` (ignorado por git). Pruebas: `FakeImageStorage`.
-- Tema: exactamente tres tokens `--brand-1/2/3` (provisionales `#E81F76`, `#6BC4E8`, `#F5CE3E`) mapeados a
-  los tokens de shadcn; `<BrandLogo/>` único; micro-interacción en `src/components/brand/interaction/`.
+- Tema (D-018): los 7 colores oficiales de la guía como `--brand-*` en `src/app/globals.css` (espejo en
+  `src/components/brand/tokens.ts`) mapeados a los tokens de shadcn; contraste AA comprobado por
+  `tests/unit/brand-contrast.test.ts`. Tipografía Open Sans (`next/font/google`); Myriad Pro no se publica.
+- Logo: `public/brand/rosinelda-logo.svg` mostrado solo por `<BrandLogo/>` (`src/components/brand/brand-logo.tsx`).
+- Micro-interacción del Vibe Pack: pendiente en `src/components/brand/interaction/` (fase 8).
+- Materiales fuente del cliente (PDF, `.otf`, JPEG, zips) en `assets-source/`, ignorado por git.

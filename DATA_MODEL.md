@@ -1,7 +1,20 @@
 # Modelo de datos
 
-Estado: **diseño aprobado**; se implementa en la fase 1 (Drizzle + migración SQL propia para triggers).
-Este documento se actualizará con el esquema real generado.
+Estado: **implementado en la fase 1**. Fuente de verdad: `src/db/schema/*.ts` y las migraciones
+`drizzle/0000_init_schema.sql` (17 tablas, 96 `CHECK` con nombre, 31 índices/únicos) y
+`drizzle/0001_append_only_triggers.sql` (7 triggers). `tests/integration/schema-constraints.test.ts` prueba que
+cada `CHECK`, `UNIQUE`, `FOREIGN KEY` y `NOT NULL` rechaza datos inválidos.
+
+### Diferencias del esquema real respecto al diseño
+- `customers.id_type IN ('CEDULA','RUC')` con formato: cédula 10 dígitos, RUC 13 (ficticios).
+- `sales`: `discount_type`/`discount_value` (descuento de la venta). `invoices`: `sequence_value`,
+  `is_final_consumer` e `issued_at` (además del número formateado).
+- `payment_attempts.decline_code` (motivo simulado de rechazo de la tarjeta de prueba).
+- `checkout_operations ↔ sales` es una FK circular: `checkout_operations.sale_id` es único y no nulo si y solo
+  si `state = 'COMPLETED'` (`checkout_operations_sale_iff_completed`); `sales.checkout_operation_id` es único.
+- `payment_attempts.sale_id` solo existe en intentos `APPROVED` (`payment_attempts_sale_only_if_approved`).
+- Borrar un usuario borra sus sesiones en cascada (`ON DELETE cascade`); si tiene ventas, operaciones o
+  anulaciones registradas, la FK (`no action`) lo impide.
 
 ## Convenciones
 - Dinero en centavos `INTEGER`; tasas en puntos básicos (`1500` = 15 %).
@@ -70,7 +83,7 @@ Triggers `BEFORE DELETE … RAISE(ABORT)` en `sales`, `sale_items`, `invoices`, 
 | sales | `COMPLETED → VOIDED` |
 | invoices | `ISSUED → VOIDED` |
 
-## Diagrama ER (planificado)
+## Diagrama ER
 ```mermaid
 erDiagram
   users ||--o{ sessions : tiene
