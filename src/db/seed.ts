@@ -1,16 +1,18 @@
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { ImageManifest } from "@/db/image-manifest";
-import { categories, invoiceSequence, products, settings, users } from "@/db/schema";
+import { categories, invoiceSequence, products, recipeItems, settings, supplies, users } from "@/db/schema";
 import { CATALOG_SEED, type CatalogSeed } from "@/db/seed-catalog";
+import { RECIPE_SEED, SUPPLY_SEED, type RecipeSeed, type SupplySeed } from "@/db/seed-inventory";
 import { LoginSchema } from "@/modules/auth/application/login.dto";
 import type { PasswordHasher } from "@/modules/auth/application/ports";
 import type { Role } from "@/modules/auth/domain/roles";
+import { DrizzleInventoryLedger } from "@/modules/inventory/infrastructure/drizzle-inventory-ledger";
 import { DEFAULT_IVA_RATE_BP } from "@/modules/settings/domain/iva";
-import type { Database } from "@/shared/db/client";
+import type { Database, Tx } from "@/shared/db/client";
 import { UnitOfWork } from "@/shared/db/uow";
 import type { ImageStorage } from "@/shared/images/image-storage";
 import { slugify } from "@/shared/text";
@@ -54,6 +56,11 @@ export type SeedResult = {
   productsCreated: number;
   /** Pictures uploaded through ImageStorage (only for products that did not exist yet). */
   imagesUploaded: number;
+  suppliesCreated: number;
+  /** INITIAL movements recorded for the opening stock of new supplies. */
+  initialMovements: number;
+  /** Products that had no recipe and received the demo one. */
+  recipesCreated: number;
 };
 
 /** Where the seed finds the catalogue pictures prepared by scripts/prepare-images.ts. */
@@ -68,6 +75,8 @@ export type SeedOptions = {
   assets: SeedAssets;
   /** Defaults to the real catalogue; tests pass a broken one to prove the rollback. */
   catalog?: CatalogSeed;
+  /** Defaults to the demo supplies and recipes (D-024); tests pass broken ones. */
+  inventory?: { supplies: readonly SupplySeed[]; recipes: RecipeSeed };
 };
 
 /** Variant of each picture stored for a product: cards and lists never need more than 480 px. */
@@ -113,9 +122,10 @@ async function uploadMissingImages(database: Database, catalog: CatalogSeed, { i
 
 /**
  * Creates the demo admin and cashier, the settings row (IVA 15 %), the
- * invoice sequence and the catalogue, in one transaction. Idempotent:
+ * invoice sequence, the catalogue, the supplies with their opening stock and
+ * the recipes, in one transaction. Idempotent:
  * existing rows are left as they are (a second run neither duplicates nor
- * resets passwords, IVA, or prices edited in the panel).
+ * resets passwords, IVA, prices, stock or recipes edited in the panel).
  */
 export async function runSeed(database: Database, config: SeedConfig, hasher: PasswordHasher, options: SeedOptions): Promise<SeedResult> {
   const catalog = options.catalog ?? CATALOG_SEED;
@@ -155,7 +165,10 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
       .onConflictDoNothing({ target: [products.categoryId, products.name] })
       .returning({ id: products.id });
 
+    const inventory = await seedInventory(tx, options.inventory ?? { supplies: SUPPLY_SEED, recipes: RECIPE_SEED }, new Set(newProducts.map((p) => p.id)));
+
     return {
+      ...inventory,
       usersCreated: created.map((u) => u.email),
       settingsCreated: s.length === 1,
       invoiceSequenceCreated: seq.length === 1,
@@ -164,6 +177,63 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
       imagesUploaded: imageUrls.size,
     };
   });
+}
+
+/**
+ * Supplies with their opening stock (one INITIAL movement each, through the
+ * ledger, T10) and the demo recipes, inside the seed's transaction. Only new
+ * supplies get stock, and only products with no recipe get one, so a re-run
+ * never touches stock or recipes edited in the panel. Giving a recipe to a
+ * product that already existed bumps its version (a recipe change, D-011).
+ */
+async function seedInventory(tx: Tx, seed: NonNullable<SeedOptions["inventory"]>, createdProductIds: ReadonlySet<number>) {
+  const newSupplies = seed.supplies.length
+    ? await tx
+        .insert(supplies)
+        .values(seed.supplies.map(({ name, unit, minStock }) => ({ name, unit, minStock })))
+        .onConflictDoNothing({ target: supplies.name })
+        .returning({ id: supplies.id, name: supplies.name })
+    : [];
+  const ledger = new DrizzleInventoryLedger(tx);
+  const stockByName = new Map(seed.supplies.map((s) => [s.name, s.stock]));
+  let initialMovements = 0;
+  for (const supply of newSupplies) {
+    const stock = stockByName.get(supply.name)!;
+    if (stock === 0) continue;
+    await ledger.receive({ supplyId: supply.id, quantity: stock, type: "INITIAL", reason: "Stock inicial (seed)", userId: null });
+    initialMovements++;
+  }
+
+  const supplyIds = new Map((await tx.select({ id: supplies.id, name: supplies.name }).from(supplies)).map((s) => [s.name, s.id]));
+  const productIds = new Map(
+    (
+      await tx
+        .select({ id: products.id, slug: categories.slug, name: products.name })
+        .from(products)
+        .innerJoin(categories, eq(categories.id, products.categoryId))
+    ).map((p) => [`${p.slug}/${p.name}`, p.id]),
+  );
+  const withRecipe = new Set((await tx.selectDistinct({ id: recipeItems.productId }).from(recipeItems)).map((r) => r.id));
+
+  const rows: { productId: number; supplyId: number; quantity: number }[] = [];
+  const recipeProducts: number[] = [];
+  for (const [key, lines] of Object.entries(seed.recipes)) {
+    const productId = productIds.get(key);
+    if (productId === undefined) throw new Error(`Seed recipe for unknown product "${key}"`);
+    if (withRecipe.has(productId)) continue;
+    recipeProducts.push(productId);
+    for (const [supplyName, quantity] of lines) {
+      const supplyId = supplyIds.get(supplyName);
+      if (supplyId === undefined) throw new Error(`Seed recipe "${key}" uses unknown supply "${supplyName}"`);
+      rows.push({ productId, supplyId, quantity });
+    }
+  }
+  if (rows.length) await tx.insert(recipeItems).values(rows);
+  const existing = recipeProducts.filter((id) => !createdProductIds.has(id));
+  if (existing.length) {
+    await tx.update(products).set({ version: sql`${products.version} + 1` }).where(inArray(products.id, existing));
+  }
+  return { suppliesCreated: newSupplies.length, initialMovements, recipesCreated: recipeProducts.length };
 }
 
 /** Reads the committed manifest and pictures from `rootDir` (assets/images). */
