@@ -2,7 +2,8 @@
  * Initial catalogue of La Rosinelda (R9). Product lines and pictures come from
  * the client's photo shoot (assets/images/manifest.json); flavours, cones and
  * toppings have no photos and use the brand placeholder. The client material
- * has no price list, so prices are demo values in cents (D-021).
+ * has no price list, so prices are demo values in cents (D-021). Lines with
+ * photos come first, so the POS opens on pictures, not placeholders.
  */
 
 export type ProductSeed = {
@@ -22,13 +23,13 @@ export const CATALOG_SEED: CatalogSeed = [
   {
     slug: "sabores",
     name: "Sabores",
-    sortOrder: 10,
+    sortOrder: 70,
     products: ["Mora", "Frutilla", "Guanábana", "Naranjilla", "Taxo", "Coco", "Chocolate", "Vainilla"].map(flavour),
   },
   {
     slug: "conos",
     name: "Conos",
-    sortOrder: 20,
+    sortOrder: 80,
     products: [
       { name: "Cono simple", priceCents: 125, description: "Cono de galleta con una bola." },
       { name: "Cono doble", priceCents: 200, description: "Cono de galleta con dos bolas." },
@@ -38,7 +39,7 @@ export const CATALOG_SEED: CatalogSeed = [
   {
     slug: "copas",
     name: "Copas",
-    sortOrder: 30,
+    sortOrder: 10,
     products: [
       { name: "Copa Rosinelda", priceCents: 450, description: "La copa de la casa, con frutas y salsa de frutilla.", image: "products/copa-rosinelda/p1145962" },
       { name: "Copa Tropical", priceCents: 400, description: "Helado con frutas tropicales.", image: "products/copa-tropical/p1146080" },
@@ -52,13 +53,13 @@ export const CATALOG_SEED: CatalogSeed = [
   {
     slug: "helados-de-palo",
     name: "Helados de palo",
-    sortOrder: 40,
+    sortOrder: 30,
     products: [{ name: "Helado de palo", priceCents: 125, description: "De fruta natural.", image: "products/helados-de-palo/p1144726" }],
   },
   {
     slug: "frutas",
     name: "Frutas con crema",
-    sortOrder: 50,
+    sortOrder: 20,
     products: [
       { name: "Fresas con crema", priceCents: 350, image: "products/fresas-con-crema/p1146045" },
       { name: "Duraznos con crema", priceCents: 325, image: "products/duraznos-con-crema/p1146166" },
@@ -68,7 +69,7 @@ export const CATALOG_SEED: CatalogSeed = [
   {
     slug: "toppings",
     name: "Toppings",
-    sortOrder: 60,
+    sortOrder: 90,
     products: [
       { name: "Crema chantilly", priceCents: 50 },
       { name: "Salsa de chocolate", priceCents: 50 },
@@ -80,7 +81,7 @@ export const CATALOG_SEED: CatalogSeed = [
   {
     slug: "bebidas",
     name: "Bebidas",
-    sortOrder: 70,
+    sortOrder: 40,
     products: [
       { name: "Frozen de sabores", priceCents: 325, image: "products/frozen-de-sabores/p1144761" },
       { name: "Granizado de sabores", priceCents: 250, image: "products/granizados-de-sabores/p1146120-granizados-de-sabores" },
@@ -90,7 +91,7 @@ export const CATALOG_SEED: CatalogSeed = [
   {
     slug: "cafeteria",
     name: "Cafetería",
-    sortOrder: 80,
+    sortOrder: 50,
     products: [
       { name: "Affogato", priceCents: 275, description: "Espresso sobre helado de vainilla.", image: "products/afogato/p1144877" },
       { name: "Latte frío", priceCents: 275, image: "products/late-frio/p1144848" },
@@ -100,7 +101,7 @@ export const CATALOG_SEED: CatalogSeed = [
   {
     slug: "dulces-y-salados",
     name: "Dulces y salados",
-    sortOrder: 90,
+    sortOrder: 60,
     products: [
       { name: "Crepe", priceCents: 375, description: "Con helado, frutas y chocolate.", image: "products/crepes/p1146006" },
       { name: "Waffle", priceCents: 375, description: "Con helado y frutas.", image: "products/waffles/p1145909" },
