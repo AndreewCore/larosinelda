@@ -225,3 +225,19 @@ escritura pasan por él, N UoW y N clientes concurrentes sin BUSY ni actualizaci
 reentrada), `local-write-cross-process.test.ts` (lock externo breve absorbido; lock externo largo → reinicio
 requerido, sin reintento; reproducción del defecto) y `reader-blocked-commit.test.ts` (lector externo: `delete`
 bloquea el COMMIT, WAL no).
+
+## D-020 · Matriz de roles y sesiones de la fase 1 (2026-12-11)
+**Decisión.**
+- `can(role, action)` en `src/modules/auth/domain/policy.ts` es la única fuente de permisos. El administrador
+  puede todo. El cajero: acceso al POS, leer catálogo e inventario, cobrar, consultar ventas y facturas e imprimir
+  facturas. **No** edita catálogo, precios, inventario, ajustes ni sitio, **no** anula facturas, **no** ve el
+  panel (M6 es de administración) y **no** recupera operaciones. La matriz completa (15 acciones × 2 roles) está
+  escrita a mano en `tests/unit/policy.test.ts`.
+- Sesión: token opaco de 32 bytes aleatorios en la cookie `rosinelda_session` (`httpOnly`, `secure`,
+  `sameSite=lax`, `path=/`); en la BD solo su SHA-256. Caducidad fija de 8 h (un turno), sin renovación
+  deslizante. Logout borra la fila. Desactivar un usuario invalida sus sesiones abiertas.
+- Login sin enumeración: correo desconocido, cuenta inactiva y contraseña errónea dan el mismo 401
+  `INVALID_CREDENTIALS` y pagan una verificación scrypt (N=2^15, r=8, p=1), con comparación en tiempo constante.
+- Mutaciones con `POST` desde otro `Origin` → 403 (`assertSameOrigin`), además de `sameSite=lax`.
+
+**Pendiente.** Sin límite de intentos de login en esta fase; se evalúa junto con el despliegue (fase 9).
