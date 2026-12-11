@@ -1,0 +1,63 @@
+# Requisitos — La Rosinelda (VibeThon 2026)
+
+Fuente: «VibeThon 2026 – Bases Oficiales» (IEEE Computer Society UTN SBC) + decisiones técnicas aprobadas
+(ver [DECISIONS.md](DECISIONS.md)).
+
+Estado: ⬜ pendiente · 🟨 en progreso · ✅ cumplido (con la prueba que lo demuestra).
+
+## Módulos obligatorios (bases, sección 3)
+
+| ID | Módulo | Requisito | Se debe demostrar | Fase | Estado |
+|----|--------|-----------|-------------------|------|--------|
+| M1 | Catálogo | Sabores, conos, copas, toppings y bebidas con precio, categoría, imagen y estado activo/inactivo. Crear, editar y desactivar. | Un cambio de precio se refleja de inmediato en el POS. | 2 | ⬜ |
+| M2 | Punto de venta | Pedido con productos y cantidades, descuentos, subtotal, IVA y total. | Totales correctos al centavo. | 4 | ⬜ |
+| M3 | Pago simulado | Efectivo (vuelto), tarjeta (aprobado/rechazado por regla de prueba), transferencia (referencia). Cada intento se guarda con su estado. | Pago aprobado cierra la venta; rechazado no. | 4 | ⬜ |
+| M4 | Facturación | Número secuencial, cliente o «Consumidor final», detalle, subtotal, IVA, total, forma de pago. Consultar, imprimir, anular con motivo. | No se repiten números. Anular devuelve stock. | 5 | ⬜ |
+| M5 | Inventario | Insumos con stock actual y mínimo, ingreso, salida automática por venta, alerta de stock bajo, historial. Receta por producto. | Cada venta descuenta insumos de su receta. Sin stock no se vende. | 3 | ⬜ |
+| M6 | Panel | Ventas del día, más vendidos, insumos con stock bajo, total por forma de pago. | Cifras coinciden con ventas registradas. | 6 | ⬜ |
+| M7 | Acceso por rol | Login; administrador (total) y cajero (vender y consultar). | Cajero no edita catálogo, precios ni inventario. | 1 | ⬜ |
+| M8 | Sitio promocional | Página pública: presentación, catálogo, promociones, contacto. | Cambio en el panel aparece en el sitio. | 7 | ⬜ |
+
+## Reglas de las bases
+
+| ID | Regla | Fase | Estado |
+|----|-------|------|--------|
+| R1 | Todo dato operativo proviene de Turso; nada comercial hardcodeado ni pantallas simuladas. | todas | 🟨 |
+| R2 | Una venta se guarda completa o no se guarda (venta + detalle + pago aprobado + factura + descuento de insumos + movimientos en una transacción; rollback ante fallo). | 4 | ⬜ |
+| R3 | Pago rechazado conserva su intento y estado; no crea venta, factura ni descuento. | 4 | ⬜ |
+| R4 | Dinero en centavos (enteros). | 1 | ⬜ |
+| R5 | IVA configurable, 15 % por defecto. | 2 | ⬜ |
+| R6 | Imágenes del catálogo y del sitio en Vercel Blob. | 2 | ⬜ |
+| R7 | Sin pasarela real, sin SRI, sin APIs externas; RUC/cédulas ficticios; no se piden ni guardan datos reales de tarjetas ni de personas. | todas | 🟨 |
+| R8 | Tokens solo en variables de entorno, nunca en el repo. | 0 | ✅ `.env*` ignorado; `.env.example` sin valores |
+| R9 | Seed: catálogo, insumos, recetas, usuarios. Credenciales en README. | 1–3 | ⬜ |
+| R10 | Responsive celular y computador. | 8 | ⬜ |
+| R11 | Vibe Pack: logo SVG + paleta de 3 HEX como base del diseño; micro-interacción implementada. | 8 | ⬜ |
+
+## Reglas técnicas aprobadas
+
+| ID | Regla | Fase | Estado |
+|----|-------|------|--------|
+| T1 | Sin borrado físico de ventas, facturas, intentos de pago ni movimientos (triggers `BEFORE DELETE`; movimientos además sin `UPDATE`). | 1 | ⬜ |
+| T2 | Protección en frontend y backend: `proxy.ts` solo redirige; cada Route Handler y página admin valida sesión y rol. | 1 | ⬜ |
+| T3 | Validación (Zod) y manejo de errores tipados en toda modificación. | todas | ⬜ |
+| T4 | Ciclo del intento de pago: `PENDING` antes de simular → `REJECTED` / `APPROVED` (solo con venta confirmada) / `CHECKOUT_FAILED`. Decisión simulada separada del resultado final. | 4 | ⬜ |
+| T5 | La inserción del intento `PENDING` verifica atómicamente la propiedad de la operación (`INSERT … SELECT … WHERE state='PROCESSING' AND generation=?`, exactamente 1 fila). Sin propiedad no se crea el intento. | 4 | ⬜ |
+| T6 | Idempotencia con `checkout_operations`: clave única, hash SHA-256 de la petición normalizada, estado explícito, resultado terminal persistido, replay sin re-ejecución, clave reutilizada con otro payload → 422. | 4 | ⬜ |
+| T7 | Fencing: toda escritura sobre una operación verifica `generation`; una petición obsoleta nunca completa una operación recuperada por otra. | 4 | ⬜ |
+| T8 | Recuperación de operaciones `PROCESSING` con lease vencido: sin re-ejecución automática; se cierran como `FAILED/INTERRUPTED`. Lease > `maxDuration` + margen. | 4 | ⬜ |
+| T9 | Revalidación dentro de la transacción: versiones de productos (precio, activo, receta) e IVA; la venta usa solo valores leídos en la transacción. | 4 | ⬜ |
+| T10 | Ledger de inventario: todo cambio de `stock_qty` (seed inicial, ingreso, ajuste, venta, anulación) registra su movimiento en la misma transacción. Orden monótono por insumo (`supply_seq`). | 1, 3 | ⬜ |
+| T11 | Reversiones: cada `VOID_RETURN` referencia su `SALE_OUT` (único) y devuelve la cantidad registrada, nunca la receta actual. | 5 | ⬜ |
+| T12 | Snapshots históricos: `sale_items` congela nombre, categoría, precio y versión del producto; factura congela cliente y totales. | 4 | ⬜ |
+| T13 | Semántica de pago: una aprobación simulada no es un cobro; un fallo posterior no se describe como reembolso ni reverso. | 4 | ⬜ |
+| T14 | Tarjeta de prueba: selector explícito de tarjetas ficticias; no se solicitan números ni últimos 4 dígitos reales. | 4 | ⬜ |
+
+## Entregables (bases, sección 6)
+
+| ID | Entregable | Estado |
+|----|-----------|--------|
+| E1 | Repo público GitHub con commits progresivos (`AndreewCore/larosinelda`) | 🟨 repo creado, sin push |
+| E2 | README: stack, uso de IA, mapa de BD, instrucciones de prueba, credenciales demo | ⬜ |
+| E3 | URL de producción en Vercel sobre Turso | ⬜ |
+| E4 | Pitch YouTube 2:00–4:00 grabado sobre producción (responsabilidad del participante) | ⬜ |

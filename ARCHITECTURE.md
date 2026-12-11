@@ -1,0 +1,175 @@
+# Arquitectura
+
+## 1. Visión
+Monolito modular en Next.js 16 (App Router). Frontend, Route Handlers (backend) y acceso a datos viven en
+un solo proyecto desplegado en Vercel, sobre Turso (libSQL) con Drizzle ORM.
+
+- **Hexagonal ligera (Ports & Adapters)** por módulo de negocio.
+- **Functional Core / Imperative Shell**: reglas puras en `domain/`; efectos (BD, cookies, Blob, reloj) en
+  `infrastructure/` y `app/`.
+- **POO** para entidades y servicios con responsabilidad; **funcional** para cálculos y transformaciones.
+
+```
+src/
+  app/                      rutas Next (delgadas): (public)/, login, admin/, pos/, api/**/route.ts
+  modules/<módulo>/
+    domain/                 entidades, value objects, máquinas de estado, funciones puras
+    application/            casos de uso, puertos, DTOs (zod), normalización
+    infrastructure/         repositorios Drizzle, adaptadores
+  shared/                   money, Result/errores, db, uow, retry, auth (DAL), contenedor DI
+  db/schema/                esquema Drizzle  ·  drizzle/ migraciones (incl. SQL propio)  ·  scripts/
+assets/images/              WebP optimizados (fuente para el seed → Blob)
+tests/unit, tests/integration, e2e/
+```
+
+Módulos: `auth`, `settings`, `catalog`, `promotions`, `inventory`, `sales`, `payments`, `billing`,
+`dashboard`, `site`.
+
+Regla de dependencias: `app → application → domain`; `infrastructure` implementa puertos de `application`.
+El dominio no importa Next, Drizzle ni Zod.
+
+## 2. Patrones (solo donde resuelven un problema)
+| Patrón | Dónde | Problema que resuelve |
+|--------|-------|------------------------|
+| Repository | `modules/*/infrastructure` | Casos de uso independientes del ORM; pruebas contra libSQL real. |
+| Unit of Work | `shared/db/uow.ts` → `uow.write(fn)` | Checkout y anulación tocan 6–8 tablas de 4 módulos: un solo `BEGIN IMMEDIATE … COMMIT/ROLLBACK`, con reintentos acotados. |
+| Strategy | `payments/domain` | Efectivo, tarjeta de prueba y transferencia deciden distinto; `Record<Method, PaymentStrategy>`, sin factory. |
+| Dependency Injection | `shared/container.ts` (manual) | Casos de uso reciben repos/adaptadores/reloj/hooks; las pruebas inyectan fallos y pausas. |
+| Domain Services | `PricingService`, `StockService` | Totales al centavo; explosión de recetas a insumos. Puros. |
+| DTO | `application/*.dto.ts` | Zod estricto + normalización en el borde HTTP. |
+| Adapter | `ImageStorage` → `VercelBlobStorage` / `LocalDevStorage` / `FakeImageStorage` | Aísla el SDK de Blob. |
+| Generador de secuencia | `billing`: puerto `InvoiceSequence` + `formatInvoiceNumber()` puro | Número secuencial respaldado por `invoice_sequence`. |
+| Máquinas de estado explícitas | factura, venta, operación, intento | Tablas de transición + `assertTransition`, reflejadas en guardas SQL `WHERE status = …`. |
+| Hooks de prueba | `CheckoutHooks` (no-op en producción) | Pausar entre pasos para pruebas de carreras deterministas. |
+
+## 3. Transacciones y concurrencia (verificado en el código instalado)
+- `drizzle-orm@0.45.4` (`libsql/session.js`) **ignora** la configuración de `db.transaction(fn, config)` y
+  llama a `client.transaction()` sin argumentos.
+- `@libsql/client@0.18.0` usa `transaction(mode = "write")` en los clientes sqlite3, http y ws →
+  **`BEGIN IMMEDIATE`**. Es el único modo usado, local y en Turso.
+- Filas afectadas: `ResultSet.rowsAffected` de `.run()`. Toda actualización condicional exige exactamente 1.
+- Guardas: stock `stock_qty >= ?` (+ `CHECK (stock_qty >= 0)`), estados `status = '<esperado>'`, operaciones
+  `state = 'PROCESSING' AND generation = ?`.
+- Reloj de leases: el de la BD (`CAST(unixepoch('subsec')*1000 AS INTEGER)`), no el de la instancia.
+- `withWriteRetry`: máx. 3 intentos (50/150/400 ms + jitter) solo ante `SQLITE_BUSY`, `SQLITE_LOCKED`,
+  «database is locked» o error de red **antes** del `COMMIT`. Nunca ante errores de negocio, de restricción,
+  de lease ni de `rowsAffected`. `COMMIT` ambiguo → comprobar si la venta existe antes de reintentar.
+- Pruebas de concurrencia usan archivo temporal (con `:memory:` el cliente tiene una sola conexión).
+
+## 4. Límites de ejecución
+- `export const maxDuration = 30` (literal) en `/api/sales/checkout` y `/api/invoices/[id]/void`; en la fase 4
+  se verifica en la documentación de Vercel el límite real del plan antes de implementar.
+- `src/modules/sales/application/limits.ts`: `CHECKOUT_MAX_DURATION_S = 30`, `LEASE_SAFETY_MARGIN_S = 30`,
+  `LEASE_MS = 60_000`, `PRE_TX_BUDGET_MS = 15_000`. Una prueba unitaria garantiza
+  `LEASE_MS ≥ (maxDuration + margen) · 1000` y que la ruta exporte el mismo `maxDuration`.
+- Pedido acotado a 30 líneas distintas para acotar la duración de la transacción.
+
+## 5. Checkout — `POST /api/sales/checkout` (cabecera `Idempotency-Key`)
+1. `requireRole(['ADMIN','CASHIER'])`; Zod estricto; **normalización** (§7); `request_hash`.
+2. **Reclamo**: `INSERT … (state='PROCESSING', generation=1, lease) ON CONFLICT(idempotency_key) DO NOTHING`.
+   1 fila → propietario con `myGen = 1`. 0 filas → leer: hash distinto → 422 `IDEMPOTENCY_KEY_REUSED`;
+   terminal → replay del resultado; `PROCESSING` con lease vigente → 409 `IN_PROGRESS` + `Retry-After`;
+   lease vencido → recuperación (§6).
+3. **Cotización fuera de la transacción**: productos (+`version`), recetas, IVA (+`version`), stock →
+   `PricingService`/`StockService`. `expectedTotalCents` distinto → finalizar `FAILED` 409 `PRICE_CHANGED`
+   con cotización nueva. Stock insuficiente → `FAILED` 409 `INSUFFICIENT_STOCK`. (Finalizar = escritura
+   guardada por `generation`.)
+4. **Intento `PENDING` con propiedad verificada atómicamente**:
+   ```sql
+   INSERT INTO payment_attempts (operation_id, operation_generation, method, amount_cents, status, …)
+   SELECT o.id, o.generation, ?, ?, 'PENDING', …
+   FROM checkout_operations o
+   WHERE o.id = ? AND o.state = 'PROCESSING' AND o.generation = ?;
+   ```
+   Debe insertar exactamente 1 fila. 0 filas → se perdió la propiedad: no se crea intento; se lee y devuelve
+   el resultado actual de la operación (terminal o 409 `IN_PROGRESS`).
+5. **Estrategia simulada** (pura) → `simulated_decision`.
+6. **Rechazada** → transacción corta guardada por `generation`: intento `REJECTED`, operación `REJECTED`
+   (402). Si la guarda falla → devolver el resultado terminal actual.
+7. **Aprobada** → **una transacción `BEGIN IMMEDIATE`**:
+   a. *Fence*: `UPDATE checkout_operations SET updated_at=… WHERE id=? AND state='PROCESSING' AND generation=?` = 1
+      (si no, `LeaseLostError`). Con el bloqueo de escritura tomado, nadie puede recuperar la operación.
+   b. Re-leer IVA (+`version`), productos (precio, activo, nombre, `version`), categorías, `recipe_items`.
+   c. Versiones distintas o producto inactivo → `CatalogChangedError`.
+   d. Recalcular con lo leído en (b); afirmar `total === attempt.amount_cents`.
+   e. `sales` (snapshot IVA y `settings_version`) + `sale_items` (snapshots + `product_version`).
+   f. Por insumo: `InventoryLedger.consume()` → `UPDATE … WHERE stock_qty >= ?` (1 fila) + `SALE_OUT`.
+   g. `InvoiceSequence.next()` (`UPDATE … RETURNING last_value`) → `formatInvoiceNumber` → `invoices`.
+   h. Intento → `APPROVED` + `sale_id`, `WHERE status='PENDING' AND operation_generation=?` = 1.
+   i. Operación → `COMPLETED` + resultado, `WHERE state='PROCESSING' AND generation=?` = 1 (segundo fence).
+   j. `COMMIT`.
+8. **Fallo de la transacción** (rollback) → transacción corta guardada por `generation`: intento
+   `CHECKOUT_FAILED` (`INSUFFICIENT_STOCK` | `CATALOG_CHANGED` | `DB_ERROR` | `TIME_BUDGET_EXCEEDED`),
+   operación `FAILED`. Si la guarda falla (otra petición recuperó) no se escribe nada y se devuelve el
+   resultado actual. `LeaseLostError` no escribe nada.
+
+## 6. Recuperación y timeouts
+- **Toma de control**: `UPDATE checkout_operations SET generation = generation + 1, lease_expires_at_ms = now + LEASE
+  WHERE id=? AND state='PROCESSING' AND generation=:visto AND lease_expires_at_ms < now RETURNING generation`.
+- Si existe venta con `checkout_operation_id` → (defensivo) reconstruir resultado, `COMPLETED`.
+- Si no → transacción guardada por la nueva generación: intentos `PENDING` de generaciones anteriores →
+  `CHECKOUT_FAILED`/`INTERRUPTED`; operación → `FAILED` 409 `INTERRUPTED`. **No se re-ejecuta.**
+- Función terminada por timeout/caída: la transacción nunca confirmó (libSQL/Turso descarta transacciones no
+  confirmadas al cerrarse o expirar el stream); la operación queda `PROCESSING` hasta que venza el lease.
+- Cliente POS: ante timeout/red reenvía **la misma clave y payload** (hasta 5 veces, «Verificando venta…");
+  clave nueva solo cuando el cajero inicia otro cobro.
+- Panel admin: lista de operaciones `PROCESSING` vencidas y acción «Cerrar como interrumpida» (misma toma de
+  control).
+
+## 7. Normalización para idempotencia
+Tras Zod estricto (campos ajenos al método se rechazan, no se ignoran):
+- **Líneas**: cantidad entera 1–99; mismas `productId` se **fusionan** (suma ≤ 99, si no 422); orden por
+  `productId`. El pedido fusionado es el que se ejecuta.
+- **Descuento**: ausente / 0 % / 0 ¢ → `{type:"NONE"}`; si no `{type:"PERCENT",bp}` o `{type:"AMOUNT",cents}`.
+- **Cliente**: `{type:"FINAL_CONSUMER"}` o `{type:"IDENTIFIED",idType,idNumber,name}`; `idNumber` solo
+  dígitos; `name` NFC + trim + espacios colapsados (mayúsculas conservadas).
+- **Pago**: `CASH {method,tenderedCents}` · `TEST_CARD {method,testCardId}` · `TRANSFER {method,reference}`
+  (trim + mayúsculas).
+- **Contexto**: `expectedTotalCents` y `cashierId` **de la sesión**.
+- **Serialización**: `"checkout:v1|"` + JSON canónico (claves ordenadas recursivamente, solo enteros) →
+  SHA-256 hex.
+
+## 8. Pago simulado
+- `simulated_decision` es la decisión del simulador; **no es un cobro**. La venta existe solo si la
+  transacción confirmó (`status = APPROVED` + `sale_id`).
+- `CHECKOUT_FAILED` = «la autorización simulada no se convirtió en venta; no se realizó ningún cobro». No se
+  usan los términos reembolso ni reverso.
+- **Tarjeta de prueba**: el POS muestra un selector de tarjetas ficticias (p. ej. `DEMO_APPROVED` «Tarjeta
+  demo · aprobada», `DEMO_DECLINED_FUNDS` «Tarjeta demo · fondos insuficientes», `DEMO_DECLINED_BLOCKED`
+  «Tarjeta demo · bloqueada»). Se guarda solo `test_card_id`; no se piden números ni últimos 4 dígitos.
+- Efectivo: `tendered ≥ total`, vuelto calculado. Transferencia: referencia con formato validado.
+- «Total por forma de pago» del panel = ventas `COMPLETED` unidas a su único intento `APPROVED`.
+
+## 9. Ledger de inventario
+- `InventoryLedger` es el único código que modifica `supplies.stock_qty`. Cada operación, dentro de la
+  transacción del llamador: `UPDATE supplies SET stock_qty = stock_qty ± ?, last_movement_seq = last_movement_seq + 1
+  WHERE id=? [AND stock_qty >= ?] RETURNING stock_qty, last_movement_seq` + `INSERT inventory_movements
+  (supply_seq = last_movement_seq, balance_after = stock_qty, …)`.
+- **Orden monótono**: `supply_seq` es consecutivo por insumo (`UNIQUE(supply_id, supply_seq)`) y se asigna
+  bajo el bloqueo de escritura; `id` es `AUTOINCREMENT` (estrictamente creciente, nunca reutilizado). La
+  conciliación ordena por `(supply_id, supply_seq)`, nunca por `created_at`.
+- Seed: insumos con stock 0 + movimientos `INITIAL`. Ingresos (`IN`) y ajustes (`ADJUST`, con motivo) en la
+  misma transacción que el cambio de stock.
+- Anulación: por cada `SALE_OUT` de la venta, `VOID_RETURN` con la cantidad registrada y
+  `reverses_movement_id` (único).
+
+## 10. Anulación — `POST /api/invoices/[id]/void`
+`requireRole(['ADMIN'])`, motivo obligatorio, `uow.write()`: factura `ISSUED → VOIDED` (guardada) → venta
+`COMPLETED → VOIDED` (guardada) → reversión de cada `SALE_OUT`. El intento sigue `APPROVED`.
+
+## 11. Seguridad
+- Contraseñas con `scrypt` (`node:crypto`); token de sesión opaco aleatorio, en BD solo su hash; cookie
+  `httpOnly`, `secure`, `sameSite=lax`.
+- `proxy.ts`: solo redirección optimista si falta la cookie. **No es frontera de seguridad.**
+- `src/shared/auth/dal.ts` (`server-only`): `getSessionUser()`, `requireUser()`, `requireRole()`; usado por
+  cada Route Handler y cada página/layout admin (detrás de `<Suspense>`). Sin Server Actions de mutación.
+- Política pura `can(role, action)`: el cajero vende y consulta; anular es solo de administrador.
+
+## 12. Imágenes y Vibe Pack
+- `scripts/prepare-images.ts <zip>`: extrae solo fotos seleccionadas («fotografias exportadas», artes para
+  hero/promociones), excluye `._*`, videos, fuentes y PDFs; `sharp` → WebP 1600 px y 480 px en
+  `assets/images/**` + `manifest.json`. El zip nunca entra al repositorio.
+- Producción: Vercel Blob (seed y panel); sin token en producción el arranque falla. Desarrollo local: Blob si
+  hay token, si no `LocalDevStorage` en `public/uploads/` (ignorado por git). Pruebas: `FakeImageStorage`.
+- Tema: exactamente tres tokens `--brand-1/2/3` (provisionales `#E81F76`, `#6BC4E8`, `#F5CE3E`) mapeados a
+  los tokens de shadcn; `<BrandLogo/>` único; micro-interacción en `src/components/brand/interaction/`.
