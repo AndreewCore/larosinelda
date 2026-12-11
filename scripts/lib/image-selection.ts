@@ -4,6 +4,10 @@
  * 1.2 GB archive.
  */
 
+import { slugify } from "../../src/shared/text";
+
+export { slugify };
+
 export type ImageKind = "product" | "art" | "site";
 
 /** A zip entry chosen for conversion and where its WebP files go. */
@@ -38,16 +42,6 @@ export const SELECTED_ARTS: Readonly<Record<string, string>> = {
 export const SELECTED_SITE: Readonly<Record<string, string>> = {
   "Copia de foto portada ROSINELDA v2.0-07.jpg": "portada",
 };
-
-/** Lower-case ASCII slug: accents dropped, runs of other characters become one hyphen. */
-export function slugify(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
 
 /**
  * True for entries that can be photos at all. macOS resource forks (`._*`,
