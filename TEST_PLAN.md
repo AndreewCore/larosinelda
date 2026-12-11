@@ -84,3 +84,7 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-11 | 0 (revisión de plan) | `pnpm typecheck` | ✅ exit 0 |
 | 2026-12-11 | 0 (revisión de plan) | `pnpm test` | ✅ 1/1 |
 | 2026-12-11 | 0 (revisión de plan) | `pnpm e2e` | ✅ 2/2 |
+| 2026-12-11 | 0 (Playwright 1.65.2) | `pnpm lint` | ✅ exit 0 |
+| 2026-12-11 | 0 (Playwright 1.65.2) | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-11 | 0 (Playwright 1.65.2) | `pnpm test` | ✅ 1/1 |
+| 2026-12-11 | 0 (Playwright 1.65.2) | `pnpm e2e` | ✅ 2/2 |

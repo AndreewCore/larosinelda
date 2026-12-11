@@ -6,7 +6,7 @@ Formato: contexto → decisión → consecuencias.
 Verificadas con `pnpm view` y con el generador oficial `create-next-app@latest`:
 next 16.5.1, react 19.3.1, tailwindcss 4.3.x, shadcn CLI 4.24 (preset radix-nova), drizzle-orm 0.45.4,
 drizzle-kit 0.31.11, @libsql/client 0.18.0, zod 4.6.7, @vercel/blob 2.9.0, vitest 5.1.2,
-@playwright/test 1.66.0. Todas estables (sin RC/beta).
+@playwright/test 1.65.2 (fijada; ver D-016). Todas estables (sin RC/beta).
 
 ## D-002 · TypeScript 5.9 en lugar de 7.0
 TypeScript 7.0.2 (compilador nativo) es la última estable, pero la plantilla oficial de Next 16.5 fija
@@ -83,3 +83,10 @@ Desarrollo: Blob si hay token, si no `LocalDevStorage` en `public/uploads/` (ign
 Tres tokens `--brand-1/2/3` (provisionales del documento de marca: `#E81F76`, `#6BC4E8`, `#F5CE3E`), reemplazables
 por la paleta oficial del Vibe Pack (exactamente 3 HEX), logo en un único componente y micro-interacción en un
 único módulo.
+
+## D-016 · Playwright fijado en 1.65.2 por política de antigüedad mínima de pnpm
+El CI falló en `pnpm install --frozen-lockfile` con `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`: Playwright 1.66.0
+se publicó el 2026-12-10 19:51 UTC, dentro de la ventana de 24 h que pnpm aplica como control de cadena de
+suministro. En lugar de relajar la política, se fija `@playwright/test` en **1.65.2** (2026-12-01, estable) sin
+caret. Verificado con una instalación en limpio (`--config.minimum-release-age=1440`, caché vacía) que
+verificó las 834 entradas del lockfile. Actualizar a 1.66.x cuando supere la ventana, si aporta algo.
