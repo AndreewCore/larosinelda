@@ -2,7 +2,8 @@
  * Closed value sets stored as TEXT and enforced with CHECK constraints. Kept
  * free of Drizzle imports so domain code can reuse them.
  */
-export const ROLES = ["ADMIN", "CASHIER"] as const;
+// Roles are owned by the auth domain; the schema reuses them for its CHECK.
+export { ROLES } from "../../modules/auth/domain/roles";
 export const SUPPLY_UNITS = ["g", "ml", "unit"] as const;
 export const MOVEMENT_TYPES = ["INITIAL", "IN", "ADJUST", "SALE_OUT", "VOID_RETURN"] as const;
 export const OPERATION_STATES = ["PROCESSING", "COMPLETED", "REJECTED", "FAILED"] as const;
