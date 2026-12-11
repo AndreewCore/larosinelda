@@ -12,10 +12,13 @@ Turso (libSQL) + Drizzle ORM · Zod · Vercel Blob · Vitest · Playwright · Ve
 
 ## Desarrollo local
 ```bash
-pnpm install
+pnpm install                 # Node 26 LTS (ver .nvmrc)
 cp .env.example .env.local   # y .env para scripts; completar valores
 pnpm dev
 ```
+
+> `pnpm seed` y los scripts `pnpm db:*` (generate, migrate, studio) estarán disponibles desde la **fase 1**,
+> cuando existan el esquema y el script de seed.
 
 ## Calidad
 ```bash

@@ -12,6 +12,11 @@ Reglas: nunca se declara una prueba aprobada sin ejecutarla; no se desactivan ni
 Las pruebas de concurrencia usan archivo temporal (con `:memory:` el cliente tiene una sola conexión).
 `assertLedgerConsistent(db)` se ejecuta tras **cada** prueba de integración que toque inventario.
 
+`pnpm test:int` usa `--passWithNoTests` (solo en ese script): en Vitest 5 esa opción es global y no se admite
+dentro de un proyecto de `vitest.config.mts`. Mientras no haya pruebas de integración (fase 0) termina con
+exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El CI ejecuta lint, typecheck,
+`pnpm test:all` y `pnpm build` (e2e aún no).
+
 ## Unitarias
 - `PricingService`: al centavo, descuentos `PERCENT`/`AMOUNT`, IVA 0/12/15 %, redondeo half-up.
 - Estrategias: efectivo (vuelto, monto insuficiente), tarjetas demo (`DEMO_APPROVED` aprueba, `DEMO_DECLINED_*`
@@ -88,3 +93,9 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-11 | 0 (Playwright 1.65.2) | `pnpm typecheck` | ✅ exit 0 |
 | 2026-12-11 | 0 (Playwright 1.65.2) | `pnpm test` | ✅ 1/1 |
 | 2026-12-11 | 0 (Playwright 1.65.2) | `pnpm e2e` | ✅ 2/2 |
+| 2026-12-11 | 0 (revisión PR #1) | `pnpm lint` | ✅ exit 0 |
+| 2026-12-11 | 0 (revisión PR #1) | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-11 | 0 (revisión PR #1) | `pnpm test` | ✅ 1/1 |
+| 2026-12-11 | 0 (revisión PR #1) | `pnpm test:int` | ✅ exit 0 (sin archivos de prueba aún) |
+| 2026-12-11 | 0 (revisión PR #1) | `pnpm build` | ✅ exit 0 |
+| 2026-12-11 | 0 (revisión PR #1) | `pnpm e2e` | ✅ 2/2 |

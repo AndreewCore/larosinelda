@@ -19,6 +19,15 @@ Encaja con «un cambio de precio se refleja de inmediato»: el panel y el POS le
 lecturas de sesión (`cookies()`) van detrás de `<Suspense>`, lo que además obliga a tener estados de carga
 (criterio de evaluación). El sitio público podrá cachear con `cacheTag` + invalidación desde el panel.
 
+`partialPrefetching: true` se mantiene activado (lo genera `create-next-app` 16.5 junto a `cacheComponents`).
+Razones, según la documentación incluida en `node_modules/next/dist/docs` (`partialPrefetching.md`):
+dejarlo sin definir equivale a `false` y emite una advertencia cuando `cacheComponents` está activo; `false`
+solo se recomienda para apps que adoptaron Cache Components antes de que existiera Partial Prefetching (no es
+el caso); con `true` se precarga un App Shell reutilizable por ruta en lugar de una precarga por enlace, lo que
+reduce peticiones en el sitio público y en la navegación del panel; las rutas que leen `cookies()` cachean su
+shell por sesión en el cliente, así que no mezcla datos de usuarios. Ambas opciones serán el comportamiento
+por defecto en la próxima versión mayor.
+
 ## D-004 · Desarrollo y pruebas sobre libSQL local
 Turso es libSQL; `@libsql/client` acepta `file:` y `libsql://`. Desarrollo, pruebas de integración y e2e usan
 un archivo local con las mismas migraciones Drizzle; producción usa Turso. Mismo dialecto SQL, mismo driver.
@@ -88,5 +97,21 @@ por la paleta oficial del Vibe Pack (exactamente 3 HEX), logo en un único compo
 El CI falló en `pnpm install --frozen-lockfile` con `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`: Playwright 1.66.0
 se publicó el 2026-12-10 19:51 UTC, dentro de la ventana de 24 h que pnpm aplica como control de cadena de
 suministro. En lugar de relajar la política, se fija `@playwright/test` en **1.65.2** (2026-12-01, estable) sin
-caret. Verificado con una instalación en limpio (`--config.minimum-release-age=1440`, caché vacía) que
-verificó las 834 entradas del lockfile. Actualizar a 1.66.x cuando supere la ventana, si aporta algo.
+caret. La verificación válida fue el propio CI del PR #1 (paso «Lockfile passes supply-chain policies»).
+**Corrección:** una comprobación local posterior mostró que `pnpm install --config.minimum-release-age=1440`
+no reproduce la política del CI (aceptó un paquete de menos de 24 h), así que la «verificación local» citada
+antes no era concluyente. Regla práctica: no añadir dependencias publicadas hace menos de 24 h y comprobar la
+fecha con `pnpm view <pkg> time` antes de fijarlas. Actualizar a 1.66.x cuando supere la ventana, si aporta algo.
+
+## D-017 · Node.js 26 LTS
+Verificado (2026-12-11) en la documentación de Vercel (`/docs/functions/runtimes/node-js/node-js-versions`):
+versiones disponibles 26.x (predeterminada para proyectos nuevos), 24.x y 22.x; `engines.node` de
+`package.json` prevalece sobre la configuración del proyecto y solo se elige la versión mayor. En el índice
+oficial de Node.js (`nodejs.org/dist/index.json`) las tres son LTS; 26 (v26.15.0, «Lithium») es la LTS más
+reciente y coincide con el entorno local (v26.13.0). Se alinea:
+- `package.json` → `"engines": { "node": "26.x" }` (rango que Vercel resuelve a la última 26.x).
+- `.nvmrc` → `26` (para nvm/fnm local; la documentación de Vercel no menciona `.nvmrc`, por eso `engines` es la
+  fuente que usa Vercel).
+- CI → `actions/setup-node` con `node-version: 26`.
+- `@types/node` → `26.6.11` exacto: 26.6.12 se publicó el 2026-12-10 11:38 UTC (menos de 24 h) y violaría la
+  política de antigüedad mínima del CI (D-016). Se deduplicó el lockfile para que `@types/ws` no arrastre 26.6.12.
