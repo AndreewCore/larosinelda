@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { put } from "@vercel/blob";
 import { assertSafePathname, type ImageStorage } from "./image-storage";
@@ -54,7 +54,29 @@ export class LocalDevStorage implements ImageStorage {
   owns(url: string): boolean {
     return /^\/uploads\/[a-z0-9][a-z0-9/_.-]*$/.test(url) && !url.includes("..");
   }
+
+  /**
+   * Reads a stored file back, or null if missing or not an image name. Only
+   * for the /uploads fallback route: `next start` serves the public/ files
+   * that existed when it started, so later uploads need this path (D-022).
+   */
+  async read(pathname: string): Promise<{ data: Uint8Array; contentType: string } | null> {
+    try {
+      assertSafePathname(pathname);
+    } catch {
+      return null;
+    }
+    const contentType = CONTENT_TYPE_BY_EXTENSION[pathname.split(".").pop() ?? ""];
+    if (!contentType) return null;
+    try {
+      return { data: new Uint8Array(await readFile(join(this.rootDir, pathname))), contentType };
+    } catch {
+      return null;
+    }
+  }
 }
+
+const CONTENT_TYPE_BY_EXTENSION: Record<string, string> = { webp: "image/webp", png: "image/png", jpg: "image/jpeg" };
 
 /** In-memory storage for tests: records every upload and can be told to fail. */
 export class FakeImageStorage implements ImageStorage {

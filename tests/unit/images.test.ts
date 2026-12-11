@@ -105,3 +105,32 @@ describe("image storage adapters", () => {
     expect(() => assertSafePathname(p)).toThrow();
   });
 });
+
+describe("local uploads fallback (D-022)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rosinelda-read-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  it("LocalDevStorage.read returns stored images and nothing else", async () => {
+    const local = new LocalDevStorage(dir);
+    await local.put({ pathname: "catalog/uploads/a.webp", data: WEBP, contentType: "image/webp" });
+    expect(await local.read("catalog/uploads/a.webp")).toEqual({ data: WEBP, contentType: "image/webp" });
+    expect(await local.read("catalog/uploads/missing.webp")).toBeNull();
+    expect(await local.read("../../etc/passwd")).toBeNull();
+    expect(await local.read("catalog/uploads/a.txt")).toBeNull();
+  });
+
+  it("the /uploads route serves nothing when Vercel Blob is configured", async () => {
+    const { GET } = await import("@/app/uploads/[...path]/route");
+    const previous = process.env.BLOB_READ_WRITE_TOKEN;
+    process.env.BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_test";
+    try {
+      const res = await GET(new Request("http://localhost/uploads/catalog/seed/copas/copa-mix.webp"), {
+        params: Promise.resolve({ path: ["catalog", "seed", "copas", "copa-mix.webp"] }),
+      });
+      expect(res.status).toBe(404);
+    } finally {
+      if (previous === undefined) delete process.env.BLOB_READ_WRITE_TOKEN;
+      else process.env.BLOB_READ_WRITE_TOKEN = previous;
+    }
+  });
+});
