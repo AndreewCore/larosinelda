@@ -8,6 +8,9 @@ import { ScryptPasswordHasher } from "@/modules/auth/infrastructure/scrypt-passw
 import { sessionTokens } from "@/modules/auth/infrastructure/session-tokens";
 import { CatalogService } from "@/modules/catalog/application/catalog-service";
 import { DrizzleCatalogRepository } from "@/modules/catalog/infrastructure/drizzle-catalog-repository";
+import { InventoryService } from "@/modules/inventory/application/inventory-service";
+import { DrizzleInventoryLedger } from "@/modules/inventory/infrastructure/drizzle-inventory-ledger";
+import { DrizzleInventoryRepository } from "@/modules/inventory/infrastructure/drizzle-inventory-repository";
 import { SettingsService } from "@/modules/settings/application/settings-service";
 import { DrizzleSettingsRepository } from "@/modules/settings/infrastructure/drizzle-settings-repository";
 import { getDatabase, type Database } from "@/shared/db/client";
@@ -34,6 +37,13 @@ export function createContainer(
     uow,
     images,
     catalog: new CatalogService({ db, uow, images, repository: (executor) => new DrizzleCatalogRepository(executor) }),
+    inventory: new InventoryService({
+      db,
+      uow,
+      repository: (executor) => new DrizzleInventoryRepository(executor),
+      ledger: (tx) => new DrizzleInventoryLedger(tx),
+      catalog: (executor) => new DrizzleCatalogRepository(executor),
+    }),
     settings: new SettingsService({ db, uow, repository: (executor) => new DrizzleSettingsRepository(executor) }),
     auth: new AuthService({
       users: new DrizzleUserRepository(db),
