@@ -16,6 +16,7 @@
     "test:all": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
+    "e2e:db": "tsx scripts/e2e-db.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
