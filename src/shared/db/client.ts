@@ -3,6 +3,7 @@ import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
 import type { SQLiteTransaction } from "drizzle-orm/sqlite-core";
 import type { ExtractTablesWithRelations } from "drizzle-orm";
 import * as schema from "@/db/schema";
+import { guardLocalClient, localDatabaseKey, type LocalWriteGuard } from "@/shared/db/local-write-guard";
 
 export type Schema = typeof schema;
 export type Db = LibSQLDatabase<Schema>;
@@ -19,18 +20,33 @@ export type DatabaseConfig = {
    * a competing writer before raising SQLITE_BUSY; ignored by remote Turso.
    */
   busyTimeoutMs?: number;
+  /** Longest wait for the process-wide write lock of a local file, in ms (D-019). */
+  lockTimeoutMs?: number;
 };
 
-export type Database = { db: Db; client: Client };
+export type Database = {
+  db: Db;
+  /** For `file:` URLs, the guarded client: every write holds the file's process-wide mutex (D-019). */
+  client: Client;
+  /** Lock and health of a local file database; null for remote (Turso) and in-memory ones. */
+  writeGuard: LocalWriteGuard | null;
+};
 
-/** Opens a libSQL client and wraps it with Drizzle and the full schema. */
-export function createDatabase({ url, authToken, busyTimeoutMs = 5_000 }: DatabaseConfig): Database {
-  const client = createClient({
+/**
+ * Opens a libSQL client and wraps it with Drizzle and the full schema. Local
+ * `file:` clients are wrapped by the write guard, so all clients, repositories
+ * and units of work on the same file in this process share one write mutex.
+ */
+export function createDatabase({ url, authToken, busyTimeoutMs = 5_000, lockTimeoutMs }: DatabaseConfig): Database {
+  const raw = createClient({
     url,
     authToken: authToken || undefined,
     timeout: busyTimeoutMs,
   });
-  return { db: drizzle({ client, schema }), client };
+  const key = localDatabaseKey(url);
+  if (key === null) return { db: drizzle({ client: raw, schema }), client: raw, writeGuard: null };
+  const { client, guard } = guardLocalClient(raw, key, { lockTimeoutMs });
+  return { db: drizzle({ client, schema }), client, writeGuard: guard };
 }
 
 let shared: Database | undefined;

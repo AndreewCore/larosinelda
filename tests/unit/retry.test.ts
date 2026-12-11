@@ -1,6 +1,11 @@
 import { LibsqlError } from "@libsql/client";
 import { DrizzleQueryError } from "drizzle-orm/errors";
 import { describe, expect, it, vi } from "vitest";
+import {
+  LocalDatabaseRestartRequiredError,
+  WriteLockReentryError,
+  WriteLockTimeoutError,
+} from "@/shared/db/local-write-guard";
 import { CommitAmbiguousError, isRetryableWriteError, withWriteRetry } from "@/shared/db/retry";
 import { UnitOfWork } from "@/shared/db/uow";
 import { ConflictError } from "@/shared/errors";
@@ -29,6 +34,10 @@ describe("isRetryableWriteError", () => {
     ["business error", new ConflictError("INSUFFICIENT_STOCK", "sin stock")],
     ["ambiguous commit", new CommitAmbiguousError(libsql("HRANA_WEBSOCKET_ERROR"))],
     ["rowsAffected / lease", new Error("LeaseLostError: expected 1 row")],
+    // D-019: a BUSY on a local client is never retried on it, even though its cause is SQLITE_BUSY.
+    ["local client needing restart", wrapped(new LocalDatabaseRestartRequiredError("/db/x.db", libsql("SQLITE_BUSY")))],
+    ["nested write", wrapped(new WriteLockReentryError("/db/x.db"))],
+    ["write-lock timeout", new WriteLockTimeoutError("/db/x.db", 100)],
     ["unknown", new Error("boom")],
     ["non-error", "oops"],
   ])("does not retry %s", (_label, error) => {

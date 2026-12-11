@@ -2,11 +2,9 @@ import { createClient } from "@libsql/client";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { categories, products, settings, supplies } from "@/db/schema";
-import { createDatabase, type Tx } from "@/shared/db/client";
-import { CommitAmbiguousError } from "@/shared/db/retry";
+import type { Tx } from "@/shared/db/client";
 import { UnitOfWork } from "@/shared/db/uow";
 import { ConflictError } from "@/shared/errors";
-import { holdWriteLockInChildProcess } from "./helpers/external-writer";
 import { createTestDatabase, type TestDatabase } from "./helpers/test-db";
 
 let t: TestDatabase;
@@ -77,85 +75,5 @@ describe("uow.write()", () => {
     } finally {
       other.close();
     }
-  });
-});
-
-describe("withWriteRetry over real SQLITE_BUSY", () => {
-  it("a short lock held by another process is absorbed by the busy timeout, without surfacing SQLITE_BUSY", async () => {
-    const external = await holdWriteLockInChildProcess(t.url, 300);
-    const contender = createDatabase({ url: t.url, busyTimeoutMs: 5_000 });
-    const sleep = vi.fn(async () => {});
-    try {
-      await new UnitOfWork(contender.db).write(
-        async (tx) => void (await tx.insert(categories).values({ name: "Toppings", slug: "toppings" })),
-        { sleep },
-      );
-      await external.done;
-      expect(sleep).not.toHaveBeenCalled();
-      expect(await counts()).toMatchObject({ categories: 1, settingsVersion: 2 });
-    } finally {
-      contender.client.close();
-    }
-  });
-
-  it("retries a real SQLITE_BUSY at BEGIN; on the local driver the retried COMMIT is surfaced, never silently lost", async () => {
-    // Characterises an upstream defect of @libsql/client 0.18.0 (file: driver only;
-    // Turso goes through HTTP/WebSocket): the prepared BEGIN that failed with
-    // SQLITE_BUSY is not reset, so that connection rejects COMMIT ("SQL statements
-    // in progress") until the statement is garbage-collected. See DECISIONS D-019.
-    const blocker = await t.client.transaction("write");
-    await blocker.execute("UPDATE settings SET version = version + 1");
-    const contender = createDatabase({ url: t.url, busyTimeoutMs: 0 });
-    let bodyRuns = 0;
-    let waits = 0;
-    try {
-      const outcome = await new UnitOfWork(contender.db)
-        .write(
-          async (tx) => {
-            bodyRuns++;
-            await tx.insert(categories).values({ name: "Toppings", slug: "toppings" });
-            return "ok";
-          },
-          {
-            sleep: async () => {
-              waits++;
-              if (!blocker.closed) await blocker.commit();
-            },
-          },
-        )
-        .catch((e: unknown) => e);
-      // The BUSY at BEGIN was retried exactly once and the body ran on the retry.
-      expect({ waits, bodyRuns }).toEqual({ waits: 1, bodyRuns: 1 });
-      // The failed COMMIT is classified as ambiguous: surfaced, not retried, not reported as success.
-      expect(outcome).toBeInstanceOf(CommitAmbiguousError);
-      expect(String((outcome as Error).cause)).toMatch(/SQL statements in progress/);
-      expect(await counts()).toMatchObject({ categories: 0, settingsVersion: 2 });
-    } finally {
-      contender.client.close();
-    }
-  });
-
-  it("fails with SQLITE_BUSY after 3 attempts if the lock is never released", async () => {
-    const blocker = await t.client.transaction("write");
-    await blocker.execute("UPDATE settings SET version = version + 1");
-    const contender = createDatabase({ url: t.url, busyTimeoutMs: 0 });
-    let calls = 0;
-    try {
-      await expect(
-        new UnitOfWork(contender.db).write(
-          async (tx) => {
-            calls++;
-            await tx.insert(categories).values({ name: "Toppings", slug: "toppings" });
-          },
-          { sleep: async () => {} },
-        ),
-      ).rejects.toSatisfy((e: unknown) => /SQLITE_BUSY|database is locked/i.test(String((e as Error).message ?? e)));
-      // BEGIN IMMEDIATE itself is refused, so the body never runs.
-      expect(calls).toBe(0);
-    } finally {
-      await blocker.rollback();
-      contender.client.close();
-    }
-    expect(await counts()).toMatchObject({ categories: 0, settingsVersion: 1 });
   });
 });

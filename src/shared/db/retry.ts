@@ -1,3 +1,4 @@
+import { LocalDatabaseRestartRequiredError, WriteLockReentryError, WriteLockTimeoutError } from "@/shared/db/local-write-guard";
 import { DomainError } from "@/shared/errors";
 
 /**
@@ -32,13 +33,22 @@ const NETWORK_CODES = new Set([
 /**
  * True only for transient failures that happened before COMMIT: lock
  * contention and network errors. Business, constraint, lease and row-count
- * errors are never retryable, nor is an ambiguous COMMIT.
+ * errors are never retryable, nor is an ambiguous COMMIT. Neither is a local
+ * client that hit lock contention: retrying on it could reuse a contaminated
+ * connection (D-019), so retries only help the remote HTTP/WS transport.
  */
 export function isRetryableWriteError(error: unknown): boolean {
   // Drizzle wraps driver errors in DrizzleQueryError; inspect the cause chain.
   let current: unknown = error;
   for (let depth = 0; depth < 6 && current; depth++) {
-    if (current instanceof DomainError || current instanceof CommitAmbiguousError) return false;
+    if (
+      current instanceof DomainError ||
+      current instanceof CommitAmbiguousError ||
+      current instanceof LocalDatabaseRestartRequiredError ||
+      current instanceof WriteLockReentryError ||
+      current instanceof WriteLockTimeoutError
+    )
+      return false;
     const { code, extendedCode, message } = current as { code?: unknown; extendedCode?: unknown; message?: unknown };
     if (typeof code === "string" && (LOCK_CODES.has(code) || NETWORK_CODES.has(code))) return true;
     if (typeof extendedCode === "string" && /^SQLITE_(BUSY|LOCKED)/.test(extendedCode)) return true;

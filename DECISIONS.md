@@ -151,3 +151,77 @@ se inventa antes de conocerla.
 
 **Consecuencias.** R11 pasa a «logo SVG + paleta oficial + micro-interacción». Cualquier color nuevo debe salir de
 estos tokens; la prueba de contraste falla si aparece un HEX fuera de la paleta en `:root`.
+
+## D-019 · Escrituras locales `file:`: mutex por archivo y reinicio tras SQLITE_BUSY (2026-12-11)
+**Contexto (defecto real).** Con el driver local `file:` de `@libsql/client` 0.18.0 (libsql 0.5.29, las últimas
+estables), cuando una sentencia falla con `SQLITE_BUSY` la sentencia preparada **no se finaliza ni se resetea**
+(`Statement` no tiene `reset()`) y la conexión vuelve al pool. Desde entonces esa conexión rechaza todo `COMMIT`
+(«SQLITE_BUSY: cannot commit transaction - SQL statements in progress») hasta que el GC finalice la sentencia, y el
+`BEGIN` abandonado puede retener el lock de escritura. Igual con un `COMMIT` que falla por `SQLITE_BUSY`: libsql
+devuelve la conexión al pool con la transacción abierta y el archivo queda bloqueado hasta que el proceso termina.
+Upstream: [tursodatabase/libsql-client-ts#352](https://github.com/tursodatabase/libsql-client-ts/issues/352) y
+[#361](https://github.com/tursodatabase/libsql-client-ts/issues/361) (abiertas). Además el driver nativo es
+**síncrono**: el busy handler bloquea el event loop, así que un poseedor del lock en el mismo proceso nunca puede
+liberarlo mientras otro espera. Turso en producción (HTTP/WS) no pasa por este código.
+
+Reproducción mínima (también en `tests/integration/local-write-cross-process.test.ts`):
+```js
+const blocker = createClient({ url }), victim = createClient({ url, timeout: 0 });
+const held = await blocker.transaction("write");
+await held.execute("UPDATE settings SET version = version + 1");
+await victim.transaction("write");            // rechaza: SQLITE_BUSY
+await held.commit();                          // el lock ya está libre
+const tx = await victim.transaction("write"); // BEGIN funciona…
+await tx.execute("INSERT INTO categories (name, slug) VALUES ('x','x')");
+await tx.commit();                            // …pero falla: "SQL statements in progress"
+```
+
+**Alternativas rechazadas.**
+- *Parchear `@libsql/client`* (`pnpm patch` para cerrar la conexión tras BUSY): funciona en sondas, pero cambia
+  una dependencia central que hay que mantener en cada actualización; no aprobado.
+- *`client.reconnect()` tras BUSY*: cierra también las conexiones de otras transacciones en curso del proceso
+  (rollback y fallo de trabajo ajeno). Queda deshabilitado en el cliente local guardado.
+- *Forzar GC en caliente*: no fiable (un `gc()` no bastó en las sondas) y es un hack.
+- *Reintentar con `withWriteRetry`*: el reintento cae en la conexión contaminada; el COMMIT falla igual.
+
+**Decisión: mutex asíncrono por archivo, en el proceso.**
+- `src/shared/db/local-write-guard.ts` envuelve el `Client` de cada base `file:` (lo hace `createDatabase`). Hay
+  **un** `AsyncMutex` FIFO por archivo, con clave canónica (ruta absoluta con `realpath`: `file:data/x.db`,
+  `file:./data/x.db`, `file:///abs/data/x.db` y symlinks son la misma clave), en un registro en `globalThis`
+  compartido por todos los clientes, repositorios, UoW y bundles de Next del proceso.
+- Cubre **todas** las escrituras porque está en el cliente, no en la UoW: `execute` que no sea `SELECT`/`EXPLAIN`,
+  `batch` (salvo modo `read`), `migrate`, `executeMultiple` y toda transacción (también las de lectura, que en modo
+  rollback-journal retendrían un lock SHARED entre `await`s). Así quedan cubiertos claims de checkout, intentos de
+  pago, sesiones de auth, inventario, catálogo, ajustes, seed y migrador. Las lecturas autocommit no toman el lock.
+- Sin adquisición recursiva: `uow.write()` abre un ámbito (`AsyncLocalStorage`); dentro de él, escribir por `db`
+  en vez de `tx`, o abrir otra UoW anidada, lanza `WriteLockReentryError` al instante en vez de bloquearse. Una
+  `db.transaction()` directa fuera de una UoW no tiene esa detección y queda cubierta por un tope de espera
+  (`WriteLockTimeoutError`, 30 s por defecto). El lock se libera en `commit`, `rollback` o `close`, salga bien o mal.
+- **Tras cualquier `SQLITE_BUSY/LOCKED` en un cliente local** (solo puede venir de otro proceso), el cliente queda
+  marcado `LocalDatabaseRestartRequiredError`: se registra el error y se rechaza toda operación posterior. No se
+  reintenta sobre un cliente posiblemente contaminado: **hay que reiniciar el proceso**. `isRetryableWriteError`
+  devuelve `false` para ese error y para los de reentrada y tope de espera.
+- `withWriteRetry` se mantiene para el transporte remoto HTTP/WS (Turso). **No** hace recuperable el driver local.
+
+**Límites (el mutex no resuelve todo `SQLITE_BUSY`).** Un mutex en memoria no coordina procesos distintos: otro
+proceso que retenga el lock más que el busy timeout (5 s) deja el cliente local en estado de reinicio (probado).
+Un **lector** en otro proceso también bloquea el COMMIT con el journal por defecto (`delete`) de libSQL; con
+**WAL** ese caso desaparece (investigado en `tests/integration/reader-blocked-commit.test.ts`), pero un escritor
+externo sigue causando BUSY. El modo WAL **no** se adopta en esta fase: es una decisión aparte.
+
+**Aislamiento de bases locales (obligatorio).**
+- Dos sesiones de trabajo en paralelo (p. ej. dos sesiones de agente) **nunca** escriben a la vez sobre el mismo
+  archivo SQLite: cada una usa su propio `TURSO_DATABASE_URL` (`file:data/<sesion>.db`).
+- Cada proceso de pruebas usa su propio archivo temporal (ya lo hace `tests/integration/helpers/test-db.ts`); los
+  e2e usan un archivo propio, distinto del de desarrollo.
+- No ejecutar `pnpm db:migrate` ni `pnpm seed` mientras `pnpm dev` está abierto sobre el mismo archivo.
+
+**Pendiente antes de la fase 4.** Verificar contra un servidor libSQL por HTTP (`sqld` local o `turso dev`) que
+`withWriteRetry` y la UoW se comportan como se espera en el transporte remoto (BUSY/red antes de COMMIT
+reintentado, COMMIT ambiguo verificado), y decidir allí la estrategia de concurrencia del checkout.
+
+**Pruebas.** `tests/integration/local-write-lock.test.ts` (una clave y un mutex por archivo, todas las rutas de
+escritura pasan por él, N UoW y N clientes concurrentes sin BUSY ni actualizaciones perdidas, orden FIFO, sin
+reentrada), `local-write-cross-process.test.ts` (lock externo breve absorbido; lock externo largo → reinicio
+requerido, sin reintento; reproducción del defecto) y `reader-blocked-commit.test.ts` (lector externo: `delete`
+bloquea el COMMIT, WAL no).
