@@ -1,3 +1,4 @@
+import { unstable_rethrow } from "next/navigation";
 import type { z } from "zod";
 import {
   BadRequestError,
@@ -138,16 +139,14 @@ export function handleRoute<C = unknown>(handler: Handler<C>): Handler<C> {
       return await handler(request, context);
     } catch (error) {
       if (error instanceof DomainError) return errorResponse(error);
-      // Next uses thrown errors for redirect()/notFound(); let them through.
-      if (isNextControlFlow(error)) throw error;
+      // Errors Next throws on purpose go back to Next: redirect()/notFound(),
+      // dynamic bailouts and, while `next build` tries to prerender a GET, the
+      // rejection of cookies()/headers() once the prerender is abandoned. That
+      // last one is how a route that reads the session is left to request time;
+      // logging it as "unexpected" was noise in every build.
+      unstable_rethrow(error);
       console.error("[route] unexpected error", error);
       return internalErrorResponse();
     }
   };
-}
-
-/** True for the errors Next throws on purpose (redirect, notFound, dynamic bailout). */
-function isNextControlFlow(error: unknown): boolean {
-  const digest = (error as { digest?: unknown } | null)?.digest;
-  return typeof digest === "string" && (digest.startsWith("NEXT_") || digest === "DYNAMIC_SERVER_USAGE");
 }
