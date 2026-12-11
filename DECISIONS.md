@@ -30,3 +30,56 @@ hay llamadas a servicios externos (regla «no consumir APIs externas»).
 ## D-006 · pnpm y builds permitidos
 Se permite el script de instalación de `esbuild` (tsx, drizzle-kit, vite) y `sharp` (optimización de imágenes)
 en `pnpm-workspace.yaml`; el resto queda bloqueado por defecto.
+
+## D-007 · Flujo de Git simplificado
+Proyecto individual de 72 h: ramas `main`, `dev` y `feature/*` (`fix/*`, `docu/*`). Integración a `dev` con
+merge commit `--no-ff` (sin squash, para conservar el historial progresivo que exigen las bases); `dev → main`
+en hitos de despliegue con tag. Sin rama `staging` (el disparador de CI se eliminó; la rama local se conserva
+hasta autorización explícita). Toda creación de ramas, commits, push y PR requiere autorización del participante.
+
+## D-008 · Transacciones, guardas y reintentos
+Verificado en el código instalado: Drizzle 0.45.4 ignora la config de `transaction()`; `@libsql/client` 0.18.0
+usa por defecto `mode = "write"` (`BEGIN IMMEDIATE`) en sqlite3/http/ws. Toda escritura multi-tabla usa
+`uow.write()`. Actualizaciones condicionales con `rowsAffected === 1`. `withWriteRetry` (máx. 3) solo para
+`SQLITE_BUSY`/`SQLITE_LOCKED`/red antes del `COMMIT`; `COMMIT` ambiguo → verificar antes de reintentar.
+
+## D-009 · Idempotencia con fencing
+`checkout_operations` con clave única, hash SHA-256 de la petición normalizada (`checkout:v1|` + JSON
+canónico), estado, `generation` (token de fencing), lease y resultado terminal. Toda escritura sobre la
+operación —incluida la inserción del intento `PENDING` (`INSERT … SELECT … WHERE state='PROCESSING' AND
+generation=?`)— verifica la propiedad de forma atómica. La recuperación incrementa `generation` y cierra como
+`FAILED/INTERRUPTED` sin re-ejecutar; el POS reintenta con una clave nueva solo por acción explícita del cajero.
+
+## D-010 · Lease y `maxDuration`
+`maxDuration = 30` explícito en las rutas de checkout y anulación (se verifica contra la documentación de
+Vercel del plan real en la fase 4). `LEASE_MS = 60 s` = `maxDuration` + 30 s de margen, comprobado por prueba
+unitaria. Leases comparados con el reloj de la BD. Presupuesto previo a la transacción: 15 s.
+
+## D-011 · Revalidación dentro de la transacción
+`products.version` (precio, nombre, activo, categoría, receta) y `settings.version` (IVA). La cotización previa
+es optimista; dentro de `BEGIN IMMEDIATE` se re-leen y comparan versiones. Si difieren → `CATALOG_CHANGED`
+(la aprobación simulada fue por otro importe). La venta usa solo valores leídos dentro de la transacción.
+
+## D-012 · Ledger de inventario con orden monótono
+`InventoryLedger` es el único escritor de `supplies.stock_qty`; cada cambio inserta su movimiento en la misma
+transacción. `supply_seq` consecutivo por insumo (`UNIQUE(supply_id, supply_seq)`, asignado desde
+`supplies.last_movement_seq` en la misma sentencia `UPDATE … RETURNING`) + `id AUTOINCREMENT`. La conciliación
+nunca ordena por `created_at`. El stock inicial del seed entra como movimientos `INITIAL`. Movimientos
+append-only por triggers.
+
+## D-013 · Semántica de pago y tarjeta de prueba
+La decisión simulada (`simulated_decision`) no es un cobro. `CHECKOUT_FAILED` significa que la autorización
+simulada no se convirtió en venta; nunca se describe como reembolso ni reverso. Tarjetas: selector explícito
+de tarjetas ficticias (`DEMO_APPROVED`, `DEMO_DECLINED_FUNDS`, `DEMO_DECLINED_BLOCKED`); se guarda solo
+`test_card_id`, sin números ni últimos 4 dígitos (cumple «no se solicitan ni guardan datos reales de tarjetas»).
+
+## D-014 · Imágenes
+Fotos reales del archivo de marca → `scripts/prepare-images.ts` → WebP (1600/480 px) en `assets/images/**`
+(versionado, ~5 MB); el zip original (1,2 GB) nunca entra al repo. Producción: Vercel Blob (obligatorio).
+Desarrollo: Blob si hay token, si no `LocalDevStorage` en `public/uploads/` (ignorado). Pruebas:
+`FakeImageStorage`. Productos sin foto: `image_url = NULL` con placeholder neutro de marca.
+
+## D-015 · Tema provisional
+Tres tokens `--brand-1/2/3` (provisionales del documento de marca: `#E81F76`, `#6BC4E8`, `#F5CE3E`), reemplazables
+por la paleta oficial del Vibe Pack (exactamente 3 HEX), logo en un único componente y micro-interacción en un
+único módulo.

@@ -1,26 +1,90 @@
 # Modelo de datos
 
-Estado: **diseño planificado** (se implementa en la fase 1; este documento se actualizará con el esquema
-real y el diagrama ER definitivo).
+Estado: **diseño aprobado**; se implementa en la fase 1 (Drizzle + migración SQL propia para triggers).
+Este documento se actualizará con el esquema real generado.
 
-Convenciones: dinero en centavos `INTEGER`; tasas en puntos básicos (`1500` = 15 %); fechas ISO-8601 UTC;
-cantidades de insumo en unidad base entera (g, ml o unidad). Sin borrado físico en tablas históricas.
+## Convenciones
+- Dinero en centavos `INTEGER`; tasas en puntos básicos (`1500` = 15 %).
+- Cantidades de insumo en unidad base entera (g, ml o unidad).
+- Fechas en epoch ms (`INTEGER`); leases comparados con el reloj de la BD.
+- Sin borrado físico en tablas históricas (triggers `BEFORE DELETE … RAISE(ABORT)`).
+- Identificación de clientes ficticia; ningún dato real de tarjetas.
 
-| Tabla | Propósito |
-|-------|-----------|
-| users | Usuarios con rol `ADMIN` / `CASHIER`, hash de contraseña. |
-| sessions | Sesiones (hash del token, expiración). |
-| settings | Parámetros: `iva_rate_bp` (1500 por defecto). |
-| shop_info | Datos públicos del local (presentación, contacto, horarios) editables en el panel. |
-| categories | Sabores, conos, copas, toppings, bebidas… |
-| products | Precio en centavos, categoría, imagen (URL de Blob), activo/inactivo. |
-| supplies | Insumos: unidad, stock actual, stock mínimo, activo. |
-| recipe_items | Receta: producto → insumo, cantidad. |
-| promotions | Promociones públicas (título, descripción, imagen, vigencia, activo). |
-| customers | Cliente (cédula/RUC ficticio) o «Consumidor final». |
-| sales | Cabecera: subtotal, descuento, IVA, total, tasa IVA usada, estado, cajero, clave de idempotencia (única). |
-| sale_items | Detalle con precio unitario congelado. |
-| payment_attempts | Cada intento (aprobado o rechazado), método, monto, vuelto, últimos 4, referencia. |
-| invoices | Número único, venta única, cliente congelado, totales, forma de pago, estado, motivo de anulación. |
-| invoice_sequence | Contador secuencial incrementado dentro de la transacción de venta. |
-| inventory_movements | `IN`, `SALE_OUT`, `VOID_RETURN`, `ADJUST`; cantidad y saldo resultante. |
+## Tablas
+
+### Acceso
+| Tabla | Columnas clave | Restricciones |
+|-------|----------------|---------------|
+| users | email, name, role, password_hash, active | `UNIQUE(email)`, `CHECK(role IN ('ADMIN','CASHIER'))` |
+| sessions | token_hash, user_id, expires_at | `UNIQUE(token_hash)` |
+
+### Configuración y sitio
+| Tabla | Columnas clave | Restricciones |
+|-------|----------------|---------------|
+| settings | iva_rate_bp (1500), version | fila única `CHECK(id = 1)`; `version` se incrementa en cada cambio |
+| shop_info | presentación, contacto, horarios, redes | fila única; editable por admin |
+| promotions | title, description, image_url, starts_at, ends_at, active | — |
+
+### Catálogo
+| Tabla | Columnas clave | Restricciones |
+|-------|----------------|---------------|
+| categories | name, slug, active, sort_order | `UNIQUE(slug)` |
+| products | name, category_id, price_cents, image_url, active, **version** | `CHECK(price_cents >= 0)`; `version` sube con precio, nombre, activo, categoría **o receta** |
+| recipe_items | product_id, supply_id, quantity | `UNIQUE(product_id, supply_id)`, `CHECK(quantity > 0)` |
+
+### Inventario
+| Tabla | Columnas clave | Restricciones |
+|-------|----------------|---------------|
+| supplies | name, unit, stock_qty, min_stock, **last_movement_seq**, active | `CHECK(stock_qty >= 0)` |
+| inventory_movements | id `AUTOINCREMENT`, supply_id, **supply_seq**, type, direction, quantity, balance_after, sale_id, sale_item_id, reverses_movement_id, reason, user_id, created_at | ver abajo |
+
+`inventory_movements`:
+- `type IN ('INITIAL','IN','ADJUST','SALE_OUT','VOID_RETURN')`, `direction IN (1,-1)`, `quantity > 0`,
+  `balance_after >= 0`.
+- `UNIQUE(supply_id, supply_seq)` — secuencia consecutiva por insumo, asignada desde
+  `supplies.last_movement_seq` en la misma sentencia que cambia el stock.
+- `SALE_OUT` ⇒ `sale_id`, `sale_item_id` no nulos y `direction = -1`.
+- `VOID_RETURN` ⇒ `reverses_movement_id` no nulo y `direction = 1`; **`UNIQUE(reverses_movement_id)`**.
+- `ADJUST` ⇒ `reason` no nulo. `INITIAL`/`IN` ⇒ `direction = 1`.
+- Triggers `BEFORE UPDATE` y `BEFORE DELETE` → `RAISE(ABORT)` (append-only).
+
+### Ventas, pagos y facturación
+| Tabla | Columnas clave | Restricciones |
+|-------|----------------|---------------|
+| checkout_operations | idempotency_key, request_hash, cashier_id, state, **generation**, lease_expires_at_ms, result_status, result_body, sale_id | `UNIQUE(idempotency_key)`, `UNIQUE(sale_id)`, `CHECK(state IN ('PROCESSING','COMPLETED','REJECTED','FAILED'))`, `CHECK(state = 'PROCESSING' OR result_body IS NOT NULL)` |
+| payment_attempts | operation_id, **operation_generation**, method, amount_cents, simulated_decision, status, failure_code, sale_id, tendered_cents, change_cents, **test_card_id**, transfer_reference | `UNIQUE(sale_id)`; `CHECK(method IN ('CASH','TEST_CARD','TRANSFER'))`; `APPROVED ⇒ sale_id NOT NULL AND simulated_decision='APPROVED'`; `REJECTED ⇒ simulated_decision='DECLINED'`; `CHECKOUT_FAILED ⇒ failure_code NOT NULL`; `TEST_CARD ⇔ test_card_id NOT NULL` |
+| customers | id_type, id_number (ficticio), name | `UNIQUE(id_type, id_number)` |
+| sales | checkout_operation_id, cashier_id, customer_id, subtotal/discount/iva/total_cents, iva_rate_bp, settings_version, status | `UNIQUE(checkout_operation_id)`, `CHECK(status IN ('COMPLETED','VOIDED'))` |
+| sale_items | sale_id, product_id, product_name, category_name, product_version, unit_price_cents, quantity, line_subtotal/discount/total_cents | snapshots; `CHECK(quantity BETWEEN 1 AND 99)` |
+| invoices | number, sale_id, customer snapshot, totales, payment_method, status, void_reason, voided_at, voided_by | `UNIQUE(number)`, `UNIQUE(sale_id)`, `CHECK(status <> 'VOIDED' OR void_reason IS NOT NULL)` |
+| invoice_sequence | establishment, emission_point, last_value | fila única `CHECK(id = 1)` |
+
+Triggers `BEFORE DELETE … RAISE(ABORT)` en `sales`, `sale_items`, `invoices`, `payment_attempts`,
+`checkout_operations`, `inventory_movements`.
+
+## Máquinas de estado
+| Entidad | Transiciones |
+|---------|--------------|
+| checkout_operations | `PROCESSING → COMPLETED \| REJECTED \| FAILED` (terminales) |
+| payment_attempts | `PENDING → APPROVED \| REJECTED \| CHECKOUT_FAILED` (terminales) |
+| sales | `COMPLETED → VOIDED` |
+| invoices | `ISSUED → VOIDED` |
+
+## Diagrama ER (planificado)
+```mermaid
+erDiagram
+  users ||--o{ sessions : tiene
+  users ||--o{ sales : registra
+  categories ||--o{ products : agrupa
+  products ||--o{ recipe_items : receta
+  supplies ||--o{ recipe_items : usado_en
+  supplies ||--o{ inventory_movements : historial
+  checkout_operations ||--o{ payment_attempts : intentos
+  checkout_operations ||--o| sales : produce
+  customers ||--o{ sales : compra
+  sales ||--|{ sale_items : detalle
+  sales ||--|| invoices : factura
+  sales ||--o| payment_attempts : pago_aprobado
+  sale_items ||--o{ inventory_movements : consume
+  inventory_movements ||--o| inventory_movements : revierte
+```

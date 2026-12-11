@@ -3,21 +3,75 @@
 ## Niveles
 | Nivel | Herramienta | Alcance | Comando |
 |-------|-------------|---------|---------|
-| Unitarias | Vitest (`unit`) | Núcleo funcional: dinero, precios/IVA, descuentos, recetas, estrategias de pago, estados, políticas de rol. | `pnpm test` |
-| Integración | Vitest (`integration`) | Casos de uso + repositorios Drizzle contra libSQL real (archivo temporal, migraciones aplicadas): transacciones, rollback, idempotencia, numeración. | `pnpm test:int` |
+| Unitarias | Vitest (`unit`) | Núcleo funcional: dinero, precios/IVA, descuentos, recetas, estrategias de pago, máquinas de estado, políticas de rol, normalización/hash, límites. | `pnpm test` |
+| Integración | Vitest (`integration`) | Casos de uso + repositorios Drizzle contra libSQL real (archivo temporal, migraciones reales): transacciones, rollback, idempotencia, fencing, ledger, autorización. | `pnpm test:int` |
 | E2E | Playwright (desktop + Pixel 7) | Flujos críticos sobre build de producción con BD sembrada. | `pnpm e2e` |
 | Estático | ESLint + `tsc --noEmit` (strict) | Todo el código. | `pnpm lint`, `pnpm typecheck` |
 
-`pnpm check` ejecuta lint + typecheck + unitarias + integración.
+Reglas: nunca se declara una prueba aprobada sin ejecutarla; no se desactivan ni debilitan pruebas.
+Las pruebas de concurrencia usan archivo temporal (con `:memory:` el cliente tiene una sola conexión).
+`assertLedgerConsistent(db)` se ejecuta tras **cada** prueba de integración que toque inventario.
 
-## Flujos E2E críticos (objetivo)
-1. Login por rol; cajero bloqueado en catálogo/inventario (UI y API 403).
+## Unitarias
+- `PricingService`: al centavo, descuentos `PERCENT`/`AMOUNT`, IVA 0/12/15 %, redondeo half-up.
+- Estrategias: efectivo (vuelto, monto insuficiente), tarjetas demo (`DEMO_APPROVED` aprueba, `DEMO_DECLINED_*`
+  rechazan, id desconocido → error de validación), transferencia (formato de referencia).
+- Máquinas de estado (transiciones válidas e inválidas); `can(role, action)`; `formatInvoiceNumber`;
+  clasificación de errores reintentables.
+- Normalización/hash: tabla de equivalentes (orden de líneas, líneas duplicadas fusionadas, espacios/mayúsculas
+  en referencia, descuento ausente vs 0) → mismo hash; tabla de diferencias (cantidad, producto, tipo/valor de
+  descuento, cliente, método, monto entregado, `testCardId`, referencia, total esperado, cajero) → hash distinto;
+  200 permutaciones/divisiones aleatorias de líneas → hash idéntico.
+- Límites: `LEASE_MS ≥ (maxDuration + margen)·1000` y `maxDuration` exportado por las rutas = constante.
+
+## Integración
+1. Checkouts concurrentes con la misma clave (×5) → 1 venta, 1 factura, 1 juego de movimientos.
+2. Misma clave con otro payload → 422; misma clave por otro cajero → 422.
+3. Replay de `COMPLETED`, `REJECTED` y `FAILED` → resultado idéntico, conteos de filas sin cambio.
+4. Tarjeta demo rechazada → intento `REJECTED`; sin venta, factura, stock ni movimientos.
+5. Aprobada + stock agotado entre pre-check y transacción → `CHECKOUT_FAILED/INSUFFICIENT_STOCK`; nada más.
+6. Datos obsoletos (pausa tras la cotización con `CheckoutHooks`; cambiar precio / activo / receta / IVA) →
+   `CHECKOUT_FAILED/CATALOG_CHANGED`, nada persistido. Control sin cambios → venta con valores idénticos a los
+   re-leídos.
+7. `expectedTotalCents` desactualizado → 409 `PRICE_CHANGED`, sin intento.
+8. **Carrera en la inserción del intento**: A se pausa justo antes de insertar el intento `PENDING`; se vence el
+   lease; B recupera (generación 2, `FAILED/INTERRUPTED`); A reanuda → el `INSERT … SELECT` inserta 0 filas,
+   A devuelve el resultado terminal de B. Verificar: **ningún intento `PENDING` huérfano**, ningún intento con
+   `operation_generation = 1`, 0 ventas.
+9. **Fencing en la transacción**: A se pausa antes de su transacción; B recupera; A reanuda → `LeaseLostError`,
+   rollback, 0 ventas, A devuelve el resultado de B. Variante: A dentro de la transacción (bloqueo tomado), B
+   intenta tomar control → espera/BUSY → A confirma → B ve `COMPLETED` (replay). Variante: A lento sin toma de
+   control → completa.
+10. Fallo inyectado tras insertar la factura → rollback total; intento `CHECKOUT_FAILED/DB_ERROR`.
+11. `COMMIT` ambiguo → la verificación previa al reintento encuentra la venta; no duplica.
+12. `SQLITE_BUSY` → reintento exitoso al liberarse; falla tras 3 intentos si no; errores de negocio sin reintento.
+13. Dos checkouts por la última unidad → uno gana, stock nunca < 0. Números de factura concurrentes únicos y
+    sin huecos.
+14. `PROCESSING` atascado (transacción abandonada) → 409 con lease vigente; luego recuperación.
+15. Anulación: cantidades exactas aunque cambie la receta; doble anulación concurrente → una gana; segunda
+    reversión manual falla por `UNIQUE`; triggers bloquean `UPDATE`/`DELETE` en movimientos y `DELETE` en
+    tablas históricas.
+16. **Ledger**: seed → `stock_qty` = Σ movimientos `INITIAL`; ingreso y ajuste atómicos (fallo inyectado tras el
+    `UPDATE` no deja stock ni movimiento); ajuste negativo bajo 0 rechazado; secuencia mixta concilia.
+    `assertLedgerConsistent` verifica, ordenando por `(supply_id, supply_seq)`:
+    `supply_seq` = 1..n sin huecos; `last_movement_seq = n`; `balance_after[k] = balance_after[k-1] + dir·qty`
+    (desde 0); `stock_qty = balance_after[n] = Σ dir·qty`; `id` crece con `supply_seq`; cada `VOID_RETURN`
+    coincide en insumo y cantidad con su `SALE_OUT` de una venta `VOIDED`; ventas `VOIDED` totalmente revertidas.
+17. Snapshots: cambiar precio/nombre/categoría/receta tras una venta no altera `sale_items`, factura ni
+    movimientos.
+18. Autorización: matriz ruta × {anónimo, cajero, admin} → 401/403/2xx; meta-prueba: todo `route.ts` bajo
+    `app/api` llama a `requireRole`.
+
+## E2E críticos
+1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).
 2. Venta completa en efectivo → factura → stock descontado → panel actualizado.
-3. Tarjeta rechazada → intento guardado; sin venta, factura ni cambio de stock.
-4. Doble envío con la misma clave de idempotencia → una sola venta.
+3. Tarjeta demo rechazada → reintento en efectivo → venta.
+4. Doble clic en «Cobrar» → una sola venta.
 5. Stock insuficiente → venta bloqueada.
 6. Anular factura con motivo → stock devuelto.
-7. Cambio de precio en el panel → visible en POS y sitio público.
+7. Cambio de precio en el panel → visible en POS y sitio público; carrito con precio viejo → aviso y recotización.
+
+Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en producción.
 
 ## Registro de ejecuciones
 | Fecha | Fase | Comando | Resultado |
@@ -26,3 +80,7 @@
 | 2026-12-11 | 0 | `pnpm typecheck` | ✅ sin errores |
 | 2026-12-11 | 0 | `pnpm test` | ✅ 1/1 (smoke de tooling) |
 | 2026-12-11 | 0 | `pnpm e2e` | ✅ 2/2 (home en desktop y mobile, build de producción) |
+| 2026-12-11 | 0 (revisión de plan) | `pnpm lint` | ✅ exit 0 |
+| 2026-12-11 | 0 (revisión de plan) | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-11 | 0 (revisión de plan) | `pnpm test` | ✅ 1/1 |
+| 2026-12-11 | 0 (revisión de plan) | `pnpm e2e` | ✅ 2/2 |

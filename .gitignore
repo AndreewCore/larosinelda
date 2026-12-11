@@ -20,6 +20,9 @@ next-env.d.ts
 *.db-shm
 data/
 
+# local dev image uploads (LocalDevStorage); production uses Vercel Blob
+public/uploads/
+
 # tests
 coverage/
 playwright-report/
