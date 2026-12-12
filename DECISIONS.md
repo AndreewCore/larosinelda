@@ -425,3 +425,24 @@ inicializa su segundo cliente antes de contar adquisiciones del mutex (la inicia
 **Pruebas del checkout.** `tests/integration/checkout.test.ts` (fencing, lease vencido, recuperación, rollback con
 fallo inyectado, idempotencia y concurrencia en local).
 
+
+## D-028 · Detalles del checkout y del POS (2026-12-11)
+- **Descuento por pedido** (ARCHITECTURE §7), no por línea. Se reparte en las líneas por el método del resto mayor
+  (empates para la línea anterior). Así cada `sale_items` cumple `line_discount ≤ line_subtotal` y la suma de las
+  líneas es la venta. El IVA se calcula una sola vez sobre `subtotal − descuento`, redondeado half-up.
+- **Códigos que la arquitectura no nombraba:**
+  - `PRODUCT_UNAVAILABLE` (409): el producto no existe o está inactivo al cotizar.
+  - `DISCOUNT_EXCEEDS_SUBTOTAL` (422).
+  - `LINE_QUANTITY_EXCEEDED` (422): la cantidad fusionada pasa de 99.
+  - `DB_ERROR` y `TIME_BUDGET_EXCEEDED` responden **503**.
+
+  Todos, salvo los de validación, quedan como resultado terminal de la operación y se repiten con la misma clave.
+- **Validación del efectivo:** el DTO exige que el efectivo cubra el `expectedTotalCents`. Si el precio cambió, la
+  respuesta es `PRICE_CHANGED`; nunca una venta con efectivo insuficiente.
+- **Recuperación (T8):** se dispara al reenviar la misma clave con el lease vencido, y está en
+  `CheckoutService.recover()`. La pantalla de admin «Cerrar como interrumpida» queda para la fase del panel.
+- **Reintentos del POS:** con la misma clave y el mismo cuerpo, hasta 5 envíos, ante error de red, 409
+  `IN_PROGRESS` (respetando `Retry-After`) o un 5xx que no sea terminal. Cualquier cambio del carrito o del pago, o un
+  resultado terminal, genera una clave nueva en el siguiente toque.
+- **Componente sin uso:** `src/components/catalog/sellable-products.tsx` (fase 2) quedó sin uso al llegar el POS. No
+  se borra sin el OK del participante.

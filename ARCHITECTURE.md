@@ -69,6 +69,11 @@ El dominio no importa Next, Drizzle ni Zod.
   transacciones). Escribir por `db` dentro de una UoW lanza `WriteLockReentryError`. Un `SQLITE_BUSY` causado por
   otro proceso deja el cliente en «requiere reinicio» (`LocalDatabaseRestartRequiredError`), sin reintentos.
   Nunca dos procesos escriben a la vez en el mismo archivo local.
+- Las bases locales `file:` usan WAL (D-026), fijado una vez por cliente bajo el mutex: un lector de otro proceso
+  ya no bloquea el `COMMIT`.
+- Remoto (Turso/sqld, medido en D-027): un segundo escritor espera en lugar de recibir `SQLITE_BUSY`, y sqld corta a
+  los ~5 s la transacción que lo bloquea (su `COMMIT` llega como ambiguo). La transacción del checkout no contiene
+  E/S externa ni esperas.
 - Pruebas de concurrencia usan archivo temporal (con `:memory:` el cliente tiene una sola conexión).
 
 ## 4. Límites de ejecución
@@ -80,6 +85,12 @@ El dominio no importa Next, Drizzle ni Zod.
 - Pedido acotado a 30 líneas distintas para acotar la duración de la transacción.
 
 ## 5. Checkout — `POST /api/sales/checkout` (cabecera `Idempotency-Key`)
+Código: `modules/sales/domain` (puro), `application/checkout-service.ts` (flujo), `infrastructure/
+drizzle-checkout-store.ts` (SQL con guardas). Respuestas: 201 venta · 402 `PAYMENT_DECLINED` · 409 `PRICE_CHANGED`,
+`INSUFFICIENT_STOCK`, `CATALOG_CHANGED`, `PRODUCT_UNAVAILABLE`, `INTERRUPTED`, `IN_PROGRESS` · 422 validación,
+`IDEMPOTENCY_KEY_REUSED`, `DISCOUNT_EXCEEDS_SUBTOTAL` · 503 `DB_ERROR`, `TIME_BUDGET_EXCEEDED`. Los terminales se
+guardan y se repiten con `Idempotent-Replayed: true`. El descuento es por pedido y se reparte en las líneas
+(resto mayor) para que cada `sale_items` cumpla sus `CHECK`.
 1. `requireRole(['ADMIN','CASHIER'])`; Zod estricto; **normalización** (§7); `request_hash`.
 2. **Reclamo**: `INSERT … (state='PROCESSING', generation=1, lease) ON CONFLICT(idempotency_key) DO NOTHING`.
    1 fila → propietario con `myGen = 1`. 0 filas → leer: hash distinto → 422 `IDEMPOTENCY_KEY_REUSED`;

@@ -113,6 +113,27 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
   versión del producto +1); cajero con «Acceso denegado» en las cuatro pantallas y 403 por `fetch` directo en cada
   escritura sin cambios.
 
+## Fase 4 (caja y pagos)
+- Unitarias: `sales-domain.test.ts` (totales al centavo, IVA redondeado una vez sobre el subtotal con descuento,
+  descuentos % y $ con reparto exacto en las líneas, descuento > subtotal rechazado, vuelto, regla de tarjetas
+  demo, referencia de transferencia, normalización y hash, JSON canónico, número de factura, máquinas de estado),
+  `checkout-dto.test.ts` (Zod estricto: campos ajenos al método, números de tarjeta, efectivo insuficiente,
+  1–99 unidades, 30 productos, cédula/RUC, `Idempotency-Key`), `limits.test.ts` (`LEASE_MS` ≥ (`maxDuration` +
+  margen)·1000 y `maxDuration = 30` literal en las dos rutas).
+- Integración: `checkout.test.ts` sobre el `route.ts` real (o el servicio con un store envuelto para intercalar
+  «otra petición»): acceso y validación; venta en efectivo con vuelto, tarjeta aprobada y transferencia; cliente
+  identificado; descuentos; `SALE_OUT` por insumo enlazado al ítem y stock descontado (M5); idempotencia (replay,
+  cuerpo distinto → 422, doble toque concurrente → una venta); 15 ventas concurrentes con 12 en stock → 12 ventas;
+  tarjeta rechazada (R3); sin stock antes y dentro de la transacción; `PRICE_CHANGED`; `CATALOG_CHANGED` por versión
+  de producto o de IVA (T9); fallo inyectado tras ítems, ledger y factura → cero filas nuevas (R2); fencing (T7),
+  propiedad perdida antes del `PENDING` (T5), lease vigente/vencido y recuperación `INTERRUPTED` (T8).
+  `assertLedgerConsistent` tras cada prueba. `journal-mode.test.ts` (WAL, D-026).
+- Sondas HTTP (D-027): `turso-dev.test.ts` contra `turso dev` local (se salta si no está instalado, como en CI) y
+  `pnpm test:turso-dev` contra `larosinelda-dev` (opcional, nunca en CI, tabla `_probe_` creada y borrada).
+- E2E (`e2e/pos.spec.ts`, desktop y Pixel 7): el cajero arma un carrito con descuento, cobra en efectivo, con tarjeta
+  demo aprobada y por transferencia, ve el rechazo de una tarjeta sin venta, y el stock baja en el historial del
+  insumo (3 `SALE_OUT`); doble toque en «Cobrar» → una clave y una venta; objetivos táctiles ≥ 44 px.
+
 ## E2E críticos
 1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).
 2. Venta completa en efectivo → factura → stock descontado → panel actualizado.
@@ -164,3 +185,10 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-11 | 3 | `pnpm build` | ✅ exit 0; 0 «unexpected error», `HANGING_PROMISE` o «unstable value» en el log (D-025) |
 | 2026-12-11 | 3 | `pnpm e2e` | ✅ 46/46 (23 pruebas × desktop y Pixel 7) |
 | 2026-12-11 | 3 (R6) | `pnpm seed` ×2 contra Vercel Blob (`data/blob-check.db`) + subida desde el panel con `build && start` | ✅ 21 URLs de Blob; 2.ª ejecución sin subidas; 21 objetos sin duplicados; subida del panel servida desde Blob |
+| 2026-12-11 | 4 | `pnpm lint` | ✅ exit 0 |
+| 2026-12-11 | 4 | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-11 | 4 | `pnpm test` | ✅ 367/367 (18 archivos; nuevos: sales-domain, checkout-dto, limits) |
+| 2026-12-11 | 4 | `pnpm test:int` | ✅ 273/273 (13 archivos; nuevos: checkout, journal-mode, turso-dev) |
+| 2026-12-11 | 4 | `pnpm test:turso-dev` | ✅ 5/5 contra larosinelda-dev (tabla `_probe_` creada y borrada; 0 restos) |
+| 2026-12-11 | 4 | `pnpm build` | ✅ exit 0, sin errores registrados |
+| 2026-12-11 | 4 | `pnpm e2e` | ✅ 52/52 (26 pruebas × desktop y Pixel 7; nuevo: pos.spec) |
