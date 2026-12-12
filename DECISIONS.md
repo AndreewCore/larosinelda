@@ -385,3 +385,43 @@ conserva tal cual como documentación (crea sus clientes con `journalMode: "dele
 inicializa su segundo cliente antes de contar adquisiciones del mutex (la inicialización WAL es una adquisición
 única); sus aserciones no cambian. `.gitignore` cubre `*.db-wal`, `*.db-shm` y, en general, `*-wal` y `*-shm`.
 
+## D-027 · Concurrencia del checkout (2026-12-11)
+**Decisión.** El checkout sigue ARCHITECTURE §5–§8 sin cambios de diseño:
+- **Una sola transacción `BEGIN IMMEDIATE`** (`uow.write`, D-008) para venta, ítems, ledger, factura, intento
+  `APPROVED` y operación `COMPLETED`; fuera de ella solo el reclamo, la cotización, el intento `PENDING` y la decisión
+  simulada.
+- **Idempotencia (T6)** con `checkout_operations`: clave única, hash SHA-256 de `checkout:v1|` + JSON canónico de la
+  petición normalizada, estado explícito, resultado terminal persistido y replay sin re-ejecución; clave reutilizada
+  con otro cuerpo → 422 `IDEMPOTENCY_KEY_REUSED`.
+- **Lease contra el reloj de la BD** (`unixepoch('subsec')`), `LEASE_MS = 60 s` (D-010).
+- **Fencing por `generation` (T5, T7)** en toda escritura sobre la operación, incluido el `INSERT … SELECT` del
+  intento `PENDING` y el primer `UPDATE` de la transacción; sin propiedad → `LeaseLostError`, que no escribe nada.
+- **Recuperación (T8)** de operaciones `PROCESSING` con lease vencido: toma de control con `generation + 1` y cierre
+  como `FAILED/INTERRUPTED`; intentos `PENDING` de generaciones anteriores → `CHECKOUT_FAILED/INTERRUPTED`. Nunca se
+  re-ejecuta.
+- **`withWriteRetry`** solo ante BUSY/LOCKED o red **antes** del `COMMIT`; nunca ante errores de negocio, de
+  restricción, de lease (`LeaseLostError`) ni de filas afectadas (`UnexpectedRowCountError`, `shared/db/guards.ts`,
+  añadidos a `isRetryableWriteError`). `COMMIT` ambiguo → `verifyCommitted` busca la venta por
+  `checkout_operation_id`; si no está, el error sube sin reintento.
+
+**Lo observado (sondas `tests/integration/helpers/remote-probes.ts`).**
+- `turso dev` local (CLI v1.0.34, `sqld 0.24.32`), `tests/integration/turso-dev.test.ts`, 6/6: reintento ante un
+  error de lock lanzado antes del `COMMIT` (el primer intento se revierte en el servidor) y ante un fallo de red que
+  impide que llegue el `BEGIN`; sin reintento ante negocio, restricción, lease y `rowsAffected` (nada escrito);
+  `COMMIT` ambiguo que sí confirmó → la verificación lo encuentra y el cuerpo no se repite; `COMMIT` que nunca llegó →
+  `CommitAmbiguousError` tras una única verificación, sin reintento a ciegas.
+- Red real contra `larosinelda-dev` (`pnpm test:turso-dev`, `.env.turso-dev` cargado por `node --env-file-if-exists`,
+  nunca impreso), `tests/remote/turso-dev-network.test.ts`, 5/5 con las mismas sondas sobre una tabla `_probe_<hex>`
+  creada y borrada (comprobado después: 0 tablas `_probe_`; la base sigue sin migrar ni sembrar).
+- **Contención en remoto ≠ local.** Por HTTP, `BEGIN IMMEDIATE` viaja en el mismo lote que la primera sentencia y
+  sqld **no devuelve `SQLITE_BUSY`** a un segundo escritor: lo hace esperar. Una transacción lenta sola confirma
+  (6 s). Pero si otro escritor espera, sqld **corta la transacción que tiene el lock a los ~5 s**
+  (`TRANSACTION_TIMEOUT`), el que esperaba confirma y el `COMMIT` del cortado llega como `CommitAmbiguousError` (sin
+  escritura; sonda dedicada en `turso-dev.test.ts`). Consecuencia: la transacción del checkout debe ser corta (sin E/S
+  externa ni esperas dentro; pedido acotado a 30 líneas) y un `COMMIT` ambiguo se resuelve siempre verificando la
+  venta. En local `file:` la contención la absorbe el mutex de D-019 (WAL, D-026) y un BUSY de otro proceso deja el
+  cliente en «requiere reinicio», sin reintento.
+
+**Pruebas del checkout.** `tests/integration/checkout.test.ts` (fencing, lease vencido, recuperación, rollback con
+fallo inyectado, idempotencia y concurrencia en local).
+
