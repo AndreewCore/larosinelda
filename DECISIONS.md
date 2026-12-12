@@ -232,6 +232,8 @@ externo sigue causando BUSY. El modo WAL **no** se adopta en esta fase: es una d
 `withWriteRetry` y la UoW se comportan como se espera en el transporte remoto (BUSY/red antes de COMMIT
 reintentado, COMMIT ambiguo verificado), y decidir allí la estrategia de concurrencia del checkout.
 
+Resuelto en la fase 4: ver D-027.
+
 **Pruebas.** `tests/integration/local-write-lock.test.ts` (una clave y un mutex por archivo, todas las rutas de
 escritura pasan por él, N UoW y N clientes concurrentes sin BUSY ni actualizaciones perdidas, orden FIFO, sin
 reentrada), `local-write-cross-process.test.ts` (lock externo breve absorbido; lock externo largo → reinicio
@@ -501,6 +503,10 @@ fallo inyectado, idempotencia y concurrencia en local).
   - total por forma de pago: `sales` `COMPLETED` `JOIN payment_attempts ON sale_id = sales.id AND status = 'APPROVED'`
     agrupado por método (ARCHITECTURE §8). `payment_attempts.sale_id` es único y solo existe en `APPROVED`, así que cada
     venta suma una sola vez y la suma de los métodos es el total del día; los métodos sin ventas se muestran en 0;
+  - *precisión (fase 7):* el total del día y los dos top filtran solo `sales.status = 'COMPLETED'`, sin unir los intentos de
+    pago; descansan en el invariante «toda venta `COMPLETED` tiene exactamente un intento `APPROVED`, creado en la misma
+    transacción» (ARCHITECTURE §5, paso 7). Si ese invariante se rompiera, el total del día y la suma por métodos dejarían
+    de coincidir;
   - más vendidos: top 5 por unidades y top 5 por importe desde los snapshots de `sale_items` de ventas `COMPLETED`.
     **Importe = `sum(line_total_cents)`**: la línea con el descuento del pedido ya repartido (D-028) y **sin IVA**, porque
     el IVA se calcula sobre la venta y no por producto. Empates: unidades → importe → `product_id` ascendente (y al revés
@@ -522,9 +528,119 @@ fallo inyectado, idempotencia y concurrencia en local).
   generaciones anteriores → `CHECKOUT_FAILED/INTERRUPTED`, operación → `FAILED` 409 `INTERRUPTED`, sin re-ejecutar. Si
   `recover()` responde `IN_PROGRESS` (lease vigente) → 409 `LEASE_ACTIVE` sin escribir. Si otra petición terminó la
   operación entre la lectura y la toma de control, se informa 409 `OPERATION_ALREADY_CLOSED`, nunca un éxito falso.
+  *Precisión (fase 7), corrige la frase anterior:* si dos administradores cierran la misma operación a la vez, **los dos
+  reciben éxito** (200 `FAILED/INTERRUPTED`): ambos la leen `PROCESSING`, uno gana la toma de control y el otro recibe de
+  `recover()` el `INTERRUPTED` ya escrito (replay del resultado terminal, o el resultado actual tras perder la toma de
+  control). Es idempotente y no ejecuta nada dos veces (una sola `generation + 1`, un solo cierre), pero el segundo éxito no
+  corresponde a una escritura suya. El 409 `OPERATION_ALREADY_CLOSED` solo aparece cuando la operación terminó de otra forma
+  (por ejemplo `COMPLETED`) o ya era terminal al leerla. No se cambia el código.
   Texto (T13): «No se registró ninguna venta ni se realizó ningún cobro».
 - **Desviaciones.** La ruta se llama `/api/sales/operations/:id/interrupt` (los documentos no la nombraban). El panel
   conserva debajo la tarjeta de sesión y permisos de la fase 1. Los gráficos por hora y por sabor del anexo quedan para la
   fase 10.
 - **Borrado.** `src/components/catalog/sellable-products.tsx` (sin uso desde la fase 4, D-028) se borró con el OK del
   participante, en un commit propio.
+
+## D-031 · Sitio promocional (M8), datos públicos del local y SEO siempre noindex (2026-12-12)
+**Decisión.**
+- **Página pública `/`, sin login.** Presentación, promociones vigentes, carta y contacto, leídos de la BD en cada visita
+  (`await connection()` dentro de `<Suspense>`; sin caché, igual que la caja): `shop_info`, productos activos de
+  categorías activas (la misma lista de la caja, `CatalogService.listProducts("sellable")`) y promociones activas cuya
+  ventana contiene el reloj de la BD. Ningún dato comercial vive en el código. Lo que está en `null` no se muestra: sin
+  WhatsApp, correo, Instagram ni TikTok la página no deja huecos, y sin promociones la sección no existe. Pie fijo:
+  «Sitio de demostración (VibeThon 2026). Precios ilustrativos» (los precios siguen siendo de demostración, D-021).
+- **Módulos `site` y `promotions`** (ARCHITECTURE §1): `SiteService` (información del local con `updated_at` como token de
+  concurrencia → 409 `SHOP_INFO_CHANGED`; modelo de lectura de la página) y `PromotionsService` (crear, editar,
+  activar/desactivar; sin borrado; 409 `PROMOTION_CHANGED`). El token sube con `MAX(ahora, updated_at + 1)`, así dos
+  guardados en el mismo milisegundo no comparten valor. Rutas `GET/PUT /api/site/shop-info`, `POST /api/site/images`,
+  `GET/POST /api/promotions`, `GET/PATCH /api/promotions/:id`, todas con `site.manage` (solo administrador, ya en la matriz
+  de D-020): el cajero recibe 403 sin escribir y «Acceso denegado» en `/admin/sitio` y `/admin/promociones`. Fechas de
+  promoción como días de Ecuador con ambos extremos incluidos (fin = último milisegundo del día). Las imágenes se suben por
+  `ImageStorage` a `site/uploads/` y solo se aceptan URL propias (R6, R7); la subida comparte `storeUploadedImage()` con el
+  catálogo.
+- **Migración `0003_shop_info_city`.** `shop_info.city TEXT` (nullable, `ALTER TABLE … ADD COLUMN`, generada por drizzle-kit
+  y probada sobre una fila existente). La ciudad va aparte de la dirección para el `addressLocality` del JSON-LD y para
+  mostrar la ciudad cuando no hay dirección.
+- **Datos sembrados en `shop_info` (solo públicos; nada inventado).** Editables en `/admin/sitio`; el seed no los pisa si
+  la fila ya existe.
+
+  | Campo | Valor | Fuente |
+  |-------|-------|--------|
+  | Nombre | La Rosinelda | Google Business y el logo del cliente |
+  | Presentación | «Heladería, cafetería y frutería en Ibarra desde 1988» | página de Facebook del local |
+  | Dirección | Bartolomé García 345 y Av. Teodoro Gómez, Ibarra | Visit Ibarra y Tripadvisor (coinciden) |
+  | Ciudad | Ibarra | Google Business (y la dirección) |
+  | Teléfono | (06) 264-0108 | Visit Ibarra y Tripadvisor (coinciden) |
+  | Facebook | https://www.facebook.com/rosineldaec/ | página oficial del local |
+  | Horario | «Cierra a las 19:00» | cierre: Google Business (fuente que manda) |
+
+  Del horario solo se siembra el cierre confirmado. La apertura (09:00) y los días («todos los días») vienen de Tripadvisor,
+  **no están confirmados y no se publican**; el administrador los completa en `/admin/sitio` cuando los confirme el local.
+
+  WhatsApp, correo, Instagram, TikTok, coordenadas y «Sobre el local»: `null`. No se siembran promociones: no hay ninguna
+  real que publicar. Productos, precios, ventas, clientes y pagos siguen siendo simulados (bases, D-021).
+- **SEO: noindex siempre, sin interruptor.** La heladería no ha autorizado la indexación, así que no hay variable que la
+  active (se descartó `SITE_INDEXING`). Tres capas con una sola fuente (`src/shared/seo.ts`):
+  - `metadata.robots` = `noindex, nofollow` (también `googleBot`) en el layout raíz, repetido en `/admin`, `/pos` y
+    `/login` para que esas áreas sigan fuera aunque la política raíz cambie algún día;
+  - encabezado `X-Robots-Tag: noindex, nofollow` en todas las rutas (`next.config.ts` `headers()`), que cubre lo que no es
+    HTML (JSON de la API, imágenes, robots.txt);
+  - `robots.txt` **no** bloquea las páginas públicas: si el rastreador no pudiera entrar, no vería el noindex y la URL podría
+    indexarse igual por enlaces externos. `Disallow` solo en `/admin`, `/pos`, `/login` y `/api`.
+  - **Sin sitemap**: no existe `app/sitemap.ts` (`/sitemap.xml` da 404) ni línea `Sitemap:` en robots.txt. Un sitemap,
+    aunque vacío, solo serviría para pedir rastreo, y aquí no se quiere indexar nada.
+- **metadataBase** = `NEXT_PUBLIC_SITE_URL`; si falta, `https://` + `VERCEL_PROJECT_PRODUCTION_URL` (el dominio
+  `*.vercel.app` del concurso que Vercel inyecta en el build y en ejecución; no hay dominio propio); en local,
+  `http://localhost:3000`. Un valor mal formado hace fallar el build en vez de publicar URL rotas. Se usa para
+  `alternates.canonical` (`/`), Open Graph y Twitter Card (`summary_large_image`) y el JSON-LD. `lang="es-EC"` y
+  `og:locale` `es_EC`.
+- **`opengraph-image.tsx`**: 1200 × 630 con el logo oficial, Open Sans y la paleta (D-018), generado desde archivos del
+  repositorio, sin BD. Open Sans (OFL) se versiona como dos `.woff` latinos (400 y 800, 34 KB) con su licencia en
+  `assets/fonts/`, porque `next/og` necesita los bytes de la fuente y `next/font` no los expone; Myriad Pro sigue sin
+  publicarse.
+- **JSON-LD `IceCreamShop`** en la página, solo con los campos que existen: `name`, `url` y, si no son `null`,
+  `description` (sobre el local o la presentación), `image` (absoluta), `telephone`, `email`, `address` (`PostalAddress` con
+  `streetAddress`/`addressLocality`) y `sameAs` (redes). Se omite `openingHours`: el panel guarda texto libre, no la sintaxis
+  de schema.org, y traducirlo sería inventar. Sin país ni coordenadas (no están en `shop_info`). El JSON se serializa con `<`
+  escapado.
+- **Material de los zips (autorizado por el participante en la fase 7).** Los originales siguen fuera del repositorio
+  (`*.zip`, `assets-source/` ignorados; comprobado con `git check-ignore`). Solo entran derivados de `pnpm prepare-images`
+  (sharp, D-023):
+  - portada del sitio = los círculos de productos de la portada del cliente (`Links/PRODUCTOS-03.png`, con transparencia)
+    → `assets/images/sites/productos/principal-{1600,480}.webp` (80 KB), sembrada en `shop_info.hero_image_url` por
+    `ImageStorage`;
+  - las frutas sueltas de la misma composición (`Links/FRUTAS ALTA-03.png`) → `public/brand/decor/frutas.webp` (23 KB),
+    decoración de la plantilla dibujada sobre la portada (`alt=""`, `aria-hidden`);
+  - logo de la foto de perfil (`Copia de foto perfil y portada …copia 3.jpg`) → `src/app/icon.png` (192 px) y
+    `apple-icon.png` (180 px), 19 KB en PNG con paleta (los navegadores no aceptan todos un favicon WebP).
+  - Peso total de los derivados nuevos: **122 KB** (más 34 KB de fuentes para la imagen OG).
+  - **No se usa** el banner de portada terminado (`Copia de foto portada …v2.0-07.jpg`): su franja rosa está fuera de la
+    paleta oficial (D-018) y su rótulo duplica el título de la página; la portada se recompone con sus capas. Su derivado de
+    la fase 2 (`assets/images/sites/portada/*`, 89 KB) se borra. Tampoco la variante rosa del perfil, ni las frutas
+    desenfocadas (duplican las nítidas).
+  - **Artes fotográficos**: se mantienen los 6 ya seleccionados (Mocaccino es foto de producto). Los otros 15 son pósteres
+    con título y la cinta «100 % natural» rosa; en la carta compiten con las fotos limpias y no hay en la BD un lugar para una
+    galería sin inventar contenido. Quedan disponibles para subirlos como imagen de una promoción desde el panel.
+  - **Vídeos: no se usan.** Pesan 11–20 MB cada uno (los montajes completos 211 y 336 MB). Aun comprimido y corto (≈ 1 MB
+    por clip a 720p sin audio) un vídeo duplicaría el peso de una página que es sobre todo una carta consultada desde el
+    celular, y muestra los mismos productos que ya enseñan las fotos. Se prefieren las fotos; si el pitch necesita vídeo, se
+    graba sobre producción.
+  - El seed de fotos del catálogo no cambia: todas las líneas con foto ya la tenían; sabores, conos y toppings no tienen
+    material en los zips y siguen con el placeholder de marca.
+- **Diseño.** Identidad de D-018: solo los 7 HEX y Open Sans; precio en marrón sobre amarillo, promociones sobre celeste
+  con texto marrón, botones rojos con texto blanco (AA, `brand-usage.test.ts` recorre también los componentes nuevos).
+  Responsive verificado en escritorio y Pixel 7 sin desplazamiento horizontal (e2e).
+- **Riesgos conocidos de imágenes** (se tratan en la fase 8, endurecimiento y pruebas; esta fase no los implementa):
+  - no se borra nada de Blob: quedan objetos huérfanos al abandonar el formulario después de subir, si falla el guardado,
+    al reemplazar una imagen y al quitarla. Es el mismo patrón del catálogo desde la fase 2;
+  - mitigación futura (fase 10): un script de limpieza con *dry-run* por defecto que liste `site/uploads/` y
+    `catalog/uploads/`, reste las URL referenciadas en `products`, `shop_info` y `promotions`, y borre solo los objetos no
+    referenciados con más de 24 h de antigüedad;
+  - `VercelBlobStorage.owns()` acepta cualquier `*.public.blob.vercel-storage.com`, no solo el almacén propio;
+  - la validación comprueba la firma y el límite de 4 MB, pero no decodifica: no detecta archivos corruptos ni dimensiones
+    excesivas.
+- **Borrados.** `src/app/sitemap.ts` (creado y retirado dentro de la fase al cambiar la política); `src/app/favicon.ico`
+  (el ícono por defecto de create-next-app, sustituido por `icon.png`/`apple-icon.png` del logo);
+  `assets/images/sites/portada/principal-{1600,480}.webp` (ver arriba).
+- **Desviaciones.** El pedido mencionaba un interruptor `SITE_INDEXING` y un sitemap condicional; la instrucción posterior
+  del participante los retiró. La micro-interacción del Vibe Pack queda para la fase 8.

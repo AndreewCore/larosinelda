@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
+import { xRobotsTagRules } from "./src/shared/seo";
 
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
@@ -11,6 +11,10 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  /** X-Robots-Tag: noindex on every response (D-031). */
+  async headers() {
+    return xRobotsTagRules();
   },
 };
 

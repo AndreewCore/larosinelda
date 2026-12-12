@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { ImageManifest } from "@/db/image-manifest";
-import { categories, invoiceSequence, products, recipeItems, settings, supplies, users } from "@/db/schema";
+import { categories, invoiceSequence, products, recipeItems, settings, shopInfo, supplies, users } from "@/db/schema";
 import { CATALOG_SEED, type CatalogSeed } from "@/db/seed-catalog";
+import { HERO_IMAGE_ID, HERO_IMAGE_PATHNAME, SHOP_INFO_SEED } from "@/db/seed-site";
 import { RECIPE_SEED, SUPPLY_SEED, type RecipeSeed, type SupplySeed } from "@/db/seed-inventory";
 import { LoginSchema } from "@/modules/auth/application/login.dto";
 import type { PasswordHasher } from "@/modules/auth/application/ports";
@@ -61,6 +62,8 @@ export type SeedResult = {
   initialMovements: number;
   /** Products that had no recipe and received the demo one. */
   recipesCreated: number;
+  /** The shop_info row (public site, D-031) was created by this run. */
+  shopInfoCreated: boolean;
 };
 
 /** Where the seed finds the catalogue pictures prepared by scripts/prepare-images.ts. */
@@ -121,9 +124,22 @@ async function uploadMissingImages(database: Database, catalog: CatalogSeed, { i
 }
 
 /**
+ * Uploads the site's hero picture only while shop_info does not exist yet,
+ * before the transaction for the same reason as the catalogue pictures.
+ */
+async function uploadHeroIfMissing(database: Database, { images, assets }: SeedOptions): Promise<string | null> {
+  const [existing] = await database.db.select({ id: shopInfo.id }).from(shopInfo).limit(1);
+  if (existing) return null;
+  const image = assets.manifest.images.find((i) => i.id === HERO_IMAGE_ID);
+  if (!image) throw new Error(`Seed image "${HERO_IMAGE_ID}" is not in assets/images/manifest.json; run pnpm prepare-images`);
+  const { url } = await images.put({ pathname: HERO_IMAGE_PATHNAME, data: await assets.read(image.variants[1600].path), contentType: "image/webp" });
+  return url;
+}
+
+/**
  * Creates the demo admin and cashier, the settings row (IVA 15 %), the
  * invoice sequence, the catalogue, the supplies with their opening stock and
- * the recipes, in one transaction. Idempotent:
+ * the recipes and the shop's public information, in one transaction. Idempotent:
  * existing rows are left as they are (a second run neither duplicates nor
  * resets passwords, IVA, prices, stock or recipes edited in the panel).
  */
@@ -138,10 +154,16 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
     demoUsers.map(async ({ password: plain, ...user }) => ({ ...user, passwordHash: await hasher.hash(plain) })),
   );
   const imageUrls = await uploadMissingImages(database, catalog, options);
+  const heroImageUrl = await uploadHeroIfMissing(database, options);
 
   return new UnitOfWork(database.db).write(async (tx) => {
     const created = await tx.insert(users).values(rows).onConflictDoNothing({ target: users.email }).returning({ email: users.email });
     const s = await tx.insert(settings).values({ id: 1, ivaRateBp: DEFAULT_IVA_RATE_BP }).onConflictDoNothing().returning({ id: settings.id });
+    const shop = await tx
+      .insert(shopInfo)
+      .values({ id: 1, ...SHOP_INFO_SEED, heroImageUrl })
+      .onConflictDoNothing()
+      .returning({ id: shopInfo.id });
     const seq = await tx.insert(invoiceSequence).values({ id: 1 }).onConflictDoNothing().returning({ id: invoiceSequence.id });
 
     const newCategories = await tx
@@ -172,6 +194,7 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
       usersCreated: created.map((u) => u.email),
       settingsCreated: s.length === 1,
       invoiceSequenceCreated: seq.length === 1,
+      shopInfoCreated: shop.length === 1,
       categoriesCreated: newCategories.length,
       productsCreated: newProducts.length,
       imagesUploaded: imageUrls.size,

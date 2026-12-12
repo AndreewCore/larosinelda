@@ -31,12 +31,18 @@ describe("image selection (D-014)", () => {
     });
   });
 
-  it("keeps only the chosen artworks and the site cover", () => {
+  it("keeps only the chosen artworks, the hero layers and the profile logo", () => {
     const arts = `${ROOT}FOTOS DE PRODUCTO/ARTES FOTOGRÁFICOS/`;
     expect(selectEntry(`${arts}ARTES Rosinelda 2da parte-09.jpg`)).toMatchObject({ kind: "art", group: "mocaccino" });
     expect(selectEntry(`${arts}ARTES Rosinelda 2da parte-08.jpg`)).toBeNull();
-    expect(selectEntry(`${ROOT}Copia de foto portada ROSINELDA v2.0-07.jpg`)).toMatchObject({ kind: "site", group: "portada" });
-    expect(selectEntry(`${ROOT}Links/PRODUCTOS-03.png`)).toBeNull();
+    expect(selectEntry(`${ROOT}Links/PRODUCTOS-03.png`)).toMatchObject({ kind: "site", group: "productos", name: "principal" });
+    expect(selectEntry(`${ROOT}Links/FRUTAS ALTA-03.png`)).toMatchObject({ kind: "decor", group: "frutas" });
+    expect(selectEntry(`${ROOT}Copia de foto perfil y portada ROSINELDA_Mesa de trabajo 1 copia 3.jpg`)).toMatchObject({ kind: "icon", group: "logo" });
+    // Pink band outside the palette (D-018), blurred duplicate and the pink profile variant stay out.
+    expect(selectEntry(`${ROOT}Copia de foto portada ROSINELDA v2.0-07.jpg`)).toBeNull();
+    expect(selectEntry(`${ROOT}Links/FRUTAS DESENFOCADAS-03.png`)).toBeNull();
+    expect(selectEntry(`${ROOT}Copia de foto perfil y portada ROSINELDA_Mesa de trabajo 1.png`)).toBeNull();
+    expect(selectEntry(`${ROOT}VIDEO PRODUCTOS/video individuales horizontal/copa mix_1.mp4`)).toBeNull();
   });
 
   it("orders the selection deterministically", () => {

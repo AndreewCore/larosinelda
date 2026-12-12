@@ -3,7 +3,7 @@
 Sistema de gestión (POS, pagos simulados, facturación interna, inventario, panel) y sitio promocional para
 la heladería **La Rosinelda** de Ibarra · VibeThon 2026 (IEEE Computer Society UTN SBC).
 
-> Estado: fase 3 (inventario, recetas y alertas de stock bajo). Este README se completa por fases; la versión final
+> Estado: fase 7 (sitio promocional y SEO en noindex). Este README se completa por fases; la versión final
 > incluirá el mapa de la base de datos, instrucciones de prueba y credenciales de demostración.
 
 ## Stack
@@ -16,8 +16,8 @@ pnpm install                 # Node 26 LTS (ver .nvmrc)
 cp .env.example .env.local   # lo lee Next (pnpm dev / start)
 cp .env.example .env         # lo leen los scripts (db:*, seed); completar SEED_*_PASSWORD (mín. 8)
 pnpm db:migrate              # aplica drizzle/*.sql a TURSO_DATABASE_URL (local: file:data/local.db)
-pnpm seed                    # usuarios demo, IVA 15 %, facturas, catálogo con fotos, insumos y recetas; idempotente
-pnpm dev                     # http://localhost:3000 · personal: /login
+pnpm seed                    # usuarios demo, IVA 15 %, facturas, catálogo con fotos, insumos, recetas e información del local; idempotente
+pnpm dev                     # http://localhost:3000 (sitio público) · personal: /login
 ```
 
 ### Variables de entorno
@@ -26,14 +26,16 @@ pnpm dev                     # http://localhost:3000 · personal: /login
 | `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` | Base de datos (`file:` en local, `libsql://` en Turso). |
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob. Obligatoria en Vercel producción (sin ella el servidor no arranca) y para sembrar una base remota. En local, vacía: las imágenes van a `public/uploads/` (D-022). |
 | `SEED_ADMIN_*`, `SEED_CASHIER_*` | Credenciales demo que crea el seed (contraseña mín. 8). |
+| `NEXT_PUBLIC_SITE_URL` | Opcional. URL pública del sitio para canonical, Open Graph y JSON-LD; si falta, se usa el dominio `*.vercel.app` de producción que da Vercel (`VERCEL_PROJECT_PRODUCTION_URL`) y en local `http://localhost:3000` (D-031). |
 
 ### Imágenes y catálogo
 ```bash
-pnpm prepare-images [zip]    # fotos del zip de marca → assets/images/** (WebP 1600/480) + manifest.json
+pnpm prepare-images [zip]    # fotos del zip de marca → assets/images/** (WebP 1600/480) + manifest.json,
+                             # decoración del sitio → public/brand/decor/, íconos → src/app/{icon,apple-icon}.png
 ```
 El zip de la raíz (`Rosinelda -20261211T054808Z-1-001.zip`, ignorado) solo se lee; se extraen las fotos elegidas a una
-carpeta temporal del sistema y se borra al terminar (requiere `unzip`). Los WebP generados (31 imágenes, 2,64 MB) sí
-se versionan; nunca los originales. `pnpm seed` sube la variante de 480 px de cada producto por `ImageStorage` (solo
+carpeta temporal del sistema y se borra al terminar (requiere `unzip`). Los WebP generados (31 imágenes, 2,63 MB) sí
+se versionan, igual que la decoración del sitio (23 KB) y los íconos (19 KB); nunca los originales (D-031). `pnpm seed` sube la variante de 480 px de cada producto por `ImageStorage` (solo
 para productos que aún no existen) y crea 9 categorías y 37 productos; sin foto → placeholder de marca. Los precios
 son de demostración (D-021) y se editan en **/admin/catalogo**; el IVA en **/admin/ajustes**.
 
@@ -42,6 +44,15 @@ son de demostración (D-021) y se editan en **/admin/catalogo**; el IVA en **/ad
 historial de movimientos (solo se agregan) y alerta de stock bajo (también en **/admin**). La receta de cada producto se
 edita en **/admin/catalogo/:id/receta**. El seed crea 32 insumos con su stock inicial y las recetas de los 37 productos;
 las cantidades son de demostración (D-024) y el seed no cambia stock ni recetas que ya existan.
+
+### Sitio público
+**/** (sin login): presentación, promociones vigentes, carta y contacto, leídos de la base en cada visita; lo que está
+vacío no se muestra. La información del local se edita en **/admin/sitio** y las promociones en **/admin/promociones**
+(solo administración; activas y dentro de sus fechas, días de Ecuador incluidos). El seed carga solo datos públicos del
+local con su fuente en D-031 (del horario solo se publica el cierre confirmado; apertura y días los completa el administrador). Los precios son de demostración.
+
+**SEO:** todo el sitio es `noindex` siempre (meta robots y encabezado `X-Robots-Tag`), sin sitemap; `robots.txt` solo
+bloquea `/admin`, `/pos`, `/login` y `/api`, para que los rastreadores lean el noindex de las páginas públicas (D-031).
 
 ### Seed con Vercel Blob
 Con `BLOB_READ_WRITE_TOKEN` en `.env`, `pnpm seed` sube las fotos a Vercel Blob (nombres fijos: repetirlo no duplica

@@ -1,0 +1,303 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createClient } from "@libsql/client";
+import { eq, sql } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { categories, products, promotions, shopInfo } from "@/db/schema";
+import { fileSeedAssets, runSeed, seedConfigFromEnv } from "@/db/seed";
+import { HERO_IMAGE_PATHNAME, SHOP_INFO_SEED } from "@/db/seed-site";
+import { ScryptPasswordHasher } from "@/modules/auth/infrastructure/scrypt-password-hasher";
+import type { Promotion } from "@/modules/promotions/domain/promotion";
+import type { ShopInfo } from "@/modules/site/domain/shop-info";
+import { createContainer, type Container } from "@/shared/container";
+import { FakeImageStorage } from "@/shared/images/adapters";
+import { createTestDatabase, type TestDatabase } from "./helpers/test-db";
+
+// M8 through the real route.ts modules (as in catalog.test.ts): only the
+// session lookup and the container are swapped for the test ones.
+const state = vi.hoisted(() => ({ app: null as Container | null, token: undefined as string | undefined }));
+vi.mock("@/shared/container", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/shared/container")>()),
+  getContainer: () => state.app!,
+}));
+vi.mock("@/shared/auth/dal", async () => {
+  const { createAuthGuard } = await import("@/shared/auth/guard");
+  return createAuthGuard(async () => state.token, (token) => state.app!.auth.resolveSession(token));
+});
+
+const shopInfoRoute = await import("@/app/api/site/shop-info/route");
+const siteImagesRoute = await import("@/app/api/site/images/route");
+const promotionsRoute = await import("@/app/api/promotions/route");
+const promotionRoute = await import("@/app/api/promotions/[id]/route");
+const productRoute = await import("@/app/api/catalog/products/[id]/route");
+const categoryRoute = await import("@/app/api/catalog/categories/[id]/route");
+
+const hasher = new ScryptPasswordHasher({ N: 2 ** 10, r: 8, p: 1, keyLength: 32, saltLength: 16 });
+const config = seedConfigFromEnv({
+  SEED_ADMIN_EMAIL: "admin@rosinelda.test",
+  SEED_ADMIN_PASSWORD: "admin-demo-123",
+  SEED_CASHIER_EMAIL: "cajero@rosinelda.test",
+  SEED_CASHIER_PASSWORD: "cajero-demo-123",
+});
+const assets = fileSeedAssets(fileURLToPath(new URL("../../assets/images", import.meta.url)));
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+const DAY = 24 * 60 * 60 * 1000;
+
+let t: TestDatabase;
+let images: FakeImageStorage;
+let tokens: { admin: string; cashier: string };
+
+beforeEach(async () => {
+  t = await createTestDatabase();
+  images = new FakeImageStorage();
+  state.app = createContainer(t, { hasher }, { images });
+  await runSeed(t, config, hasher, { images, assets });
+  const login = (email: string, password: string) => state.app!.auth.login({ email, password }).then((r) => r.token);
+  tokens = { admin: await login(config.admin.email, config.admin.password), cashier: await login(config.cashier.email, config.cashier.password) };
+});
+afterEach(() => {
+  state.token = undefined;
+  t.close();
+});
+
+type Handler = (request: Request, context: never) => Promise<Response>;
+type ApiBody = { error?: { code: string; message: string; issues?: { path: string }[] }; shopInfo?: ShopInfo; promotion?: Promotion; promotions?: Promotion[]; nowMs?: number; url?: string };
+
+/** Calls a route handler as `as` with an optional JSON body and `[id]` param. */
+async function call(handler: Handler, { as = "admin", method = "GET", body, id }: { as?: "admin" | "cashier" | "anon"; method?: string; body?: unknown; id?: number } = {}) {
+  state.token = as === "anon" ? undefined : tokens[as];
+  const init: RequestInit = { method };
+  if (body !== undefined) {
+    init.body = JSON.stringify(body);
+    init.headers = { "content-type": "application/json" };
+  }
+  const res = await handler(new Request("http://localhost/api/x", init), { params: Promise.resolve({ id: String(id ?? 0) }) } as never);
+  return { status: res.status, body: (await res.json()) as ApiBody };
+}
+
+const site = () => state.app!.site.publicSite();
+const shopRow = async () => (await t.db.select().from(shopInfo))[0];
+/** The full PUT body for the current row, with `patch` applied. */
+async function shopBody(patch: Record<string, unknown> = {}) {
+  const row = await shopRow();
+  const fields = Object.fromEntries(Object.entries(row).filter(([key]) => !["id", "updatedAt", "updatedBy"].includes(key)));
+  return { expectedUpdatedAt: row.updatedAt, ...fields, ...patch };
+}
+async function insertPromotion(values: Partial<typeof promotions.$inferInsert> & { title: string }) {
+  const [row] = await t.db.insert(promotions).values(values).returning({ id: promotions.id });
+  return row.id;
+}
+
+describe("seed of shop_info (D-031)", () => {
+  it("creates the row with only the confirmed public data and the client's cover picture", async () => {
+    const { id, updatedAt, updatedBy, heroImageUrl, ...fields } = await shopRow();
+    expect({ id, updatedBy }).toEqual({ id: 1, updatedBy: null });
+    expect(updatedAt).toBeGreaterThan(0);
+    expect(fields).toEqual(SHOP_INFO_SEED);
+    expect(heroImageUrl).toBe(`https://images.fake.test/${HERO_IMAGE_PATHNAME}`);
+    expect(images.files.has(HERO_IMAGE_PATHNAME)).toBe(true);
+  });
+
+  it("a second run neither overwrites what the panel edited nor uploads the cover again", async () => {
+    await t.db.update(shopInfo).set({ openingHours: "Lunes a sábado" });
+    images.files.clear();
+    const result = await runSeed(t, config, hasher, { images, assets });
+    expect(result.shopInfoCreated).toBe(false);
+    expect((await shopRow()).openingHours).toBe("Lunes a sábado");
+    expect(images.files.size).toBe(0);
+  });
+
+  it("seeds no promotions: there are no real ones to publish", async () => {
+    expect(await t.db.select().from(promotions)).toEqual([]);
+    expect((await site()).promotions).toEqual([]);
+  });
+});
+
+describe("authorisation of the site and promotion routes (site.manage, D-020)", () => {
+  const writes: [string, Handler, string, () => Promise<unknown>][] = [
+    ["PUT /site/shop-info", shopInfoRoute.PUT, "PUT", () => shopBody({ tagline: "Cambiada" })],
+    ["POST /promotions", promotionsRoute.POST, "POST", async () => ({ title: "Nueva" })],
+    ["PATCH /promotions/:id", promotionRoute.PATCH, "PATCH", async () => ({ expectedUpdatedAt: (await t.db.select().from(promotions))[0].updatedAt, active: false })],
+  ];
+
+  it.each(writes)("%s: 401 anonymous, 403 cashier with nothing written, 2xx admin", async (_name, handler, method, body) => {
+    const id = await insertPromotion({ title: "Existente" });
+    const snapshot = async () => ({ shop: await t.db.select().from(shopInfo), promotions: await t.db.select().from(promotions) });
+    const before = await snapshot();
+    expect((await call(handler, { as: "anon", method, body: await body(), id })).status).toBe(401);
+    const denied = await call(handler, { as: "cashier", method, body: await body(), id });
+    expect(denied).toEqual({ status: 403, body: { error: { code: "FORBIDDEN", message: expect.any(String) } } });
+    expect(await snapshot()).toEqual(before);
+    expect((await call(handler, { as: "admin", method, body: await body(), id })).status).toBeLessThan(300);
+  });
+
+  it("reads are for administrators too: the cashier gets 403 on the shop info and the promotion list", async () => {
+    const id = await insertPromotion({ title: "Existente" });
+    expect((await call(shopInfoRoute.GET, { as: "cashier" })).status).toBe(403);
+    expect((await call(promotionsRoute.GET, { as: "cashier" })).status).toBe(403);
+    expect((await call(promotionRoute.GET, { as: "cashier", id })).status).toBe(403);
+    expect((await call(shopInfoRoute.GET)).body.shopInfo?.name).toBe("La Rosinelda");
+  });
+
+  it("image upload: 403 for the cashier with nothing stored; the admin's lands under site/uploads", async () => {
+    const upload = async (as: "admin" | "cashier") => {
+      state.token = tokens[as];
+      const form = new FormData();
+      form.set("file", new Blob([Buffer.from(PNG)]), "foto.png");
+      const res = await siteImagesRoute.POST(new Request("http://localhost/api/site/images", { method: "POST", body: form }), {} as never);
+      return { status: res.status, body: (await res.json()) as ApiBody };
+    };
+    const before = images.files.size;
+    expect((await upload("cashier")).status).toBe(403);
+    expect(images.files.size).toBe(before);
+    const ok = await upload("admin");
+    expect(ok.status).toBe(201);
+    expect(ok.body.url).toMatch(/^https:\/\/images\.fake\.test\/site\/uploads\/.+\.png$/);
+  });
+
+  it("there is no DELETE: promotions are deactivated, never removed", () => {
+    expect("DELETE" in promotionRoute).toBe(false);
+    expect("DELETE" in promotionsRoute).toBe(false);
+  });
+});
+
+describe("shop information (M8)", () => {
+  it("an admin edit shows on the public site, and a blank field is cleared and hidden", async () => {
+    const res = await call(shopInfoRoute.PUT, { method: "PUT", body: await shopBody({ tagline: "Nueva frase", phone: "  ", whatsapp: "593 99 123 4567" }) });
+    expect(res.status).toBe(200);
+    expect(res.body.shopInfo).toMatchObject({ tagline: "Nueva frase", phone: null, whatsapp: "593 99 123 4567" });
+    const { shop } = await site();
+    expect(shop).toMatchObject({ tagline: "Nueva frase", phone: null, whatsapp: "593 99 123 4567" });
+    const row = await shopRow();
+    expect(row.updatedBy).not.toBeNull();
+  });
+
+  it("a stale form is refused with 409 and nothing is written", async () => {
+    const stale = await shopBody({ tagline: "Primera" });
+    expect((await call(shopInfoRoute.PUT, { method: "PUT", body: stale })).status).toBe(200);
+    const before = await shopRow();
+    const second = await call(shopInfoRoute.PUT, { method: "PUT", body: { ...stale, tagline: "Segunda" } });
+    expect(second.status).toBe(409);
+    expect(second.body.error?.code).toBe("SHOP_INFO_CHANGED");
+    expect(await shopRow()).toEqual(before);
+  });
+
+  it("two saves in the same millisecond still move the token", async () => {
+    const body = await shopBody({ tagline: "A" });
+    await call(shopInfoRoute.PUT, { method: "PUT", body });
+    const first = await shopRow();
+    await t.db.update(shopInfo).set({ updatedAt: sql`${first.updatedAt} + 100000` }); // a clock behind the stored value
+    const ahead = (await shopRow()).updatedAt;
+    await call(shopInfoRoute.PUT, { method: "PUT", body: await shopBody({ tagline: "B" }) });
+    expect((await shopRow()).updatedAt).toBe(ahead + 1);
+  });
+
+  it("refuses a picture from another host and invalid fields (422) without writing", async () => {
+    const before = await shopRow();
+    const foreign = await call(shopInfoRoute.PUT, { method: "PUT", body: await shopBody({ heroImageUrl: "https://example.com/x.webp" }) });
+    expect(foreign.status).toBe(422);
+    const invalid = await call(shopInfoRoute.PUT, { method: "PUT", body: await shopBody({ facebookUrl: "https://example.com/x", email: "x@" }) });
+    expect(invalid.status).toBe(422);
+    expect(invalid.body.error?.issues?.map((i) => i.path).sort()).toEqual(["email", "facebookUrl"]);
+    expect(await shopRow()).toEqual(before);
+  });
+});
+
+describe("public menu follows the catalogue (M8: a panel change shows on the site)", () => {
+  const menuProduct = async (name: string) => (await site()).menu.flatMap((s) => s.products).find((p) => p.name === name);
+
+  it("a price edited through the catalogue route is the price the site shows", async () => {
+    const [copa] = await t.db.select().from(products).where(eq(products.name, "Copa Rosinelda"));
+    expect((await menuProduct("Copa Rosinelda"))?.priceCents).toBe(copa.priceCents);
+    expect((await call(productRoute.PATCH, { method: "PATCH", id: copa.id, body: { expectedVersion: copa.version, priceCents: 512 } })).status).toBe(200);
+    expect((await menuProduct("Copa Rosinelda"))?.priceCents).toBe(512);
+  });
+
+  it("an inactive product, or a product of an inactive category, is not on the site", async () => {
+    const [copa] = await t.db.select().from(products).where(eq(products.name, "Copa Rosinelda"));
+    await call(productRoute.PATCH, { method: "PATCH", id: copa.id, body: { expectedVersion: copa.version, active: false } });
+    expect(await menuProduct("Copa Rosinelda")).toBeUndefined();
+    const [bebidas] = await t.db.select().from(categories).where(eq(categories.slug, "bebidas"));
+    await call(categoryRoute.PATCH, { method: "PATCH", id: bebidas.id, body: { active: false } });
+    expect((await site()).menu.map((s) => s.categoryName)).not.toContain(bebidas.name);
+  });
+
+  it("the menu keeps the catalogue order: categories by sort order, products by name", async () => {
+    const menu = (await site()).menu;
+    const sorted = await t.db.select({ id: categories.id }).from(categories).where(eq(categories.active, true)).orderBy(categories.sortOrder, categories.name);
+    expect(menu.map((s) => s.categoryId)).toEqual(sorted.map((c) => c.id).filter((id) => menu.some((s) => s.categoryId === id)));
+    for (const section of menu) expect(section.products.map((p) => p.name)).toEqual([...section.products.map((p) => p.name)].sort((a, b) => a.localeCompare(b, "en")));
+  });
+});
+
+describe("promotions (M8)", () => {
+  it("created by the admin, shown on the site; deactivated, hidden; reactivated, shown again", async () => {
+    const created = await call(promotionsRoute.POST, { method: "POST", body: { title: "  2x1 en copas ", description: "Solo los martes." } });
+    expect(created.status).toBe(201);
+    const promotion = created.body.promotion!;
+    expect(promotion).toMatchObject({ title: "2x1 en copas", description: "Solo los martes.", active: true, startsAt: null, endsAt: null });
+    expect((await site()).promotions.map((p) => p.title)).toEqual(["2x1 en copas"]);
+
+    const off = await call(promotionRoute.PATCH, { method: "PATCH", id: promotion.id, body: { expectedUpdatedAt: promotion.updatedAt, active: false } });
+    expect(off.status).toBe(200);
+    expect((await site()).promotions).toEqual([]);
+    const on = await call(promotionRoute.PATCH, { method: "PATCH", id: promotion.id, body: { expectedUpdatedAt: off.body.promotion!.updatedAt, active: true, title: "3x2 en copas" } });
+    expect(on.status).toBe(200);
+    expect((await site()).promotions.map((p) => p.title)).toEqual(["3x2 en copas"]);
+  });
+
+  it("the site shows only active promotions whose window contains the database clock, in sort order", async () => {
+    const now = (await call(promotionsRoute.GET)).body.nowMs!;
+    await insertPromotion({ title: "Sin fechas", sortOrder: 2 });
+    await insertPromotion({ title: "Vigente", startsAt: now - DAY, endsAt: now + DAY, sortOrder: 1 });
+    await insertPromotion({ title: "Futura", startsAt: now + DAY });
+    await insertPromotion({ title: "Vencida", startsAt: now - 2 * DAY, endsAt: now - DAY });
+    await insertPromotion({ title: "Inactiva", active: false });
+    expect((await site()).promotions.map((p) => p.title)).toEqual(["Vigente", "Sin fechas"]);
+    const list = (await call(promotionsRoute.GET)).body.promotions!;
+    expect(list).toHaveLength(5);
+  });
+
+  it("dates are Ecuador days with the end day included", async () => {
+    const res = await call(promotionsRoute.POST, { method: "POST", body: { title: "Diciembre", startsOn: "2026-12-01", endsOn: "2026-12-31" } });
+    expect(res.body.promotion).toMatchObject({ startsAt: Date.UTC(2026, 11, 1, 5), endsAt: Date.UTC(2027, 0, 1, 5) - 1 });
+  });
+
+  it("a stale edit gets 409; a partial edit that would reverse the window gets 422; neither writes", async () => {
+    const created = (await call(promotionsRoute.POST, { method: "POST", body: { title: "Navidad", startsOn: "2026-12-20", endsOn: "2026-12-25" } })).body.promotion!;
+    const first = await call(promotionRoute.PATCH, { method: "PATCH", id: created.id, body: { expectedUpdatedAt: created.updatedAt, title: "Navidad dulce" } });
+    expect(first.status).toBe(200);
+    const before = await t.db.select().from(promotions);
+    const stale = await call(promotionRoute.PATCH, { method: "PATCH", id: created.id, body: { expectedUpdatedAt: created.updatedAt, title: "Otra" } });
+    expect(stale.status).toBe(409);
+    expect(stale.body.error?.code).toBe("PROMOTION_CHANGED");
+    const reversed = await call(promotionRoute.PATCH, { method: "PATCH", id: created.id, body: { expectedUpdatedAt: first.body.promotion!.updatedAt, endsOn: "2026-12-01" } });
+    expect(reversed.status).toBe(422);
+    expect(await t.db.select().from(promotions)).toEqual(before);
+  });
+
+  it("refuses foreign pictures (422) and unknown ids (404)", async () => {
+    expect((await call(promotionsRoute.POST, { method: "POST", body: { title: "X", imageUrl: "https://example.com/a.webp" } })).status).toBe(422);
+    expect((await call(promotionRoute.GET, { id: 9999 })).status).toBe(404);
+    expect((await call(promotionRoute.PATCH, { method: "PATCH", id: 9999, body: { expectedUpdatedAt: 1, active: false } })).status).toBe(404);
+  });
+});
+
+describe("migration 0003_shop_info_city on a database with data", () => {
+  it("adds a nullable city and keeps the existing row", async () => {
+    const migrations = fileURLToPath(new URL("../../drizzle", import.meta.url));
+    const dir = t.url.slice("file:".length).replace(/test\.db$/, "");
+    const client = createClient({ url: `file:${join(dir, "mig.db")}` });
+    try {
+      for (const file of ["0000_init_schema.sql", "0001_append_only_triggers.sql", "0002_supplies_version.sql"]) {
+        for (const statement of readFileSync(join(migrations, file), "utf8").split("--> statement-breakpoint")) if (statement.trim()) await client.execute(statement);
+      }
+      await client.execute("INSERT INTO shop_info (id, name, phone) VALUES (1, 'La Rosinelda', '(06) 264-0108')");
+      await client.execute(readFileSync(join(migrations, "0003_shop_info_city.sql"), "utf8"));
+      expect((await client.execute("SELECT name, phone, city FROM shop_info")).rows.map((r) => ({ ...r }))).toEqual([{ name: "La Rosinelda", phone: "(06) 264-0108", city: null }]);
+    } finally {
+      client.close();
+    }
+  });
+});

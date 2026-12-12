@@ -8,7 +8,11 @@ import { slugify } from "../../src/shared/text";
 
 export { slugify };
 
-export type ImageKind = "product" | "art" | "site";
+/**
+ * product/art/site go to assets/images (seeded into ImageStorage); decor and
+ * icon are part of the page template and go to public/ and src/app (D-031).
+ */
+export type ImageKind = "product" | "art" | "site" | "decor" | "icon";
 
 /** A zip entry chosen for conversion and where its WebP files go. */
 export type SelectedImage = {
@@ -38,9 +42,24 @@ export const SELECTED_ARTS: Readonly<Record<string, string>> = {
   "ARTES Rosinelda 2da parte-09.jpg": "mocaccino",
 };
 
-/** Site-wide pictures (hero banner of the public site, phase 7). */
+/**
+ * Site-wide pictures seeded as data (D-031): the product circles of the
+ * client's cover, on a transparent background, become the hero of the public
+ * site. The finished cover banner is not used: its pink band is outside the
+ * official palette (D-018) and its lettering duplicates the page's heading.
+ */
 export const SELECTED_SITE: Readonly<Record<string, string>> = {
-  "Copia de foto portada ROSINELDA v2.0-07.jpg": "portada",
+  "PRODUCTOS-03.png": "productos",
+};
+
+/** Template decoration (same canvas as the hero): the cover's loose fruits, drawn over its corners. */
+export const SELECTED_DECOR: Readonly<Record<string, string>> = {
+  "FRUTAS ALTA-03.png": "frutas",
+};
+
+/** Square logo of the client's profile picture, turned into the browser and home-screen icons. */
+export const SELECTED_ICON: Readonly<Record<string, string>> = {
+  "Copia de foto perfil y portada ROSINELDA_Mesa de trabajo 1 copia 3.jpg": "logo",
 };
 
 /**
@@ -67,6 +86,8 @@ export function selectEntry(entry: string): SelectedImage | null {
   }
   if (base in SELECTED_ARTS) return { entry, kind: "art", group: SELECTED_ARTS[base], name: "arte" };
   if (base in SELECTED_SITE) return { entry, kind: "site", group: SELECTED_SITE[base], name: "principal" };
+  if (base in SELECTED_DECOR) return { entry, kind: "decor", group: SELECTED_DECOR[base], name: SELECTED_DECOR[base] };
+  if (base in SELECTED_ICON) return { entry, kind: "icon", group: SELECTED_ICON[base], name: SELECTED_ICON[base] };
   return null;
 }
 

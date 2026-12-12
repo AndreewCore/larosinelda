@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ACTIONS, can } from "@/modules/auth/domain/policy";
 import { dashboardQueryFromParams, DashboardQuerySchema } from "@/modules/dashboard/application/dashboard.dto";
-import { completeMethodTotals, shopDayOf, shopDayWindow } from "@/modules/dashboard/domain/metrics";
+import { completeMethodTotals } from "@/modules/dashboard/domain/metrics";
+import { shopDayOf, shopDayWindow } from "@/shared/domain/shop-calendar";
 
 const HOUR = 3_600_000;
 

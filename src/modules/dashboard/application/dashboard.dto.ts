@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { shopDayStartMs } from "@/modules/billing/domain/invoice";
+import { shopDayStartMs } from "@/shared/domain/shop-calendar";
 
 /** `?day=yyyy-mm-dd` (Ecuador); blank or absent means today. */
 export const DashboardQuerySchema = z.strictObject({

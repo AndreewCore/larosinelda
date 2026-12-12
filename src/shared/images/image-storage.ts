@@ -1,3 +1,6 @@
+import { UnprocessableError } from "@/shared/errors";
+import { checkImageFile } from "@/shared/images/image-file";
+
 /**
  * Port for storing public images (catalogue, site, promotions). Production
  * uses Vercel Blob; local development a folder under public/; tests an
@@ -21,4 +24,20 @@ export function assertSafePathname(pathname: string): void {
   if (!/^[a-z0-9][a-z0-9/_.-]*$/.test(pathname) || pathname.includes("..") || pathname.includes("//")) {
     throw new Error(`Unsafe image pathname: ${pathname}`);
   }
+}
+
+/**
+ * Validates an uploaded image by its bytes and stores it as
+ * `<folder>/<id>.<ext>`. Shared by every panel upload (catalogue, site,
+ * promotions); the URL is saved later, with the record that uses it.
+ */
+export async function storeUploadedImage(
+  images: ImageStorage,
+  data: Uint8Array,
+  folder: string,
+  newId: () => string = () => crypto.randomUUID(),
+): Promise<{ url: string }> {
+  const check = checkImageFile(data);
+  if (!check.ok) throw new UnprocessableError(check.code, check.message);
+  return images.put({ pathname: `${folder}/${newId()}.${check.extension}`, data, contentType: check.contentType });
 }

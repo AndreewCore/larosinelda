@@ -1,5 +1,6 @@
 import type { DashboardRepository, StaleOperation } from "@/modules/dashboard/application/ports";
-import { completeMethodTotals, shopDayOf, shopDayWindow, TOP_PRODUCTS_LIMIT, type MethodTotal, type TopProduct } from "@/modules/dashboard/domain/metrics";
+import { completeMethodTotals, TOP_PRODUCTS_LIMIT, type MethodTotal, type TopProduct } from "@/modules/dashboard/domain/metrics";
+import { shopDayOf, shopDayWindow } from "@/shared/domain/shop-calendar";
 import type { Supply } from "@/modules/inventory/application/ports";
 import type { CheckoutResponse } from "@/modules/sales/application/checkout-service";
 import type { OperationRow } from "@/modules/sales/application/ports";

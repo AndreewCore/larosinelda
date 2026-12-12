@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { VOID_REASON_MAX, VOID_REASON_MIN, parseInvoiceNumberQuery, shopDayStartMs } from "@/modules/billing/domain/invoice";
+import { VOID_REASON_MAX, VOID_REASON_MIN, parseInvoiceNumberQuery } from "@/modules/billing/domain/invoice";
+import { shopDayStartMs } from "@/shared/domain/shop-calendar";
 import { INVOICE_STATUSES, PAYMENT_METHODS } from "@/db/schema/enums";
 import { normalizeName } from "@/shared/text";
 
