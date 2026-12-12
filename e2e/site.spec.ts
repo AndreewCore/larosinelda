@@ -53,7 +53,7 @@ test("the public site opens without login, shows the seeded shop data and hides 
 
   const contact = page.locator("#contacto");
   await expect(contact.getByTestId("contact-address")).toContainText("Bartolomé García 345");
-  await expect(contact.getByTestId("contact-hours")).toBeVisible();
+  await expect(contact.getByTestId("contact-hours")).toContainText("Cierra a las 19:00");
   await expect(contact.getByRole("link", { name: "(06) 264-0108" })).toHaveAttribute("href", "tel:062640108");
   await expect(contact.getByTestId("social-facebook")).toHaveAttribute("href", "https://www.facebook.com/rosineldaec/");
   for (const hidden of ["contact-whatsapp", "contact-email", "social-instagram", "social-tiktok"]) await expect(page.getByTestId(hidden)).toHaveCount(0);

@@ -15,7 +15,8 @@ export const SHOP_INFO_SEED: Omit<ShopInfoFields, "heroImageUrl"> = {
   phone: "(06) 264-0108",
   whatsapp: null,
   email: null,
-  openingHours: "Todos los días de 09:00 a 19:00",
+  // Only the closing time is confirmed (Google Business); opening time and days are not published (D-031).
+  openingHours: "Cierra a las 19:00",
   instagramUrl: null,
   facebookUrl: "https://www.facebook.com/rosineldaec/",
   tiktokUrl: null,

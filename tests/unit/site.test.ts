@@ -65,7 +65,7 @@ describe("seeded shop information (D-031: only confirmed public data)", () => {
       phone: "(06) 264-0108",
       whatsapp: null,
       email: null,
-      openingHours: "Todos los días de 09:00 a 19:00",
+      openingHours: "Cierra a las 19:00",
       instagramUrl: null,
       facebookUrl: "https://www.facebook.com/rosineldaec/",
       tiktokUrl: null,
