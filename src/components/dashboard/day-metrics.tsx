@@ -12,7 +12,7 @@ function dayLabel(day: string): string {
 /** One headline figure. Brown on white card: AA in both themes (D-018). */
 function Kpi({ label, value, icon, testId }: { label: string; value: string; icon: React.ReactNode; testId: string }) {
   return (
-    <div className="flex items-center gap-4 rounded-2xl border border-border bg-card px-5 py-4">
+    <div className="flex min-w-0 items-center gap-4 rounded-2xl border border-border bg-card px-5 py-4">
       <span className="grid size-11 shrink-0 place-items-center rounded-full bg-brand-beige text-brand-brown" aria-hidden>
         {icon}
       </span>
@@ -29,7 +29,7 @@ function Kpi({ label, value, icon, testId }: { label: string; value: string; ico
 /** A ranking of products; the highlighted column is the one it is sorted by. */
 function TopList({ title, items, by, testId }: { title: string; items: TopProduct[]; by: "units" | "revenue"; testId: string }) {
   return (
-    <section aria-labelledby={`${testId}-title`} className="rounded-2xl border border-border bg-card p-5">
+    <section aria-labelledby={`${testId}-title`} className="min-w-0 rounded-2xl border border-border bg-card p-5">
       <h3 id={`${testId}-title`} className="mb-3 text-lg font-semibold">
         {title}
       </h3>
@@ -111,7 +111,7 @@ export function DayMetrics({ summary }: { summary: DaySummary }) {
         </div>
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <TopList title="Más vendidos por unidades" items={summary.topByUnits} by="units" testId="top-units-list" />
         <TopList title="Más vendidos por importe" items={summary.topByRevenue} by="revenue" testId="top-revenue-list" />
       </div>
