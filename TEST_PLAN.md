@@ -319,3 +319,9 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-12 | 7 | `pnpm test:int` | ✅ 318/318 (16 archivos; nuevo: site; ampliado: seed) |
 | 2026-12-12 | 7 | `pnpm build` | ✅ exit 0, sin errores registrados |
 | 2026-12-12 | 7 | `pnpm e2e` | ✅ 74/74 (37 pruebas × escritorio y Pixel 7; nuevo: site.spec). Una primera ejecución de `site.spec` falló: el formulario del local se remontaba al refrescar (`key` por `updated_at`) y perdía el aviso de guardado; corregido. La restauración del local pasó a un `finally` por la API tras dejar el teléfono vacío en `data/e2e.db` |
+| 2026-12-12 | 8 | `pnpm lint` | ✅ exit 0 |
+| 2026-12-12 | 8 | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-12 | 8 | `pnpm test` | ✅ 592/592 (24 archivos; nuevos: rbva, image-hardening; ampliado: images) |
+| 2026-12-12 | 8 | `pnpm test:int` | ✅ 322/322 (17 archivos; nuevo: rbva; catalog y site con un PNG real) |
+| 2026-12-12 | 8 | `pnpm build` | ✅ exit 0, sin errores registrados |
+| 2026-12-12 | 8 | `pnpm e2e` | ✅ 89/89 + 3 omitidas por diseño (46 pruebas × escritorio y Pixel 7; el drawer solo existe en celular y una prueba es solo de escritorio; nuevos: vibe, responsive, uploads). Las primeras ejecuciones encontraron: el drawer animado con movimiento reducido, `/admin/catalogo` desbordando 9 px en Pixel 7, la `<dl>` de contacto y el nombre de las tarjetas de la caja (axe); corregidos |
