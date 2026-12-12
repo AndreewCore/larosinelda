@@ -248,6 +248,7 @@ describe("stock entries and history (append-only ledger)", () => {
         const real = new DrizzleInventoryLedger(tx);
         return {
           consume: (input) => real.consume(input),
+          reverse: (input) => real.reverse(input),
           receive: async (input) => {
             await real.receive(input);
             throw new Error("injected failure after the ledger wrote");

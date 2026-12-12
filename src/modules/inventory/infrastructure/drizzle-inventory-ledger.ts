@@ -14,6 +14,7 @@ type Change = {
   userId: number | null;
   saleId?: number;
   saleItemId?: number;
+  reversesMovementId?: number;
   /** Extra condition the UPDATE must meet (stock or ledger position); no row → nothing written. */
   guard?: SQL;
 };
@@ -35,6 +36,27 @@ export class DrizzleInventoryLedger implements InventoryLedger {
 
   consume(input: Parameters<InventoryLedger["consume"]>[0]): Promise<Movement | null> {
     return this.apply({ ...input, type: "SALE_OUT", reason: null, direction: -1, guard: gte(supplies.stockQty, input.quantity) });
+  }
+
+  async reverse(input: Parameters<InventoryLedger["reverse"]>[0]): Promise<Movement> {
+    const [original] = await this.tx.select().from(inventoryMovements).where(eq(inventoryMovements.id, input.saleOutId));
+    if (!original || original.type !== "SALE_OUT" || original.saleId === null || original.saleItemId === null) {
+      throw new Error(`movement ${input.saleOutId} is not a SALE_OUT`);
+    }
+    // Adding stock has no guard to fail: the row always exists, so a null here is a broken invariant.
+    const movement = await this.apply({
+      supplyId: original.supplyId,
+      quantity: original.quantity,
+      direction: 1,
+      type: "VOID_RETURN",
+      reason: input.reason,
+      userId: input.userId,
+      saleId: original.saleId,
+      saleItemId: original.saleItemId,
+      reversesMovementId: original.id,
+    });
+    if (!movement) throw new Error(`supply ${original.supplyId} vanished while reversing movement ${original.id}`);
+    return movement;
   }
 
   /**
@@ -68,6 +90,7 @@ export class DrizzleInventoryLedger implements InventoryLedger {
         userId: change.userId,
         saleId: change.saleId ?? null,
         saleItemId: change.saleItemId ?? null,
+        reversesMovementId: change.reversesMovementId ?? null,
       })
       .returning({ id: inventoryMovements.id });
     const [movement] = await this.tx

@@ -1,6 +1,7 @@
 "use client";
 
-import { Minus, Plus, Trash2 } from "lucide-react";
+import { Minus, Plus, Printer, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { ProductImage } from "@/components/catalog/product-image";
@@ -18,7 +19,7 @@ type DiscountMode = "NONE" | "PERCENT" | "AMOUNT";
 type Approved = {
   status: "APPROVED";
   saleId: number;
-  invoice: { number: string; customerName: string | null };
+  invoice: { id: number; number: string; customerName: string | null };
   payment: { method: Method; label: string; tenderedCents: number | null; changeCents: number | null; transferReference: string | null };
   totals: { subtotalCents: number; discountCents: number; ivaCents: number; ivaRateBp: number; totalCents: number };
   lines: { productId: number; name: string; quantity: number; lineTotalCents: number }[];
@@ -480,7 +481,15 @@ function SaleResult({ sale, onNewSale }: { sale: Approved; onNewSale: () => void
         {sale.payment.changeCents !== null && <Row label="Vuelto" value={money(sale.payment.changeCents)} testId="sale-change" />}
         {sale.payment.transferReference && <Row label="Referencia" value={sale.payment.transferReference} testId="sale-reference" />}
       </dl>
-      <button type="button" onClick={onNewSale} className="mt-6 min-h-14 w-full rounded-xl bg-primary px-4 text-lg font-bold text-primary-foreground">
+      <Link
+        href={`/pos/facturas/${sale.invoice.id}`}
+        data-testid="open-invoice"
+        className="mt-6 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-border bg-background px-4 text-base font-semibold text-brand-brown focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      >
+        <Printer className="size-5" aria-hidden />
+        Ver e imprimir factura
+      </Link>
+      <button type="button" onClick={onNewSale} className="mt-3 min-h-14 w-full rounded-xl bg-primary px-4 text-lg font-bold text-primary-foreground">
         Nueva venta
       </button>
     </section>

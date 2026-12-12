@@ -1,18 +1,20 @@
+import { VoidInvoiceSchema } from "@/modules/billing/application/billing.dto";
 import { requirePermission } from "@/shared/auth/dal";
-import { handleRoute, parseIdParam } from "@/shared/http";
+import { getContainer } from "@/shared/container";
+import { handleRoute, parseIdParam, parseJsonBody } from "@/shared/http";
 
 // Literal on purpose: Next reads it statically. Must equal CHECKOUT_MAX_DURATION_S (tests/unit/limits.test.ts).
 export const maxDuration = 30;
 
 /**
- * POST /api/invoices/:id/void — voiding with a reason is phase 5 (M4). Until
- * then it is guarded like every route and answers 501, writing nothing.
+ * POST /api/invoices/:id/void — voids an invoice with a mandatory reason
+ * (administrators, ARCHITECTURE §10): invoice and sale become VOIDED and every
+ * SALE_OUT is returned to stock, all in one transaction. A second void is 409
+ * INVOICE_ALREADY_VOIDED and writes nothing.
  */
-export const POST = handleRoute(async (_request, ctx: RouteContext<"/api/invoices/[id]/void">) => {
-  await requirePermission("invoices.void");
-  parseIdParam((await ctx.params).id, "La factura no existe.");
-  return Response.json(
-    { error: { code: "NOT_IMPLEMENTED", message: "La anulación de facturas llega en la fase 5." } },
-    { status: 501 },
-  );
+export const POST = handleRoute(async (request, ctx: RouteContext<"/api/invoices/[id]/void">) => {
+  const user = await requirePermission("invoices.void");
+  const id = parseIdParam((await ctx.params).id, "La factura no existe.");
+  const input = await parseJsonBody(request, VoidInvoiceSchema);
+  return Response.json(await getContainer().billing.void(id, input, user.id));
 });

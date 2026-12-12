@@ -6,6 +6,8 @@ import {
 } from "@/modules/auth/infrastructure/drizzle-auth-repositories";
 import { ScryptPasswordHasher } from "@/modules/auth/infrastructure/scrypt-password-hasher";
 import { sessionTokens } from "@/modules/auth/infrastructure/session-tokens";
+import { BillingService, type BillingServiceDeps } from "@/modules/billing/application/billing-service";
+import { DrizzleInvoiceRepository } from "@/modules/billing/infrastructure/drizzle-invoice-repository";
 import { CatalogService } from "@/modules/catalog/application/catalog-service";
 import { DrizzleCatalogRepository } from "@/modules/catalog/infrastructure/drizzle-catalog-repository";
 import { InventoryService } from "@/modules/inventory/application/inventory-service";
@@ -23,7 +25,11 @@ import type { ImageStorage } from "@/shared/images/image-storage";
 export const systemClock: Clock = { now: () => Date.now() };
 
 /** Adapters that are not tied to the database; tests swap them (e.g. FakeImageStorage). */
-export type ContainerAdapters = { images?: ImageStorage; checkoutHooks?: Partial<Pick<CheckoutServiceDeps, "onStep" | "clock">> };
+export type ContainerAdapters = {
+  images?: ImageStorage;
+  checkoutHooks?: Partial<Pick<CheckoutServiceDeps, "onStep" | "clock">>;
+  billingHooks?: Partial<Pick<BillingServiceDeps, "onStep">>;
+};
 
 /** Manual dependency injection: wires use cases to their adapters. Tests pass overrides. */
 export function createContainer(
@@ -55,6 +61,13 @@ export function createContainer(
       ledger: (tx) => new DrizzleInventoryLedger(tx),
       clock: systemClock,
       ...checkoutHooks,
+    }),
+    billing: new BillingService({
+      db,
+      uow,
+      repository: (executor) => new DrizzleInvoiceRepository(executor),
+      ledger: (tx) => new DrizzleInventoryLedger(tx),
+      ...adapters.billingHooks,
     }),
     settings: new SettingsService({ db, uow, repository: (executor) => new DrizzleSettingsRepository(executor) }),
     auth: new AuthService({

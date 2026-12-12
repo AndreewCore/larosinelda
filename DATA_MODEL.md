@@ -16,6 +16,11 @@ drizzle-kit no servía sobre una base con datos; D-024). Reglas de escritura: `v
 token de concurrencia de los ingresos. Cambiar una receta reemplaza las filas de `recipe_items` del producto y sube
 `products.version`.
 
+La fase 5 (facturación y anulación) usa este esquema **sin migraciones nuevas**: `invoices` y `sales` ya tenían
+`status`, `void_reason`, `voided_at` y `voided_by` con sus `CHECK`, e `inventory_movements` el `UNIQUE(reverses_movement_id)`
+y la forma de `VOID_RETURN`. Reglas de escritura (D-029): la anulación cambia solo esos campos, guardada por el estado
+actual; el `VOID_RETURN` repite insumo, venta, ítem y cantidad de su `SALE_OUT`; `invoice_sequence` no cambia.
+
 ### Diferencias del esquema real respecto al diseño
 - `customers.id_type IN ('CEDULA','RUC')` con formato: cédula 10 dígitos, RUC 13 (ficticios).
 - `sales`: `discount_type`/`discount_value` (descuento de la venta). `invoices`: `sequence_value`,

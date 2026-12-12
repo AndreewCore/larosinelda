@@ -12,8 +12,8 @@ import { UserMenu, UserMenuSkeleton } from "./user-menu";
  */
 export function StaffShell({ area, nav, children }: { area: string; nav: readonly NavItem[]; children: ReactNode }) {
   return (
-    <div className="flex min-h-full flex-1 flex-col bg-muted">
-      <header className="sticky top-0 z-10 border-b border-border bg-background">
+    <div className="flex min-h-full flex-1 flex-col bg-muted print:bg-transparent">
+      <header className="sticky top-0 z-10 border-b border-border bg-background print:hidden">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2">
           <Link href={nav[0]?.href ?? "/"} className="flex items-center gap-3 rounded-lg focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
             <BrandLogo width={52} />
@@ -31,7 +31,7 @@ export function StaffShell({ area, nav, children }: { area: string; nav: readonl
           </div>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 print:max-w-none print:p-0">{children}</main>
     </div>
   );
 }

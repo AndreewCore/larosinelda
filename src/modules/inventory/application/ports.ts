@@ -82,4 +82,11 @@ export interface InventoryLedger {
    * in SQL: returns null, writing nothing, when the stock does not cover it.
    */
   consume(input: { supplyId: number; quantity: number; userId: number | null } & SaleLink): Promise<Movement | null>;
+  /**
+   * Gives back what a SALE_OUT took (VOID_RETURN, T11): the same supply, sale,
+   * item and the quantity recorded in that movement, never the current recipe.
+   * `reverses_movement_id` is UNIQUE, so a movement can be reversed only once.
+   * Throws if `saleOutId` is not a SALE_OUT.
+   */
+  reverse(input: { saleOutId: number; userId: number; reason: string }): Promise<Movement>;
 }

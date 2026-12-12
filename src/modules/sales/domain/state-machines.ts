@@ -18,8 +18,22 @@ export const ATTEMPT_TRANSITIONS = {
   CHECKOUT_FAILED: [],
 } as const satisfies Record<string, readonly string[]>;
 
+/** A sale is only ever voided, never reopened (ARCHITECTURE §10). */
+export const SALE_TRANSITIONS = {
+  COMPLETED: ["VOIDED"],
+  VOIDED: [],
+} as const satisfies Record<string, readonly string[]>;
+
+/** An invoice is voided once; its number is never freed or reused (M4). */
+export const INVOICE_TRANSITIONS = {
+  ISSUED: ["VOIDED"],
+  VOIDED: [],
+} as const satisfies Record<string, readonly string[]>;
+
 export type OperationState = keyof typeof OPERATION_TRANSITIONS;
 export type AttemptStatus = keyof typeof ATTEMPT_TRANSITIONS;
+export type SaleStatus = keyof typeof SALE_TRANSITIONS;
+export type InvoiceStatus = keyof typeof INVOICE_TRANSITIONS;
 
 export class InvalidTransitionError extends Error {
   constructor(entity: string, from: string, to: string) {

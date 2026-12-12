@@ -28,7 +28,11 @@ Drizzle; rutas `/api/catalog/{categories,products,images}` y `/api/settings`; le
 faltantes), DTO Zod, `InventoryService` con UoW, `DrizzleInventoryRepository`, `DrizzleInventoryLedger` y
 `consumeRecipe()` (descuento por receta para el checkout de la fase 4). Rutas `/api/inventory/supplies[/:id[/entries|
 /movements]]`, `/api/inventory/low-stock` y `/api/inventory/recipes/:productId`; pantallas `/admin/inventario[/nuevo|/:id]`
-y `/admin/catalogo/:id/receta`; alerta de stock bajo en `/admin`.
+y `/admin/catalogo/:id/receta`; alerta de stock bajo en `/admin`. `sales` (fase 4, §5–§8) y `billing` (fase 5, D-029):
+dominio puro (`billing/domain/invoice.ts`: días de Ecuador, búsqueda por número; máquinas de estado de venta y factura en
+`sales/domain/state-machines.ts`), DTO Zod, `BillingService` (consulta y anulación con UoW) y `DrizzleInvoiceRepository`.
+Rutas `/api/invoices`, `/api/invoices/:id` y `/api/invoices/:id/void`; pantallas `/admin/facturas[/:id]` y
+`/pos/facturas[/:id]` con el ticket imprimible.
 
 Módulos: `auth`, `settings`, `catalog`, `promotions`, `inventory`, `sales`, `payments`, `billing`,
 `dashboard`, `site`.
@@ -48,7 +52,7 @@ El dominio no importa Next, Drizzle ni Zod.
 | Adapter | `shared/images`: `ImageStorage` → `VercelBlobStorage` / `LocalDevStorage` / `FakeImageStorage` | Aísla el SDK de Blob; las pruebas inyectan el falso por el contenedor. |
 | Generador de secuencia | `billing`: puerto `InvoiceSequence` + `formatInvoiceNumber()` puro | Número secuencial respaldado por `invoice_sequence`. |
 | Máquinas de estado explícitas | factura, venta, operación, intento | Tablas de transición + `assertTransition`, reflejadas en guardas SQL `WHERE status = …`. |
-| Hooks de prueba | `CheckoutHooks` (no-op en producción) | Pausar entre pasos para pruebas de carreras deterministas. |
+| Hooks de prueba | `CheckoutHooks` y `onStep` de `BillingService` (no-op en producción) | Pausar entre pasos para pruebas de carreras deterministas. |
 
 ## 3. Transacciones y concurrencia (verificado en el código instalado)
 - `drizzle-orm@0.45.4` (`libsql/session.js`) **ignora** la configuración de `db.transaction(fn, config)` y
@@ -185,8 +189,12 @@ Tras Zod estricto (campos ajenos al método se rechazan, no se ignoran):
   `reverses_movement_id` (único).
 
 ## 10. Anulación — `POST /api/invoices/[id]/void`
-`requireRole(['ADMIN'])`, motivo obligatorio, `uow.write()`: factura `ISSUED → VOIDED` (guardada) → venta
-`COMPLETED → VOIDED` (guardada) → reversión de cada `SALE_OUT`. El intento sigue `APPROVED`.
+`requirePermission('invoices.void')` (solo administrador, D-020), motivo obligatorio (Zod: 10–300 caracteres
+normalizados), `uow.write()`: factura `ISSUED → VOIDED` (guardada) → venta `COMPLETED → VOIDED` (guardada) →
+`InventoryLedger.reverse()` de cada `SALE_OUT`: un `VOID_RETURN` con la cantidad registrada y `reverses_movement_id`
+único (T11). El intento sigue `APPROVED`. Ya anulada → 409 `INVOICE_ALREADY_VOIDED` sin escribir; dos anulaciones a la
+vez → una gana. Hooks `afterInvoiceVoided`, `afterSaleVoided` y `afterFirstReturn` (no-op en producción) para probar el
+rollback. `COMMIT` ambiguo → se relee la factura, sin reintento a ciegas. El número nunca se libera (D-029).
 
 ## 11. Seguridad
 - Contraseñas con `scrypt` (`node:crypto`); token de sesión opaco aleatorio, en BD solo su hash; cookie
