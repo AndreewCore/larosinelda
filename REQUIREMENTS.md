@@ -57,7 +57,7 @@ Estado: ⬜ pendiente · 🟨 en progreso · ✅ cumplido (con la prueba que lo 
 
 | ID | Entregable | Estado |
 |----|-----------|--------|
-| E1 | Repo público GitHub con commits progresivos (`AndreewCore/larosinelda`) | 🟨 público y con push: `dev` publicado con las fases 0–6 integradas por PR (#1–#7, CI en cada uno) y una rama `feature/*` por fase; la fase 7 va por PR a `dev`. `main` solo tiene el commit inicial y `staging` aún no existe en el remoto: falta promover `dev → staging → main` antes de la entrega |
-| E2 | README: stack, uso de IA, mapa de BD, instrucciones de prueba, credenciales demo | ⬜ |
-| E3 | URL de producción en Vercel sobre Turso | ⬜ |
+| E1 | Repo público GitHub con commits progresivos (`AndreewCore/larosinelda`) | 🟨 público y con push: `dev` publicado con las fases 0–6 integradas por PR (#1–#7, CI en cada uno) y una rama `feature/*` por fase; la fase 7 va por PR a `dev`. `main` solo tiene el commit inicial: falta promover `dev → main` con tag en la fase 9 (D-007: sin `staging`) |
+| E2 | README: stack, uso de IA, mapa de BD, instrucciones de prueba, credenciales demo | 🟨 README final escrito en la fase 9 (stack, uso de IA, diagrama de la BD, cómo probar, despliegue); faltan las credenciales de la demo y la URL de producción |
+| E3 | URL de producción en Vercel sobre Turso | 🟨 fase 9: scripts de migración y seed de producción, smoke contra la URL (D-033); falta el despliegue |
 | E4 | Pitch YouTube 2:00–4:00 grabado sobre producción (responsabilidad del participante) | ⬜ |

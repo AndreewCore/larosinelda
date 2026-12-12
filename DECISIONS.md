@@ -258,6 +258,7 @@ bloquea el COMMIT, WAL no).
 - Mutaciones con `POST` desde otro `Origin` → 403 (`assertSameOrigin`), además de `sameSite=lax`.
 
 **Pendiente.** Sin límite de intentos de login en esta fase; se evalúa junto con el despliegue (fase 9).
+*Resuelto en la fase 9: ver D-034.*
 
 ## D-021 · Catálogo y ajustes de la fase 2 (2026-12-11)
 **Decisión.**
@@ -720,3 +721,77 @@ borra nada.
   almacén se rechaza.
 
 **Borrados.** Ninguno.
+
+## D-033 · Despliegue a producción: scripts, variables y smoke de la fase 9 (2026-12-12)
+**Scripts de producción.** `pnpm db:migrate:prod` y `pnpm seed:prod` ejecutan `scripts/prod.ts` con
+`node --env-file-if-exists=.env.production.local --import tsx` (mismo patrón que `test:turso-dev`). El archivo queda
+ignorado por la regla `.env*` de `.gitignore` (comprobado con `git check-ignore`). El script **nunca carga `.env`**: así
+una variable que falte para producción no se rellena con un valor de desarrollo, como haría `dotenv/config`. Antes de
+conectar, `productionEnvProblems()` (`scripts/lib/production-env.ts`) comprueba, **nombrando variables y nunca valores**:
+- `migrate`: `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN` presentes; la URL debe ser remota (`libsql://` o `https://`). Una
+  variable del shell gana a la del archivo (`--env-file`), así que un `file:` olvidado sembraría un archivo local;
+- `seed`: además `BLOB_READ_WRITE_TOKEN`, `BLOB_STORE_ID` (con formato válido) y los cuatro `SEED_*`. Las contraseñas
+  deben ser distintas de las de desarrollo (`SEED_*_PASSWORD` de `.env` y `.env.local`, leídas con `dotenv.parse` sin
+  cargarlas en el entorno) y de las del e2e, y distintas entre sí.
+
+`migrate` aplica `drizzle/` con el migrador de `drizzle-orm` (la misma tabla `__drizzle_migrations` que `drizzle-kit
+migrate`; `drizzle.config.ts` no sirve aquí porque carga `.env`). `seed` reutiliza el seed idempotente (`runSeed`): no
+cambia usuarios, ajustes, productos, stock ni información del local que ya existan; con `BLOB_STORE_ID` la primera subida
+falla si el token es de otro almacén (D-032). `scripts/seed.ts` y `prod.ts` comparten `scripts/lib/run-seed.ts`.
+
+**Verificaciones (2026-12-12).**
+- `maxDuration = 30` en Hobby (D-010): la documentación de Vercel «Configuring Maximum Duration for Vercel Functions»
+  (actualizada 2026-08-24) da para Hobby con Fluid Compute (activado por defecto) 300 s por defecto y como máximo; 30 está
+  dentro. La guía incluida de Next 16.5 (`route-segment-config/maxDuration.md`) confirma la exportación en `route.ts`.
+  Las dos rutas siguen exportando el literal `30` (`limits.test.ts`).
+- `instrumentation.ts` (D-022, D-032): la guía incluida (`file-conventions/instrumentation.md`) dice que `register` se
+  llama **una vez** al iniciar cada instancia del servidor y debe terminar antes de atender peticiones, y que el archivo va
+  en `src/` si el proyecto lo usa (es el caso). `assertImageStorageConfigured` solo actúa con `VERCEL_ENV=production`:
+  sin token o sin un `BLOB_STORE_ID` válido la instancia no arranca; en preview y en local no falla
+  (`images.test.ts`, `image-hardening.test.ts`).
+
+**`BLOB_STORE_ID` también en Preview y Development.** Sin él, `owns()` solo conoce el almacén por la URL que devuelve el
+primer `put()` de cada instancia: hasta la primera subida, rechaza las URL sembradas, y guardar un formulario que conserva
+una imagen existente (producto, local, promoción) da **422**. No es secreto (D-032), así que se añade en los tres
+entornos de Vercel. La documentación de Vercel Blob (actualizada 2026-08-26) indica que al conectar un almacén se eligen
+los entornos y se añade `BLOB_STORE_ID`; si el almacén se conectó solo a Producción hay que añadirlo a mano en los otros.
+
+**Smoke contra una URL** (`pnpm smoke`, `playwright.smoke.config.ts`, carpeta `smoke/`, fuera de `e2e/` y del CI).
+`PLAYWRIGHT_BASE_URL` es obligatoria; no arranca servidor. Comprueba: `/` responde 200 con `meta robots` y
+`X-Robots-Tag` `noindex`; `/robots.txt` con los cuatro `Disallow` y sin sitemap; `/login` carga; el administrador y el
+cajero inician sesión con el formulario real y abren `/admin` y `/pos` (y cierran sesión); una imagen de `/` se sirve
+desde el host del propio almacén (`BLOB_STORE_ID`) con `content-type` de imagen. Credenciales: `SMOKE_*` o, si faltan, los
+`SEED_*` de `.env.production.local`; sin ellas las pruebas de login se omiten. Traza, capturas, vídeo e informe HTML
+desactivados: guardarían en disco las contraseñas escritas. Solo escribe las filas de sesión que abre y borra. La **venta
+de prueba** (el cajero cobra en efectivo el primer producto, el administrador la anula con motivo) solo corre con
+`SMOKE_SALE=1`, con el OK explícito del participante.
+
+## D-034 · Límite de intentos de login (fase 9, pendiente de D-020) (2026-12-12)
+**Decisión.** Límite persistente en la BD (tabla `login_failures`, migración `0004`), compartido por todas las instancias:
+- **Por correo: 5 fallos en 15 minutos.** El intento 5 todavía es 401; el 6 es **429 `TOO_MANY_LOGIN_ATTEMPTS`** con
+  `Retry-After` y el mensaje «Demasiados intentos fallidos. Por seguridad, espera N minutos e intenta de nuevo.».
+- **Por IP: 20 fallos en 15 minutos.** Más alto que por correo porque el personal, o el jurado en la presentación, puede
+  compartir una red (NAT): cinco errores de tipeo entre varias personas no deben bloquear a todos.
+- Ventana deslizante semiabierta: cuenta el fallo con `failed_at > ahora − 15 min`; el bloqueo termina cuando el fallo
+  más antiguo necesario sale de la ventana (`lockedForMs`, dominio puro). Bloqueado, el servidor responde 429 **sin
+  verificar la contraseña** (ni siquiera la correcta) y sin registrar un fallo nuevo.
+- Los correos inexistentes cuentan igual que los reales: un 429 no revela qué cuentas existen (D-020).
+- Un login correcto **borra los fallos de su correo**, no los de la IP: una cuenta válida no debe desbloquear una IP que
+  prueba otras cuentas.
+- **Privacidad (R7).** No se guardan ni el correo escrito ni la IP: `bucket` = SHA-256 de `email:<correo>` o
+  `ip:<dirección>`. Cada fallo borra las filas fuera de la ventana, así la tabla guarda como mucho 15 minutos.
+- **IP.** `x-real-ip` o el primer valor de `x-forwarded-for` (`src/shared/auth/client-ip.ts`). Según la documentación de
+  Vercel («Request headers», 2025-12-13), Vercel sobrescribe `X-Forwarded-For` «to prevent IP spoofing» y describe
+  `x-real-ip` como idéntica. Fuera de Vercel esas cabeceras no son de fiar; sin IP solo rige el límite por correo.
+- **Reloj.** El del servicio (`clock.now()`, inyectable en las pruebas), no el de la BD: la diferencia entre instancias es
+  de milisegundos frente a una ventana de 15 minutos.
+
+**Límites aceptados.** Es un límite mínimo: no hay bloqueo progresivo ni CAPTCHA, y peticiones simultáneas pueden pasar
+la comprobación antes de que se registre el fallo de la otra (el exceso queda acotado por la concurrencia). Un atacante
+puede bloquear 15 minutos una cuenta conocida con 5 fallos; para una demo es preferible a no tener límite.
+
+**Pruebas.** `tests/integration/login-throttle.test.ts` por la ruta real `POST /api/auth/login` sobre libSQL con reloj
+inyectado: RBVA intento 5 (401) y 6 (429 con `Retry-After` exacto), la contraseña correcta bloqueada sin llamar a
+scrypt, apertura exacta a `T0 + 15 min` (−1 ms sigue en 429), reinicio tras éxito, aislamiento por correo, correos
+inexistentes, IP en 20 (401) y 21 (429) y sin reinicio por éxito, solo digests guardados y poda. `tests/unit/login-throttle.test.ts`:
+frontera de la ventana, valores documentados, 429 con `Retry-After` y `clientIp`.

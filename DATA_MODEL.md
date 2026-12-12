@@ -34,6 +34,12 @@ seed crea la fila `id = 1` solo si no existe, con los datos públicos confirmado
 borran (se desactivan); `starts_at`/`ends_at` son el primer y el último milisegundo de días de Ecuador, y la vigencia se
 evalúa en SQL con el reloj de la BD (`promotions_active_idx` sirve el filtro).
 
+La fase 9 (despliegue) añade **`drizzle/0004_login_failures.sql`** (generada por drizzle-kit): tabla `login_failures`
+(`bucket` = SHA-256 hex de `email:<correo>` o `ip:<dirección>`, con `CHECK` de 64 caracteres hex; `failed_at` en ms) e
+índices `(bucket, failed_at)` y `(failed_at)`. Reglas de escritura (D-034): un fallo de login inserta una fila por
+correo y otra por IP y borra las de más de 15 minutos; un login correcto borra las de su correo. No guarda datos
+personales en claro.
+
 ### Diferencias del esquema real respecto al diseño
 - `customers.id_type IN ('CEDULA','RUC')` con formato: cédula 10 dígitos, RUC 13 (ficticios).
 - `sales`: `discount_type`/`discount_value` (descuento de la venta). `invoices`: `sequence_value`,
@@ -59,6 +65,7 @@ evalúa en SQL con el reloj de la BD (`promotions_active_idx` sirve el filtro).
 |-------|----------------|---------------|
 | users | email, name, role, password_hash, active | `UNIQUE(email)`, `CHECK(role IN ('ADMIN','CASHIER'))` |
 | sessions | token_hash, user_id, expires_at | `UNIQUE(token_hash)` |
+| login_failures | bucket, failed_at | `CHECK` bucket = 64 hex; índices `(bucket, failed_at)`, `(failed_at)` (D-034) |
 
 ### Configuración y sitio
 | Tabla | Columnas clave | Restricciones |
@@ -116,6 +123,10 @@ Triggers `BEFORE DELETE … RAISE(ABORT)` en `sales`, `sale_items`, `invoices`, 
 ```mermaid
 erDiagram
   users ||--o{ sessions : tiene
+  login_failures {
+    text bucket
+    int failed_at
+  }
   users ||--o{ sales : registra
   categories ||--o{ products : agrupa
   products ||--o{ recipe_items : receta

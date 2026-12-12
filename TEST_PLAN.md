@@ -242,6 +242,21 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
 | Descuento por importe (≤ subtotal 1 000 ¢) | — | — | — | 150 ✓ | 999 ✓ (total 1 ¢ + IVA 0) | 1 000 ✓ (total 0) | 1 001 ✗ | `quoteOrder` |
 | Efectivo (≥ total 1 549 ¢) | 1 548 ✗ | 1 549 ✓ (vuelto 0) | 1 550 ✓ (vuelto 1 ¢) | — | — | — | — | `simulatePayment` y `checkoutRequestSchema` |
 
+## Fase 9 (despliegue)
+- Integración: `login-throttle.test.ts` por la ruta real `POST /api/auth/login` con reloj inyectado (D-034). RBVA por
+  correo: intento 5 → 401, intento 6 → 429 `TOO_MANY_LOGIN_ATTEMPTS` con `Retry-After` exacto; bloqueado, la contraseña
+  correcta da 429 sin llamar a scrypt; a `T0 + 15 min − 1 ms` sigue en 429 y a `T0 + 15 min` entra; 4 fallos + login
+  correcto reinicia el correo; otro correo en otra IP no se ve afectado; correos inexistentes se limitan igual. RBVA por IP:
+  fallo 20 → 401, intento 21 → 429 aunque la cuenta no tenga fallos; un login correcto no reinicia la IP. Solo se guardan
+  digests y se podan las filas fuera de la ventana; sin cabecera de IP solo rige el correo.
+- Unitarias: `login-throttle.test.ts` (4/5/6 fallos, fallo exactamente en el borde de la ventana, valores documentados,
+  429 con `Retry-After` y minutos redondeados hacia arriba, `clientIp`); `production-env.test.ts` (cada variable que
+  falta se nombra; `migrate` solo exige las de la BD; URL `file:`, `BLOB_STORE_ID` inválido, contraseñas de desarrollo o
+  iguales entre sí rechazadas; ningún mensaje contiene un valor).
+- Smoke (`pnpm smoke`, `smoke/production.spec.ts`, D-033) contra `PLAYWRIGHT_BASE_URL`, nunca en CI: `/` 200 con
+  `noindex` en meta y `X-Robots-Tag`, `robots.txt`, `/login`, login de administrador y cajero con cierre de sesión, foto de
+  la carta servida desde el almacén propio de Blob. Venta de prueba con anulación solo con `SMOKE_SALE=1`.
+
 ## E2E críticos
 1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).
 2. Venta completa en efectivo → factura → stock descontado → panel actualizado.

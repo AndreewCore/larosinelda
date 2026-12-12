@@ -3,12 +3,95 @@
 Sistema de gestión (POS, pagos simulados, facturación interna, inventario, panel) y sitio promocional para
 la heladería **La Rosinelda** de Ibarra · VibeThon 2026 (IEEE Computer Society UTN SBC).
 
-> Estado: fase 8 (Vibe Pack, pulido responsive y accesible, endurecimiento de imágenes). Este README se completa por fases; la versión final
-> incluirá el mapa de la base de datos, instrucciones de prueba y credenciales de demostración.
+**Producción:** _URL pendiente (se publica al terminar el despliegue)_ · Vercel + Turso + Vercel Blob.
+
+> Datos de demostración: productos, precios, ventas, clientes y pagos son simulados. No hay pasarela de pago real ni
+> SRI; las tarjetas son ficticias y la factura es interna, sin validez tributaria. El sitio es `noindex`.
+
+## Credenciales de demostración (jurado)
+| Rol | Correo | Contraseña | Entra a |
+|-----|--------|------------|---------|
+| Administrador | _pendiente_ | _pendiente_ | `/admin` (todo) |
+| Cajero | _pendiente_ | _pendiente_ | `/pos` (vender y consultar facturas) |
+
+Las define el participante y se publican aquí después de sembrar producción; nunca antes ni en otro archivo del
+repositorio. Tras 5 contraseñas erróneas seguidas para un correo, el login espera 15 minutos (D-034).
 
 ## Stack
-Next.js 16 (App Router, Route Handlers) · React 19 · TypeScript strict · Tailwind CSS 4 · shadcn/ui ·
-Turso (libSQL) + Drizzle ORM · Zod · Vercel Blob · Vitest · Playwright · Vercel.
+Next.js 16.5 (App Router, Route Handlers, Cache Components) · React 19 · TypeScript strict · Tailwind CSS 4 ·
+shadcn/ui (Radix) · Turso (libSQL) + Drizzle ORM · Zod · Vercel Blob · Vitest · Playwright + axe · Vercel (Node 26,
+Fluid Compute). Versiones y motivos en [DECISIONS](DECISIONS.md) (D-001, D-017).
+
+## Uso de IA
+El proyecto se construyó con **Claude Code** como asistente de ingeniería, fase por fase, con revisión del
+participante en cada paso: qué se le pidió, qué verificó y cómo se comprobó cada fase está en
+**[AI_USAGE.md](AI_USAGE.md)**. Ningún secreto pasó por la IA: las credenciales se cargan con `node --env-file` y los
+comandos que las usan los ejecuta el participante.
+
+## Mapa de la base de datos
+18 tablas en Turso (libSQL). Dinero en centavos enteros; ventas, facturas, intentos de pago y movimientos nunca se
+borran (triggers). Detalle de columnas, `CHECK` y máquinas de estado en [DATA_MODEL](DATA_MODEL.md).
+
+```mermaid
+erDiagram
+  users ||--o{ sessions : "inicia"
+  users ||--o{ checkout_operations : "cobra"
+  users ||--o{ sales : "registra / anula"
+  users ||--o{ inventory_movements : "registra"
+  categories ||--o{ products : "agrupa"
+  products ||--o{ recipe_items : "receta"
+  supplies ||--o{ recipe_items : "insumo de"
+  supplies ||--o{ inventory_movements : "historial (ledger)"
+  checkout_operations ||--o{ payment_attempts : "intentos"
+  checkout_operations ||--o| sales : "produce"
+  customers ||--o{ sales : "compra"
+  sales ||--|{ sale_items : "detalle (snapshot)"
+  products ||--o{ sale_items : "vendido como"
+  sales ||--|| invoices : "factura"
+  sales ||--o| payment_attempts : "pago aprobado"
+  sales ||--o{ inventory_movements : "SALE_OUT / VOID_RETURN"
+  sale_items ||--o{ inventory_movements : "consume"
+  inventory_movements ||--o| inventory_movements : "revierte"
+  users ||--o{ settings : "edita IVA"
+  users ||--o{ shop_info : "edita sitio"
+  invoice_sequence {
+    int last_value "numeración 001-001-NNNNNNNNN"
+  }
+  promotions {
+    text title
+    int starts_at
+    int ends_at
+  }
+  login_failures {
+    text bucket "SHA-256 de correo o IP"
+    int failed_at
+  }
+```
+
+| Área | Tablas |
+|------|--------|
+| Acceso | `users`, `sessions`, `login_failures` (límite de intentos, D-034) |
+| Configuración y sitio | `settings` (IVA 15 %), `shop_info`, `promotions` |
+| Catálogo | `categories`, `products` |
+| Inventario | `supplies`, `recipe_items`, `inventory_movements` (ledger append-only) |
+| Ventas | `checkout_operations` (idempotencia), `payment_attempts`, `customers`, `sales`, `sale_items`, `invoices`, `invoice_sequence` |
+
+## Cómo probarlo (sobre producción)
+1. **Sitio público** (`/`, sin login): presentación, carta con fotos y precios, promociones vigentes y contacto.
+2. **Administrador** (`/login` → `/admin`): el panel muestra ventas del día, total por forma de pago, más vendidos y
+   stock bajo (hay un insumo bajo su mínimo desde el seed).
+3. **Catálogo** (`/admin/catalogo`): cambia el precio de un producto y ábrelo en `/pos` y en `/`: se ve al instante (M1, M8).
+4. **Caja** (cajero, `/pos`): agrega productos, aplica un descuento y cobra en efectivo (vuelto), con la tarjeta demo
+   aprobada o rechazada (el rechazo no crea venta) o por transferencia con referencia (M2, M3).
+5. **Factura** («Ver e imprimir factura»): número secuencial, imprimible en ticket de 80 mm. Como administrador,
+   **anula** la factura con un motivo en `/admin/facturas`: el stock vuelve (historial en `/admin/inventario`) y el
+   número no se reutiliza (M4, M5).
+6. **Inventario** (`/admin/inventario`): ingresa stock con motivo; cada venta descuenta los insumos de la receta y sin
+   stock no se vende.
+7. **Roles**: el cajero ve «Acceso denegado» en `/admin` y la API le responde 403 (M7).
+8. **Sitio** (`/admin/sitio`, `/admin/promociones`): un cambio aparece en `/` al recargar.
+
+En el celular la navegación es un menú lateral animado y la espiral del logo se «sirve» al cargar (Vibe Pack, D-032).
 
 ## Desarrollo local
 ```bash
@@ -75,9 +158,33 @@ sin mostrarla en pantalla (por ejemplo, un `grep` de la variable redirigido con 
   mismo archivo. Si el servidor registra «Restart the process» (`LocalDatabaseRestartRequiredError`), otro proceso
   bloqueó el archivo: reiniciar `pnpm dev`.
 
-### Credenciales de demostración
-Las define `SEED_*` en `.env` (nunca en el repositorio). Las de la demo en producción se publican aquí en la
-fase 9.
+### Credenciales locales
+Las define `SEED_*` en `.env` (nunca en el repositorio). Las de producción, al inicio de este README.
+
+## Despliegue (Vercel + Turso)
+Vercel despliega **producción desde `main`** (las ramas y PR generan previews). Variables en Vercel → Settings →
+Environment Variables:
+
+| Variable | Production | Preview | Development |
+|----------|:----------:|:-------:|:-----------:|
+| `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | ✅ base de producción | base aparte o ninguna | — (local `file:`) |
+| `BLOB_READ_WRITE_TOKEN` | ✅ (sin él no arranca) | recomendado | opcional |
+| `BLOB_STORE_ID` | ✅ (sin él no arranca) | ✅ | ✅ |
+| `NEXT_PUBLIC_SITE_URL` | opcional | — | — |
+
+`BLOB_STORE_ID` va en los tres entornos: sin él, hasta la primera subida de cada instancia se rechazan las URL sembradas
+y guardar un formulario con una imagen existente da 422 (D-033). No es secreto.
+
+Migrar y sembrar producción **desde la máquina del participante**, con un archivo ignorado por git:
+```bash
+# .env.production.local (ignorado por .env*): TURSO_*, BLOB_*, SEED_* (contraseñas distintas de las de desarrollo)
+pnpm db:migrate:prod   # aplica drizzle/ a Turso; falla nombrando la variable que falte, nunca su valor
+pnpm seed:prod         # idempotente: no pisa usuarios, precios, stock ni datos del local existentes
+PLAYWRIGHT_BASE_URL=https://<proyecto>.vercel.app pnpm smoke   # smoke de solo lectura (D-033)
+```
+Los scripts de producción nunca leen `.env`. El smoke comprueba noindex, `robots.txt`, `/login`, el login de
+administrador y cajero, y que las fotos se sirven desde el almacén propio de Blob; la venta de prueba solo corre con
+`SMOKE_SALE=1`.
 
 ## Calidad
 ```bash
@@ -87,7 +194,10 @@ pnpm test        # unitarias
 pnpm test:int    # integración contra libSQL (archivo temporal por suite, migraciones reales)
 pnpm e2e         # Playwright (build de producción, base propia data/e2e.db migrada y sembrada, imágenes locales;
                  # escritorio y Pixel 7: flujos, pantallas sin scroll lateral, axe WCAG A/AA, subidas reales, Vibe Pack)
+pnpm smoke       # contra una URL desplegada (PLAYWRIGHT_BASE_URL); nunca en CI
 ```
+El CI (GitHub Actions) ejecuta lint, typecheck, unitarias, integración y build en cada PR. Qué cubre cada suite y el
+registro de ejecuciones: [TEST_PLAN](TEST_PLAN.md).
 
 ## Documentación
 [REQUIREMENTS](REQUIREMENTS.md) · [ARCHITECTURE](ARCHITECTURE.md) · [DATA_MODEL](DATA_MODEL.md) ·
