@@ -134,6 +134,24 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
   demo aprobada y por transferencia, ve el rechazo de una tarjeta sin venta, y el stock baja en el historial del
   insumo (3 `SALE_OUT`); doble toque en «Cobrar» → una clave y una venta; objetivos táctiles ≥ 44 px.
 
+## Fase 5 (facturación y anulación)
+- Unitarias: `billing.test.ts` (motivo de anulación: normalización, 10–300 caracteres, cuerpo estricto; transiciones
+  `COMPLETED → VOIDED` e `ISSUED → VOIDED` y que `VOIDED` es terminal; texto sin «reembolso» ni «reverso» (T13); días de
+  Ecuador; búsqueda por número; filtros de la lista). `route-guards.test.ts` cubre las rutas nuevas.
+- Integración: `billing.test.ts` sobre los `route.ts` reales (anulación, lista, detalle y checkout): matriz anónimo/cajero/
+  admin (401, 403 sin escribir, 2xx); validación 422 y 404; anulación feliz con la receta duplicada y el producto
+  renombrado y con otro precio después de la venta → factura y venta `VOIDED`, intento `APPROVED`, un `VOID_RETURN` por
+  `SALE_OUT` con la cantidad registrada, `reverses_movement_id` único, stock restaurado y detalle leído de los snapshots;
+  doble anulación → 409 sin cambios; 5 anulaciones concurrentes → una gana; segunda reversión manual → `UNIQUE`; fallo
+  inyectado en cada paso de la anulación → ningún cambio y una anulación posterior funciona; numeración 1..4 sin huecos
+  ni repeticiones tras anular y volver a vender; filtros, paginación y cliente identificado. `assertLedgerConsistent`
+  (ampliado con las reversiones) tras cada prueba.
+- E2E (`e2e/invoices.spec.ts`, desktop y Pixel 7): el cajero vende y abre la factura desde la caja, la imprime (diálogo
+  simulado y medio `print`: solo queda el ticket, en negro), no ve el formulario de anulación; el administrador la busca
+  por número, la anula con motivo (rechazo de un motivo corto, confirmación), el stock sube con un `VOID_RETURN` en el
+  historial del insumo, la factura aparece anulada para ambos roles y una segunda anulación da 409. El cajero recibe 403
+  por `fetch` y «Acceso denegado» en `/admin/facturas`, con la factura intacta.
+
 ## E2E críticos
 1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).
 2. Venta completa en efectivo → factura → stock descontado → panel actualizado.
@@ -192,3 +210,10 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-11 | 4 | `pnpm test:turso-dev` | ✅ 5/5 contra larosinelda-dev (tabla `_probe_` creada y borrada; 0 restos) |
 | 2026-12-11 | 4 | `pnpm build` | ✅ exit 0, sin errores registrados |
 | 2026-12-11 | 4 | `pnpm e2e` | ✅ 52/52 (26 pruebas × desktop y Pixel 7; nuevo: pos.spec) |
+| 2026-12-11 | 5 | `pnpm lint` | ✅ exit 0 |
+| 2026-12-11 | 5 | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-11 | 5 | `pnpm test` | ✅ 394/394 (19 archivos; nuevo: billing; `route-guards` cubre las rutas nuevas) |
+| 2026-12-11 | 5 | `pnpm test:int` | ✅ 285/285 (14 archivos; nuevo: billing; `assertLedgerConsistent` ampliado con las reversiones; `turso-dev` 6/6) |
+| 2026-12-11 | 5 | `pnpm test:turso-dev` | ✅ 5/5 contra larosinelda-dev (tabla `_probe_` creada y borrada; sin migrar ni sembrar) |
+| 2026-12-11 | 5 | `pnpm build` | ✅ exit 0, sin errores registrados |
+| 2026-12-11 | 5 | `pnpm e2e` | ✅ 56/56 (28 pruebas × desktop y Pixel 7; nuevo: invoices.spec) |

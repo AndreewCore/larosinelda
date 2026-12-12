@@ -446,3 +446,43 @@ fallo inyectado, idempotencia y concurrencia en local).
   resultado terminal, genera una clave nueva en el siguiente toque.
 - **Componente sin uso:** `src/components/catalog/sellable-products.tsx` (fase 2) quedó sin uso al llegar el POS. No
   se borra sin el OK del participante.
+
+## D-029 · Facturación y anulación de la fase 5 (2026-12-11)
+**Decisión.**
+- **Permisos.** La matriz de D-020 coincide con ARCHITECTURE §10: solo el administrador tiene `invoices.void`; el
+  cajero tiene `invoices.read` e `invoices.print`. La ruta de anulación usa `requirePermission("invoices.void")`,
+  equivalente a `requireRole(['ADMIN'])` con la matriz actual, así que no hay conflicto que resolver.
+- **Rutas de pantalla.** El prompt de la fase hablaba de `/admin/invoices`; se usan rutas en español como el resto del
+  panel (`/admin/catalogo`, `/admin/inventario`): `/admin/facturas[/:id]` (solo administrador, con el formulario de
+  anulación) y `/pos/facturas[/:id]` (cajero y administrador; el formulario solo aparece con `invoices.void`). El cajero
+  no tiene `admin.access`, por eso su consulta vive bajo la caja. Ambas comparten los componentes de
+  `src/components/billing/`. Lectura por API: `GET /api/invoices` y `GET /api/invoices/:id` (`invoices.read`).
+- **Anulación (`POST /api/invoices/:id/void`, `maxDuration = 30` sin cambios, D-010).** Un único `uow.write()`:
+  leer factura y venta → ya `VOIDED` → 409 `INVOICE_ALREADY_VOIDED` sin escribir → `assertTransition` de factura y venta
+  → `UPDATE invoices … WHERE status='ISSUED'` (0 filas → el mismo 409) → `UPDATE sales … WHERE status='COMPLETED'`
+  (`expectOneRow`) → un `InventoryLedger.reverse()` por cada `SALE_OUT` de la venta, en orden de id. `reverse()` lee el
+  `SALE_OUT` dentro de la transacción y escribe un `VOID_RETURN` con su misma cantidad, insumo, venta e ítem y
+  `reverses_movement_id` (único); la receta actual no se consulta (T11). Motivo del movimiento: «Anulación de la factura
+  N», con el administrador como usuario. El intento de pago no se toca: sigue `APPROVED`. La transacción no contiene
+  E/S externa ni esperas (D-027). Ante un `COMMIT` ambiguo se relee la factura: si está `VOIDED` con el mismo motivo se
+  devuelve el resultado; si no, el error sube sin reintento.
+- **Concurrencia.** Dos anulaciones simultáneas: en local las serializa el mutex de D-019 y en Turso el bloqueo de
+  `BEGIN IMMEDIATE` (D-027); la segunda lee `VOIDED` y responde 409. La guarda SQL por estado se mantiene como juez.
+- **Motivo.** Obligatorio, normalizado con `normalizeName` (NFC, recorte, espacios colapsados) y validado con Zod
+  estricto: 10–300 caracteres tras normalizar. Campos ajenos → 422.
+- **Textos (T13).** «Factura anulada. Los insumos de la venta volvieron al inventario. El pago fue simulado: no hubo
+  cobro, así que no hay dinero que devolver.» Nunca «reembolso» ni «reverso».
+- **Numeración (M4).** Anular no toca `invoice_sequence` ni el número: queda impreso en la factura anulada y nunca se
+  reutiliza.
+- **Consulta.** 20 facturas por página, de la más reciente a la más antigua por `sequence_value` (no por reloj). Filtros:
+  fechas como días de Ecuador (`America/Guayaquil`, UTC−5 fijo, sin horario de verano) con ambos extremos incluidos;
+  estado; forma de pago; número completo o su parte final con o sin ceros (`42` = `001-001-000000042`). Filtros
+  inválidos → 422 en la API y aviso en la pantalla. Todo se lee de los snapshots de factura, `sale_items` e intento.
+- **Impresión.** Los documentos no fijan formato: se usa **ticket de 80 mm** (`@page { size: 80mm auto }`), propio de
+  una caja de heladería, con CSS `@media print` y sin librería de PDF. En papel solo queda el ticket (cabecera y
+  columna de acciones con `print:hidden`), en negro sobre blanco y con el logo en escala de grises (D-018). La factura
+  dice «Factura interna · sin validez tributaria» (R7: sin SRI).
+- **POS.** Tras una venta, «Ver e imprimir factura» lleva a `/pos/facturas/:id` (el checkout ya devolvía el id).
+- **Sin migraciones.** El esquema de la fase 1 ya tenía los campos de anulación y sus `CHECK`.
+- **Pruebas.** `assertLedgerConsistent` ahora también comprueba que cada `VOID_RETURN` refleja a su `SALE_OUT` de una venta
+  `VOIDED` y que las ventas anuladas quedan revertidas por completo (TEST_PLAN §16 ya lo pedía).
