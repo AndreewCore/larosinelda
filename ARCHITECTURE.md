@@ -35,7 +35,13 @@ Rutas `/api/invoices`, `/api/invoices/:id` y `/api/invoices/:id/void`; pantallas
 `/pos/facturas[/:id]` con el ticket imprimible. `dashboard` (fase 6, D-030): dominio puro (`dashboard/domain/metrics.ts`:
 día de Ecuador, ventana del día, formas de pago), `DashboardService` y `DrizzleDashboardRepository` con agregados SQL sobre
 ventas `COMPLETED`; rutas `GET /api/dashboard?day=` y `POST /api/sales/operations/:id/interrupt`; panel `/admin` con
-selector de día.
+selector de día. `site` y `promotions` (fase 7, D-031): dominio puro (`site/domain/shop-info.ts`: enlaces de contacto,
+JSON-LD `IceCreamShop` sin campos nulos; `site/domain/menu.ts`: carta por categoría; `promotions/domain/promotion.ts`:
+ventana en días de Ecuador y estado), DTO Zod, `SiteService` (información del local y modelo de lectura de la página
+pública, que reutiliza la lista vendible del catálogo) y `PromotionsService`, con `DrizzleShopInfoRepository` y
+`DrizzlePromotionRepository` (filtro de vigencia en SQL con el reloj de la BD). Rutas `/api/site/shop-info`,
+`/api/site/images`, `/api/promotions[/:id]`; pantallas `/admin/sitio` y `/admin/promociones[/nuevo|/:id]`; página pública
+`/` (sin login, leída en cada visita) con `robots.ts` y `opengraph-image.tsx`.
 
 Módulos: `auth`, `settings`, `catalog`, `promotions`, `inventory`, `sales`, `payments`, `billing`,
 `dashboard`, `site`.
@@ -219,7 +225,7 @@ rollback. `COMMIT` ambiguo → se relee la factura, sin reintento a ciegas. El n
   hero/promociones), excluye `._*`, videos, fuentes y PDFs; `sharp` → WebP 1600 px y 480 px en
   `assets/images/**` + `manifest.json`. El zip nunca entra al repositorio.
   Reglas de selección puras en `scripts/lib/image-selection.ts`; duplicados por SHA-256 descartados. Resultado actual:
-  31 imágenes (24 fotos de producto, 6 artes, 1 portada) → 62 WebP, 2,64 MB. El seed sube la variante de 480 px.
+  31 imágenes (24 fotos de producto, 6 artes y la capa de productos de la portada) → 62 WebP, 2,63 MB; más la decoración y los íconos de la fase 7. El seed sube la variante de 480 px (la de 1600 para la portada del sitio).
 - `src/shared/images/`: puerto `ImageStorage` (`put`, `owns`), adaptadores y `createImageStorage(env)`
   (`resolveImageStorageMode`, D-022). Producción: Vercel Blob (seed y panel); sin token en Vercel producción
   `src/instrumentation.ts` hace fallar el arranque. Desarrollo local: Blob si hay token, si no `LocalDevStorage` en
@@ -231,5 +237,20 @@ rollback. `COMMIT` ambiguo → se relee la factura, sin reintento a ciegas. El n
   `src/components/brand/tokens.ts`) mapeados a los tokens de shadcn; contraste AA comprobado por
   `tests/unit/brand-contrast.test.ts`. Tipografía Open Sans (`next/font/google`); Myriad Pro no se publica.
 - Logo: `public/brand/rosinelda-logo.svg` mostrado solo por `<BrandLogo/>` (`src/components/brand/brand-logo.tsx`).
+- Sitio público (fase 7, D-031): la portada sembrada son los círculos de productos de la portada del cliente
+  (`sites/productos`, WebP con transparencia, por `ImageStorage`); las frutas de la misma composición son decoración de la
+  plantilla en `public/brand/decor/frutas.webp`; `icon.png` y `apple-icon.png` salen del logo de perfil. Las tres capas las
+  genera `prepare-images` (tipos `site`, `decor`, `icon`). Las subidas del panel del sitio van a `site/uploads/` con
+  `storeUploadedImage()`, la misma validación por bytes del catálogo.
 - Micro-interacción del Vibe Pack: pendiente en `src/components/brand/interaction/` (fase 8).
+
+## 13. SEO (fase 7, D-031)
+- Noindex siempre, sin interruptor: `src/shared/seo.ts` es la única fuente. `metadata.robots` `noindex, nofollow` en el
+  layout raíz (y repetido en `/admin`, `/pos`, `/login`); `X-Robots-Tag: noindex, nofollow` en todas las rutas desde
+  `next.config.ts`; `robots.txt` con `Allow: /` y `Disallow` solo en `/admin`, `/pos`, `/login` y `/api`, para que el
+  rastreador pueda leer el noindex de las páginas públicas. Sin sitemap.
+- `metadataBase` = `NEXT_PUBLIC_SITE_URL` → `https://$VERCEL_PROJECT_PRODUCTION_URL` → `http://localhost:3000`; se fija al
+  construir. Canonical `/`, Open Graph `es_EC`, Twitter `summary_large_image`, `lang="es-EC"`.
+- `opengraph-image.tsx` (`next/og`) con el logo y Open Sans de `assets/fonts/` (OFL); JSON-LD `IceCreamShop` en la página,
+  serializado con `<` escapado.
 - Materiales fuente del cliente (PDF, `.otf`, JPEG, zips) en `assets-source/`, ignorado por git.

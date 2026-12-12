@@ -173,6 +173,35 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
   con la pantalla; el panel cabe en la pantalla sin desplazamiento horizontal, muestra todos los bloques y cambia de día
   (con aviso ante una fecha inexistente); el cajero ve «Acceso denegado» y recibe 403 en `/api/dashboard` y en el cierre.
 
+## Fase 7 (sitio promocional y SEO)
+- Unitarias: `seo.test.ts` (metadata raíz `noindex, nofollow` con entorno vacío, de producción y con la antigua variable
+  `SITE_INDEXING=allow`, que ya no activa nada; el layout raíz y `/admin`, `/pos`, `/login` usan esa metadata; el
+  `X-Robots-Tag` cubre `/:path*` y es lo que devuelve `next.config.ts`; `robots.txt` con `Allow: /`, `Disallow` solo en
+  las áreas privadas y sin `Sitemap`; no existe ruta de sitemap; `metadataBase` por `NEXT_PUBLIC_SITE_URL` →
+  `VERCEL_PROJECT_PRODUCTION_URL` → localhost, con URL inválidas rechazadas; Open Graph `es_EC`, Twitter
+  `summary_large_image` y canonical). `site.test.ts` (JSON-LD sin campos nulos, con los datos sembrados y con `<` escapado;
+  los datos sembrados son exactamente los confirmados; enlaces `tel:` y `wa.me`; redes solo por https en su dominio; carta
+  agrupada; ventana de promoción incluida en sus dos bordes; DTO estrictos de promociones e información del local).
+  `image-selection.test.ts` cubre las capas nuevas de la portada, la decoración y el ícono, y lo que queda fuera (banner
+  rosa, frutas desenfocadas, vídeos). `route-guards.test.ts` cubre las cinco rutas nuevas.
+- Integración: `site.test.ts` sobre los `route.ts` reales. Seed: crea `shop_info` con los datos confirmados y la portada
+  subida por `ImageStorage`; una segunda ejecución no pisa lo editado ni vuelve a subir; no siembra promociones. Matriz:
+  anónimo 401, cajero 403 sin escribir y administrador 2xx en `PUT /site/shop-info`, `POST /promotions` y
+  `PATCH /promotions/:id`; el cajero tampoco lee y su subida de imagen no guarda nada; no hay `DELETE`. Información del
+  local: lo editado llega a la página, un campo vacío pasa a `NULL`; formulario viejo → 409 sin escribir; el token sube
+  aunque el reloj vaya detrás; imagen ajena o campos inválidos → 422 sin escribir. Carta: un precio editado por la ruta del
+  catálogo es el que muestra el sitio; producto inactivo o de categoría inactiva fuera; orden del catálogo. Promociones:
+  crear → aparece; desactivar → sale; reactivar → vuelve; solo las activas dentro de su ventana según el reloj de la BD, en
+  orden; días de Ecuador con el fin incluido; edición vieja → 409 y ventana invertida por edición parcial → 422, sin
+  escribir; imagen ajena 422 e id inexistente 404. Migración `0003` sobre una base con una fila de `shop_info`.
+- E2E (`e2e/site.spec.ts`, escritorio y Pixel 7): la página abre sin login con los datos sembrados y oculta lo
+  desconocido, pie de demostración y `lang="es-EC"`, sin desplazamiento horizontal; SEO real del build (meta robots,
+  `X-Robots-Tag` en `/`, `/login`, la API y robots.txt, robots.txt sin bloquear `/`, `/sitemap.xml` 404, JSON-LD, imagen
+  OG PNG); precio editado en el panel → nuevo precio en el sitio; promoción creada en el panel → en el sitio, desactivada →
+  fuera; información del local editada → en el sitio, teléfono vaciado → desaparecen «Llamar» y el contacto (se restaura en
+  un `finally`); el cajero ve «Acceso denegado» en las tres pantallas y recibe 403 en las cinco operaciones, sin cambios en
+  el sitio.
+
 ## E2E críticos
 1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).
 2. Venta completa en efectivo → factura → stock descontado → panel actualizado.
@@ -244,3 +273,9 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-11 | 6 | `pnpm test:int` | ✅ 296/296 (15 archivos; nuevo: dashboard) |
 | 2026-12-11 | 6 | `pnpm build` | ✅ exit 0, sin errores registrados |
 | 2026-12-11 | 6 | `pnpm e2e` | ✅ 62/62 (31 pruebas × desktop y Pixel 7; nuevo: dashboard.spec). Una primera ejecución falló en Pixel 7: el panel desbordaba 66 px por los nombres largos del top; corregido con `min-w-0` en los elementos del grid |
+| 2026-12-12 | 7 | `pnpm lint` | ✅ exit 0 |
+| 2026-12-12 | 7 | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-12 | 7 | `pnpm test` | ✅ 467/467 (22 archivos; nuevos: seo, site; ampliado: image-selection; `route-guards` cubre las rutas nuevas) |
+| 2026-12-12 | 7 | `pnpm test:int` | ✅ 318/318 (16 archivos; nuevo: site; ampliado: seed) |
+| 2026-12-12 | 7 | `pnpm build` | ✅ exit 0, sin errores registrados |
+| 2026-12-12 | 7 | `pnpm e2e` | ✅ 74/74 (37 pruebas × escritorio y Pixel 7; nuevo: site.spec). Una primera ejecución de `site.spec` falló: el formulario del local se remontaba al refrescar (`key` por `updated_at`) y perdía el aviso de guardado; corregido. La restauración del local pasó a un `finally` por la API tras dejar el teléfono vacío en `data/e2e.db` |

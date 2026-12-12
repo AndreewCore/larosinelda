@@ -26,6 +26,14 @@ La fase 6 (panel) usa este esquema **sin migraciones nuevas** (D-030): los agreg
 cobros vencidos `checkout_operations_state_lease_idx`. El cierre «interrumpida» escribe lo mismo que la recuperación de la
 fase 4 (`generation`, estado y resultado de la operación; intentos `PENDING` → `CHECKOUT_FAILED/INTERRUPTED`).
 
+La fase 7 (sitio promocional) añade **`drizzle/0003_shop_info_city.sql`**: `shop_info.city TEXT` nullable
+(`ALTER TABLE … ADD COLUMN`, generada por drizzle-kit; `site.test.ts` la aplica sobre una fila existente). Reglas de
+escritura (D-031): `shop_info` se reemplaza entera desde el panel con `updated_at` como token de concurrencia, que sube con
+`MAX(ahora, updated_at + 1)`; `updated_by` guarda quién la editó; un campo vacío se guarda `NULL` y el sitio lo oculta. El
+seed crea la fila `id = 1` solo si no existe, con los datos públicos confirmados. `promotions` usa el mismo token; no se
+borran (se desactivan); `starts_at`/`ends_at` son el primer y el último milisegundo de días de Ecuador, y la vigencia se
+evalúa en SQL con el reloj de la BD (`promotions_active_idx` sirve el filtro).
+
 ### Diferencias del esquema real respecto al diseño
 - `customers.id_type IN ('CEDULA','RUC')` con formato: cédula 10 dígitos, RUC 13 (ficticios).
 - `sales`: `discount_type`/`discount_value` (descuento de la venta). `invoices`: `sequence_value`,
@@ -56,8 +64,8 @@ fase 4 (`generation`, estado y resultado de la operación; intentos `PENDING` �
 | Tabla | Columnas clave | Restricciones |
 |-------|----------------|---------------|
 | settings | iva_rate_bp (1500), version | fila única `CHECK(id = 1)`; `version` se incrementa en cada cambio |
-| shop_info | presentación, contacto, horarios, redes | fila única; editable por admin |
-| promotions | title, description, image_url, starts_at, ends_at, active | — |
+| shop_info | name, tagline, about, address, **city** (0003), phone, whatsapp, email, opening_hours, instagram/facebook/tiktok_url, hero_image_url, updated_at, updated_by | fila única `CHECK(id = 1)`, nombre no vacío; editable por admin |
+| promotions | title, description, image_url, starts_at, ends_at, active, sort_order, updated_at | título no vacío, `active IN (0,1)`, `ends_at >= starts_at` |
 
 ### Catálogo
 | Tabla | Columnas clave | Restricciones |
