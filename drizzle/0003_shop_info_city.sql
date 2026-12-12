@@ -1,0 +1,1 @@
+ALTER TABLE `shop_info` ADD `city` text;

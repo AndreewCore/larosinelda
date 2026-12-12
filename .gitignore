@@ -18,7 +18,12 @@ next-env.d.ts
 *.db-journal
 *.db-wal
 *.db-shm
+*-wal
+*-shm
 data/
+
+# local dev image uploads (LocalDevStorage); production uses Vercel Blob
+public/uploads/
 
 # tests
 coverage/
@@ -35,3 +40,5 @@ assets-source/
 .DS_Store
 .vercel
 CLAUDE.md
+.env*
+!.env.example

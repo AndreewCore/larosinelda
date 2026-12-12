@@ -1,0 +1,216 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  /* Open Sans (next/font) for headings, menus, buttons and text: Myriad Pro has no web licence (D-018). */
+  --font-sans: var(--font-open-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-open-sans), ui-sans-serif, system-ui, sans-serif;
+  --color-brand-brown: var(--brand-brown);
+  --color-brand-brown-light: var(--brand-brown-light);
+  --color-brand-beige: var(--brand-beige);
+  --color-brand-red: var(--brand-red);
+  --color-brand-yellow: var(--brand-yellow);
+  --color-brand-sky: var(--brand-sky);
+  --color-brand-white: var(--brand-white);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  /*
+   * Official palette (Guía visual · La Rosinelda). Only these 7 HEX values exist
+   * in the theme; tests/unit/brand-contrast.test.ts checks them against
+   * src/components/brand/tokens.ts and verifies WCAG AA for every pairing below.
+   * Rules: text on yellow/sky is always brown; brown-light and red are never text
+   * on beige; red buttons carry white text.
+   */
+  --brand-brown: #61340E;
+  --brand-brown-light: #875C38;
+  --brand-beige: #D9C090;
+  --brand-red: #BB1F34;
+  --brand-yellow: #FBD356;
+  --brand-sky: #7DCBE3;
+  --brand-white: #FFFFFF;
+
+  --background: var(--brand-white);
+  --foreground: var(--brand-brown);
+  --card: var(--brand-white);
+  --card-foreground: var(--brand-brown);
+  --popover: var(--brand-white);
+  --popover-foreground: var(--brand-brown);
+  --primary: var(--brand-red);
+  --primary-foreground: var(--brand-white);
+  --secondary: var(--brand-beige);
+  --secondary-foreground: var(--brand-brown);
+  /* A beige tint instead of solid beige so secondary text (brown-light) keeps AA on it. */
+  --muted: color-mix(in srgb, var(--brand-beige) 30%, var(--brand-white));
+  --muted-foreground: var(--brand-brown-light);
+  --accent: var(--brand-yellow);
+  --accent-foreground: var(--brand-brown);
+  --destructive: var(--brand-red);
+  --border: var(--brand-beige);
+  --input: var(--brand-brown-light);
+  --ring: var(--brand-brown);
+  --chart-1: var(--brand-red);
+  --chart-2: var(--brand-sky);
+  --chart-3: var(--brand-yellow);
+  --chart-4: var(--brand-brown-light);
+  --chart-5: var(--brand-brown);
+  --radius: 0.75rem;
+  --sidebar: var(--brand-brown);
+  --sidebar-foreground: var(--brand-white);
+  --sidebar-primary: var(--brand-yellow);
+  --sidebar-primary-foreground: var(--brand-brown);
+  --sidebar-accent: var(--brand-brown-light);
+  --sidebar-accent-foreground: var(--brand-white);
+  --sidebar-border: var(--brand-brown-light);
+  --sidebar-ring: var(--brand-yellow);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  button:not(:disabled), [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+/*
+ * Printed invoice (D-029): an 80 mm ticket with only the invoice on the page,
+ * in black on white so thermal and laser printers render it legibly. The staff
+ * header and the action column carry print:hidden.
+ */
+@media print {
+  @page {
+    size: 80mm auto;
+    margin: 3mm;
+  }
+  html,
+  body {
+    background: white;
+  }
+  .invoice-print-area {
+    display: block;
+  }
+  .invoice-ticket {
+    max-width: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0;
+    font-size: 11px;
+  }
+  .invoice-ticket,
+  .invoice-ticket * {
+    color: black !important;
+    background: transparent !important;
+    border-color: black !important;
+  }
+  .invoice-ticket-logo {
+    filter: grayscale(1) contrast(1.3);
+  }
+}
+
+/*
+ * Vibe Pack micro-interaction (D-032): the logo's swirl is "served" once on
+ * load and sways on hover, keyboard focus of its link or touch. The pivot is
+ * the base of the swirl, on the «desde 1988» band (viewBox units). Transforms
+ * only: the logo's box never changes size, so nothing shifts around it.
+ */
+@keyframes rosinelda-serve {
+  0% {
+    transform: scale(0.35, 0.15);
+    opacity: 0;
+  }
+  55% {
+    transform: scale(1.04, 1.08);
+    opacity: 1;
+  }
+  80% {
+    transform: scale(0.98, 0.97);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes rosinelda-sway {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: rotate(-3deg);
+  }
+  55% {
+    transform: rotate(2.5deg);
+  }
+  80% {
+    transform: rotate(-1deg);
+  }
+}
+.rosinelda-swirl {
+  transform-box: view-box;
+  transform-origin: 1166px 1598px;
+  animation: rosinelda-serve 900ms cubic-bezier(0.34, 1.4, 0.64, 1) 150ms both;
+}
+/* The serve animation stays first in the list, so adding the sway never replays it. */
+.rosinelda-logo:hover .rosinelda-swirl,
+.rosinelda-logo:active .rosinelda-swirl,
+:focus-visible > .rosinelda-logo .rosinelda-swirl {
+  animation:
+    rosinelda-serve 900ms cubic-bezier(0.34, 1.4, 0.64, 1) 150ms both,
+    rosinelda-sway 700ms ease-in-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rosinelda-swirl,
+  .rosinelda-logo:hover .rosinelda-swirl,
+  .rosinelda-logo:active .rosinelda-swirl,
+  :focus-visible > .rosinelda-logo .rosinelda-swirl {
+    animation: none;
+  }
+}

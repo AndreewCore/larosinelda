@@ -1,0 +1,88 @@
+/**
+ * Public information of the shop (M8) and how the site derives links and
+ * structured data from it. Pure: no framework, ORM or validation library.
+ * Every field but the name may be null, and the site hides what is null
+ * (only confirmed data is seeded, D-031).
+ */
+
+export type ShopInfoFields = {
+  name: string;
+  tagline: string | null;
+  about: string | null;
+  address: string | null;
+  city: string | null;
+  phone: string | null;
+  whatsapp: string | null;
+  email: string | null;
+  openingHours: string | null;
+  instagramUrl: string | null;
+  facebookUrl: string | null;
+  tiktokUrl: string | null;
+  heroImageUrl: string | null;
+};
+
+export type ShopInfo = ShopInfoFields & { updatedAt: number };
+
+/** Social networks the panel accepts, with the hosts each URL must belong to. */
+export const SOCIAL_HOSTS = {
+  instagramUrl: ["instagram.com"],
+  facebookUrl: ["facebook.com", "fb.com"],
+  tiktokUrl: ["tiktok.com"],
+} as const satisfies Partial<Record<keyof ShopInfoFields, readonly string[]>>;
+
+/** Whether `url` is https on `host` or one of its subdomains (www.instagram.com). */
+export function isUrlOnHost(url: string, hosts: readonly string[]): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  return parsed.protocol === "https:" && hosts.some((h) => parsed.hostname === h || parsed.hostname.endsWith(`.${h}`));
+}
+
+/** `tel:` link of a phone written with spaces, dashes or parentheses. */
+export function telHref(phone: string): string {
+  return `tel:${phone.replace(/[^\d+]/g, "")}`;
+}
+
+/** wa.me link: digits only, country code included (e.g. 593…). */
+export function whatsappHref(number: string): string {
+  return `https://wa.me/${number.replace(/\D/g, "")}`;
+}
+
+/** True when the contact section has anything to show besides the name. */
+export function hasContact(info: ShopInfoFields): boolean {
+  return [info.address, info.city, info.phone, info.whatsapp, info.email, info.openingHours, info.instagramUrl, info.facebookUrl, info.tiktokUrl].some(
+    (v) => v !== null,
+  );
+}
+
+type JsonLd = Record<string, unknown>;
+
+/**
+ * schema.org IceCreamShop built only from fields that exist: a null field is
+ * omitted, never filled with a guess. Opening hours stay out because the
+ * panel stores free text, not schema.org's `Mo-Sa 10:00-19:00` syntax.
+ */
+export function buildIceCreamShopJsonLd(info: ShopInfoFields, siteUrl: string): JsonLd {
+  const address: JsonLd = {};
+  if (info.address) address.streetAddress = info.address;
+  if (info.city) address.addressLocality = info.city;
+  const sameAs = [info.instagramUrl, info.facebookUrl, info.tiktokUrl].filter((v): v is string => v !== null);
+  const jsonLd: JsonLd = { "@context": "https://schema.org", "@type": "IceCreamShop", name: info.name, url: siteUrl };
+  const description = info.about ?? info.tagline;
+  if (description) jsonLd.description = description;
+  // Local storage gives a root-relative URL; JSON-LD needs it absolute.
+  if (info.heroImageUrl) jsonLd.image = new URL(info.heroImageUrl, siteUrl).href;
+  if (info.phone) jsonLd.telephone = info.phone;
+  if (info.email) jsonLd.email = info.email;
+  if (Object.keys(address).length > 0) jsonLd.address = { "@type": "PostalAddress", ...address };
+  if (sameAs.length > 0) jsonLd.sameAs = sameAs;
+  return jsonLd;
+}
+
+/** JSON for an inline `<script type="application/ld+json">`: `<` escaped so a value cannot close the tag. */
+export function serializeJsonLd(value: JsonLd): string {
+  return JSON.stringify(value).replace(/</g, "\\u003c");
+}

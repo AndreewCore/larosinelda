@@ -1,0 +1,179 @@
+import { describe, expect, it } from "vitest";
+import { HERO_IMAGE_ID, SHOP_INFO_SEED } from "@/db/seed-site";
+import { CreatePromotionSchema, UpdatePromotionSchema } from "@/modules/promotions/application/promotions.dto";
+import { boundToDay, promotionStatus, windowEndMs, windowStartMs } from "@/modules/promotions/domain/promotion";
+import { UpdateShopInfoSchema } from "@/modules/site/application/site.dto";
+import { groupMenu } from "@/modules/site/domain/menu";
+import { buildIceCreamShopJsonLd, hasContact, isUrlOnHost, serializeJsonLd, telHref, whatsappHref, type ShopInfoFields } from "@/modules/site/domain/shop-info";
+
+const EMPTY: ShopInfoFields = {
+  name: "La Rosinelda",
+  tagline: null,
+  about: null,
+  address: null,
+  city: null,
+  phone: null,
+  whatsapp: null,
+  email: null,
+  openingHours: null,
+  instagramUrl: null,
+  facebookUrl: null,
+  tiktokUrl: null,
+  heroImageUrl: null,
+};
+
+describe("IceCreamShop JSON-LD (D-031)", () => {
+  it("with only a name it carries only the name and URL: null fields are omitted, never guessed", () => {
+    expect(buildIceCreamShopJsonLd(EMPTY, "https://larosinelda.vercel.app/")).toEqual({
+      "@context": "https://schema.org",
+      "@type": "IceCreamShop",
+      name: "La Rosinelda",
+      url: "https://larosinelda.vercel.app/",
+    });
+  });
+
+  it("with the seeded data: address, phone and Facebook; no opening hours (free text), no country or coordinates", () => {
+    const jsonLd = buildIceCreamShopJsonLd({ ...SHOP_INFO_SEED, heroImageUrl: "/uploads/site/seed/productos.webp" }, "https://larosinelda.vercel.app/");
+    expect(jsonLd).toEqual({
+      "@context": "https://schema.org",
+      "@type": "IceCreamShop",
+      name: "La Rosinelda",
+      url: "https://larosinelda.vercel.app/",
+      description: "Heladería, cafetería y frutería en Ibarra desde 1988",
+      image: "https://larosinelda.vercel.app/uploads/site/seed/productos.webp",
+      telephone: "(06) 264-0108",
+      address: { "@type": "PostalAddress", streetAddress: "Bartolomé García 345 y Av. Teodoro Gómez, Ibarra", addressLocality: "Ibarra" },
+      sameAs: ["https://www.facebook.com/rosineldaec/"],
+    });
+  });
+
+  it("serialises without a raw `<`, so a value cannot close the script tag", () => {
+    const out = serializeJsonLd(buildIceCreamShopJsonLd({ ...EMPTY, about: "</script><script>alert(1)</script>" }, "https://x.test/"));
+    expect(out).not.toContain("<");
+    expect(JSON.parse(out).description).toBe("</script><script>alert(1)</script>");
+  });
+});
+
+describe("seeded shop information (D-031: only confirmed public data)", () => {
+  it("has exactly the published data and null for everything unknown", () => {
+    expect(SHOP_INFO_SEED).toEqual({
+      name: "La Rosinelda",
+      tagline: "Heladería, cafetería y frutería en Ibarra desde 1988",
+      about: null,
+      address: "Bartolomé García 345 y Av. Teodoro Gómez, Ibarra",
+      city: "Ibarra",
+      phone: "(06) 264-0108",
+      whatsapp: null,
+      email: null,
+      openingHours: "Cierra a las 19:00",
+      instagramUrl: null,
+      facebookUrl: "https://www.facebook.com/rosineldaec/",
+      tiktokUrl: null,
+    });
+    expect(HERO_IMAGE_ID).toBe("sites/productos/principal");
+  });
+});
+
+describe("contact helpers", () => {
+  it("builds tel: and wa.me links from what the shop typed", () => {
+    expect(telHref("(06) 264-0108")).toBe("tel:062640108");
+    expect(telHref("+593 6 264 0108")).toBe("tel:+59362640108");
+    expect(whatsappHref("+593 99 123 4567")).toBe("https://wa.me/593991234567");
+  });
+
+  it("accepts social links only over https on the network's own host", () => {
+    expect(isUrlOnHost("https://www.facebook.com/rosineldaec/", ["facebook.com"])).toBe(true);
+    expect(isUrlOnHost("http://www.facebook.com/x", ["facebook.com"])).toBe(false);
+    expect(isUrlOnHost("https://facebook.com.evil.test/x", ["facebook.com"])).toBe(false);
+    expect(isUrlOnHost("https://notfacebook.com/x", ["facebook.com"])).toBe(false);
+    expect(isUrlOnHost("not a url", ["facebook.com"])).toBe(false);
+  });
+
+  it("knows when the contact section has nothing to show", () => {
+    expect(hasContact(EMPTY)).toBe(false);
+    expect(hasContact({ ...EMPTY, city: "Ibarra" })).toBe(true);
+  });
+});
+
+describe("public menu", () => {
+  it("groups products by category in the order they arrive", () => {
+    const p = (id: number, categoryId: number, categoryName: string) => ({ id, name: `P${id}`, description: null, priceCents: 100 * id, imageUrl: null, categoryId, categoryName });
+    expect(groupMenu([p(1, 2, "Copas"), p(2, 2, "Copas"), p(3, 1, "Bebidas")])).toEqual([
+      { categoryId: 2, categoryName: "Copas", products: [expect.objectContaining({ id: 1 }), expect.objectContaining({ id: 2 })] },
+      { categoryId: 1, categoryName: "Bebidas", products: [expect.objectContaining({ id: 3 })] },
+    ]);
+    expect(groupMenu([])).toEqual([]);
+  });
+});
+
+describe("promotion window (Ecuador days, both included)", () => {
+  // 2026-12-01 00:00 in Ecuador is 05:00 UTC.
+  const start = Date.UTC(2026, 11, 1, 5);
+  const end = Date.UTC(2026, 11, 2, 5) - 1;
+
+  it("maps days to the first and last millisecond, and back", () => {
+    expect(windowStartMs("2026-12-01")).toBe(start);
+    expect(windowEndMs("2026-12-01")).toBe(end);
+    expect(boundToDay(start)).toBe("2026-12-01");
+    expect(boundToDay(end)).toBe("2026-12-01");
+    expect(windowStartMs(null)).toBeNull();
+    expect(boundToDay(null)).toBeNull();
+  });
+
+  it("is live from its first to its last millisecond, and never while inactive", () => {
+    const p = { active: true, startsAt: start, endsAt: end };
+    expect(promotionStatus(p, start - 1)).toBe("SCHEDULED");
+    expect(promotionStatus(p, start)).toBe("LIVE");
+    expect(promotionStatus(p, end)).toBe("LIVE");
+    expect(promotionStatus(p, end + 1)).toBe("ENDED");
+    expect(promotionStatus({ ...p, active: false }, start)).toBe("INACTIVE");
+    expect(promotionStatus({ active: true, startsAt: null, endsAt: null }, 0)).toBe("LIVE");
+  });
+});
+
+describe("promotion DTOs (T3)", () => {
+  it("normalises the title, turns blanks into null and rejects unknown fields", () => {
+    expect(CreatePromotionSchema.parse({ title: "  2x1   en copas ", description: "  ", startsOn: "", endsOn: "2026-12-31" })).toEqual({
+      title: "2x1 en copas",
+      description: null,
+      startsOn: null,
+      endsOn: "2026-12-31",
+    });
+    expect(CreatePromotionSchema.safeParse({ title: "x", price: 1 }).success).toBe(false);
+    expect(CreatePromotionSchema.safeParse({ title: "   " }).success).toBe(false);
+  });
+
+  it("rejects impossible dates and an end before the start", () => {
+    expect(CreatePromotionSchema.safeParse({ title: "x", startsOn: "2026-02-30" }).success).toBe(false);
+    const reversed = CreatePromotionSchema.safeParse({ title: "x", startsOn: "2026-12-10", endsOn: "2026-12-09" });
+    expect(reversed.success).toBe(false);
+    expect(reversed.error?.issues[0].path).toEqual(["endsOn"]);
+    expect(CreatePromotionSchema.safeParse({ title: "x", startsOn: "2026-12-10", endsOn: "2026-12-10" }).success).toBe(true);
+  });
+
+  it("an update needs the token and at least one change", () => {
+    expect(UpdatePromotionSchema.safeParse({ active: false }).success).toBe(false);
+    expect(UpdatePromotionSchema.safeParse({ expectedUpdatedAt: 1 }).success).toBe(false);
+    expect(UpdatePromotionSchema.parse({ expectedUpdatedAt: 1, active: false })).toEqual({ expectedUpdatedAt: 1, active: false });
+  });
+});
+
+describe("shop information DTO (T3)", () => {
+  const valid = { expectedUpdatedAt: 1, ...SHOP_INFO_SEED, heroImageUrl: null };
+
+  it("accepts the seeded data and turns blank fields into null", () => {
+    expect(UpdateShopInfoSchema.parse({ ...valid, tagline: "   ", phone: "" })).toMatchObject({ tagline: null, phone: null });
+  });
+
+  it.each([
+    ["an empty name", { name: "  " }],
+    ["a phone with letters", { phone: "06-ABC-0108" }],
+    ["an invalid email", { email: "rosinelda@" }],
+    ["Facebook on another host", { facebookUrl: "https://example.com/rosineldaec" }],
+    ["Instagram over http", { instagramUrl: "http://instagram.com/x" }],
+    ["an unknown field", { website: "https://x.test" }],
+    ["a missing field", { tagline: undefined }],
+  ])("rejects %s", (_label, patch) => {
+    expect(UpdateShopInfoSchema.safeParse({ ...valid, ...patch }).success).toBe(false);
+  });
+});

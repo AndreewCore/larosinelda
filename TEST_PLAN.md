@@ -1,0 +1,349 @@
+# Plan de pruebas
+
+## Niveles
+| Nivel | Herramienta | Alcance | Comando |
+|-------|-------------|---------|---------|
+| Unitarias | Vitest (`unit`) | Núcleo funcional: dinero, precios/IVA, descuentos, recetas, estrategias de pago, máquinas de estado, políticas de rol, normalización/hash, límites. | `pnpm test` |
+| Integración | Vitest (`integration`) | Casos de uso + repositorios Drizzle contra libSQL real (archivo temporal, migraciones reales): transacciones, rollback, idempotencia, fencing, ledger, autorización. | `pnpm test:int` |
+| E2E | Playwright (desktop + Pixel 7) | Flujos críticos sobre build de producción con BD sembrada. | `pnpm e2e` |
+| Estático | ESLint + `tsc --noEmit` (strict) | Todo el código. | `pnpm lint`, `pnpm typecheck` |
+
+Reglas: nunca se declara una prueba aprobada sin ejecutarla; no se desactivan ni debilitan pruebas.
+Las pruebas de concurrencia usan archivo temporal (con `:memory:` el cliente tiene una sola conexión).
+`assertLedgerConsistent(db)` se ejecuta tras **cada** prueba de integración que toque inventario.
+
+E2E en local: Playwright prepara su propia base `data/e2e.db` (migraciones + seed idempotente,
+`pnpm e2e:db`) antes del build; nunca usa la base de desarrollo (D-019).
+
+`pnpm test:int` usa `--passWithNoTests` (solo en ese script): en Vitest 5 esa opción es global y no se admite
+dentro de un proyecto de `vitest.config.mts`. Mientras no haya pruebas de integración (fase 0) termina con
+exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El CI ejecuta lint, typecheck,
+`pnpm test:all` y `pnpm build` (e2e aún no).
+
+## Unitarias
+- `PricingService`: al centavo, descuentos `PERCENT`/`AMOUNT`, IVA 0/12/15 %, redondeo half-up.
+- Estrategias: efectivo (vuelto, monto insuficiente), tarjetas demo (`DEMO_APPROVED` aprueba, `DEMO_DECLINED_*`
+  rechazan, id desconocido → error de validación), transferencia (formato de referencia).
+- Máquinas de estado (transiciones válidas e inválidas); `can(role, action)`; `formatInvoiceNumber`;
+  clasificación de errores reintentables.
+- Normalización/hash: tabla de equivalentes (orden de líneas, líneas duplicadas fusionadas, espacios/mayúsculas
+  en referencia, descuento ausente vs 0) → mismo hash; tabla de diferencias (cantidad, producto, tipo/valor de
+  descuento, cliente, método, monto entregado, `testCardId`, referencia, total esperado, cajero) → hash distinto;
+  200 permutaciones/divisiones aleatorias de líneas → hash idéntico.
+- Límites: `LEASE_MS ≥ (maxDuration + margen)·1000` y `maxDuration` exportado por las rutas = constante.
+
+## Integración
+1. Checkouts concurrentes con la misma clave (×5) → 1 venta, 1 factura, 1 juego de movimientos.
+2. Misma clave con otro payload → 422; misma clave por otro cajero → 422.
+3. Replay de `COMPLETED`, `REJECTED` y `FAILED` → resultado idéntico, conteos de filas sin cambio.
+4. Tarjeta demo rechazada → intento `REJECTED`; sin venta, factura, stock ni movimientos.
+5. Aprobada + stock agotado entre pre-check y transacción → `CHECKOUT_FAILED/INSUFFICIENT_STOCK`; nada más.
+6. Datos obsoletos (pausa tras la cotización con `CheckoutHooks`; cambiar precio / activo / receta / IVA) →
+   `CHECKOUT_FAILED/CATALOG_CHANGED`, nada persistido. Control sin cambios → venta con valores idénticos a los
+   re-leídos.
+7. `expectedTotalCents` desactualizado → 409 `PRICE_CHANGED`, sin intento.
+8. **Carrera en la inserción del intento**: A se pausa justo antes de insertar el intento `PENDING`; se vence el
+   lease; B recupera (generación 2, `FAILED/INTERRUPTED`); A reanuda → el `INSERT … SELECT` inserta 0 filas,
+   A devuelve el resultado terminal de B. Verificar: **ningún intento `PENDING` huérfano**, ningún intento con
+   `operation_generation = 1`, 0 ventas.
+9. **Fencing en la transacción**: A se pausa antes de su transacción; B recupera; A reanuda → `LeaseLostError`,
+   rollback, 0 ventas, A devuelve el resultado de B. Variante: A dentro de la transacción (bloqueo tomado), B
+   intenta tomar control → espera/BUSY → A confirma → B ve `COMPLETED` (replay). Variante: A lento sin toma de
+   control → completa.
+10. Fallo inyectado tras insertar la factura → rollback total; intento `CHECKOUT_FAILED/DB_ERROR`.
+11. `COMMIT` ambiguo → la verificación previa al reintento encuentra la venta; no duplica.
+12. `SQLITE_BUSY`: en transporte remoto (HTTP/WS) → reintento exitoso al liberarse, falla tras 3 intentos si no;
+    errores de negocio sin reintento (verificación contra `sqld`/`turso dev` antes de la fase 4). En `file:` local
+    (D-019): escrituras del mismo proceso serializadas por el mutex, sin BUSY; BUSY de otro proceso → cliente en
+    «requiere reinicio», sin reintento (`local-write-lock`, `local-write-cross-process`,
+    `reader-blocked-commit`).
+13. Dos checkouts por la última unidad → uno gana, stock nunca < 0. Números de factura concurrentes únicos y
+    sin huecos.
+14. `PROCESSING` atascado (transacción abandonada) → 409 con lease vigente; luego recuperación.
+15. Anulación: cantidades exactas aunque cambie la receta; doble anulación concurrente → una gana; segunda
+    reversión manual falla por `UNIQUE`; triggers bloquean `UPDATE`/`DELETE` en movimientos y `DELETE` en
+    tablas históricas.
+16. **Ledger**: seed → `stock_qty` = Σ movimientos `INITIAL`; ingreso y ajuste atómicos (fallo inyectado tras el
+    `UPDATE` no deja stock ni movimiento); ajuste negativo bajo 0 rechazado; secuencia mixta concilia.
+    `assertLedgerConsistent` verifica, ordenando por `(supply_id, supply_seq)`:
+    `supply_seq` = 1..n sin huecos; `last_movement_seq = n`; `balance_after[k] = balance_after[k-1] + dir·qty`
+    (desde 0); `stock_qty = balance_after[n] = Σ dir·qty`; `id` crece con `supply_seq`; cada `VOID_RETURN`
+    coincide en insumo y cantidad con su `SALE_OUT` de una venta `VOIDED`; ventas `VOIDED` totalmente revertidas.
+17. Snapshots: cambiar precio/nombre/categoría/receta tras una venta no altera `sale_items`, factura ni
+    movimientos.
+18. Autorización: matriz ruta × {anónimo, cajero, admin} → 401/403/2xx; meta-prueba: todo `route.ts` bajo
+    `src/app` (desde la fase 3, no solo `/api`) usa `handleRoute` y llama a `requireRole`/`requireUser`/`requirePermission`,
+    salvo la lista blanca justificada (login, logout, respaldo `/uploads` de D-022).
+
+## Fase 2 (catálogo, IVA, imágenes)
+- Unitarias: `catalog.test.ts` (campos que suben versión, `isSellable`, DTO Zod de productos y categorías, precio vía
+  `Money`, `parseIdParam`), `iva.test.ts` (15 % por defecto, parseo/formato de porcentaje, DTO), `images.test.ts`
+  (firmas, límite de 4 MB, modo de almacenamiento por entorno, fallo de arranque, adaptadores, respaldo `/uploads`),
+  `image-selection.test.ts` (exclusiones `._*`/videos/fuentes/PDF, presupuesto ~5 MB del manifiesto).
+- Integración: `catalog.test.ts` ejecuta los `route.ts` reales (solo se sustituyen la lectura de cookies del DAL y el
+  contenedor): matriz anónimo/cajero/admin con 401/403 sin escrituras/2xx, CRUD y desactivación por la UoW, versión,
+  409 por versión obsoleta y edición concurrente (gana una), duplicados, URL de imagen ajena, rollback con fallo
+  inyectado tras el `UPDATE`, subidas con `FakeImageStorage`, IVA. `seed.test.ts`: catálogo con fotos, segunda
+  ejecución sin cambios ni subidas, precios editados conservados, rollback total ante un fallo a mitad de
+  transacción, fallo de subida antes de escribir.
+- E2E (`e2e/catalog.spec.ts`, desktop y Pixel 7): crear con foto, editar precio y verlo al recargar en panel y caja;
+  desactivar/reactivar; precio inválido; IVA solo por admin y visible en la caja; cajero con «Acceso denegado» y 403
+  por `fetch` directo en cada escritura; nombre y rol visibles en la cabecera.
+
+## Fase 3 (inventario y recetas)
+- Unitarias: `inventory.test.ts` (stock bajo `actual ≤ mínimo` con tabla de bordes, inactivos sin alerta, orden de
+  alertas, `explodeRecipe`/`findShortages`/`planRecipeConsumption` incluidos rechazo sin stock y cantidades no enteras,
+  cero o negativas, DTO Zod de insumos, ingresos, recetas e historial), `seed-inventory.test.ts` (las 37 recetas
+  existen, solo usan insumos sembrados, cantidades enteras positivas, una sola alerta inicial, el stock inicial alcanza
+  para vender cada producto), `brand-usage.test.ts` (ningún `className` pone texto blanco sobre amarillo o celeste),
+  `route-guards.test.ts` (ahora sobre todo `src/app`), `http.test.ts` (errores de control de Next devueltos sin registrar).
+- Integración: `inventory.test.ts` ejecuta los `route.ts` reales: matriz anónimo/cajero/admin (401/403 sin escrituras/
+  2xx en las cuatro escrituras; lecturas abiertas al cajero), alta con `INITIAL`, duplicados, fracciones, edición con
+  versión y 409, ediciones e ingresos concurrentes (gana uno), ingresos `IN` con motivo y usuario, doble envío → 409
+  `STOCK_CHANGED`, insumo inactivo/inexistente, historial por `supply_seq`, triggers append-only, rollback con fallo
+  inyectado tras el `UPDATE` del ledger y tras reemplazar la receta, alertas, recetas (versión, idempotencia, vacía,
+  insumos inválidos, invalidación de una edición de catálogo con la versión vieja) y `consumeRecipe` aislada (descuento
+  ×cantidad con `SALE_OUT` enlazado al ítem, rechazo sin stock sin escribir, stock exacto → 0, rollback de ítems
+  anteriores, guarda SQL ante lectura obsoleta, producto sin receta). `assertLedgerConsistent` tras cada prueba.
+  `seed.test.ts`: insumos con `INITIAL`, recetas de los 37 productos, re-ejecución sin cambios, recetas para productos
+  ya existentes con subida de versión, rollback total ante receta o insumo inválido. `migrations.test.ts`: `0002`
+  sobre una base con datos de las fases 1–2. `schema-constraints.test.ts`: `supplies_version_positive`.
+- E2E (`e2e/inventory.spec.ts`, desktop y Pixel 7): ingreso visible primero en el historial con saldo, motivo y
+  usuario; alerta en el panel al llegar al mínimo y desaparición tras un ingreso; edición de receta persistente (y
+  versión del producto +1); cajero con «Acceso denegado» en las cuatro pantallas y 403 por `fetch` directo en cada
+  escritura sin cambios.
+
+## Fase 4 (caja y pagos)
+- Unitarias: `sales-domain.test.ts` (totales al centavo, IVA redondeado una vez sobre el subtotal con descuento,
+  descuentos % y $ con reparto exacto en las líneas, descuento > subtotal rechazado, vuelto, regla de tarjetas
+  demo, referencia de transferencia, normalización y hash, JSON canónico, número de factura, máquinas de estado),
+  `checkout-dto.test.ts` (Zod estricto: campos ajenos al método, números de tarjeta, efectivo insuficiente,
+  1–99 unidades, 30 productos, cédula/RUC, `Idempotency-Key`), `limits.test.ts` (`LEASE_MS` ≥ (`maxDuration` +
+  margen)·1000 y `maxDuration = 30` literal en las dos rutas).
+- Integración: `checkout.test.ts` sobre el `route.ts` real (o el servicio con un store envuelto para intercalar
+  «otra petición»): acceso y validación; venta en efectivo con vuelto, tarjeta aprobada y transferencia; cliente
+  identificado; descuentos; `SALE_OUT` por insumo enlazado al ítem y stock descontado (M5); idempotencia (replay,
+  cuerpo distinto → 422, doble toque concurrente → una venta); 15 ventas concurrentes con 12 en stock → 12 ventas;
+  tarjeta rechazada (R3); sin stock antes y dentro de la transacción; `PRICE_CHANGED`; `CATALOG_CHANGED` por versión
+  de producto o de IVA (T9); fallo inyectado tras ítems, ledger y factura → cero filas nuevas (R2); fencing (T7),
+  propiedad perdida antes del `PENDING` (T5), lease vigente/vencido y recuperación `INTERRUPTED` (T8).
+  `assertLedgerConsistent` tras cada prueba. `journal-mode.test.ts` (WAL, D-026).
+- Sondas HTTP (D-027): `turso-dev.test.ts` contra `turso dev` local (se salta si no está instalado, como en CI) y
+  `pnpm test:turso-dev` contra `larosinelda-dev` (opcional, nunca en CI, tabla `_probe_` creada y borrada).
+- E2E (`e2e/pos.spec.ts`, desktop y Pixel 7): el cajero arma un carrito con descuento, cobra en efectivo, con tarjeta
+  demo aprobada y por transferencia, ve el rechazo de una tarjeta sin venta, y el stock baja en el historial del
+  insumo (3 `SALE_OUT`); doble toque en «Cobrar» → una clave y una venta; objetivos táctiles ≥ 44 px.
+
+## Fase 5 (facturación y anulación)
+- Unitarias: `billing.test.ts` (motivo de anulación: normalización, 10–300 caracteres, cuerpo estricto; transiciones
+  `COMPLETED → VOIDED` e `ISSUED → VOIDED` y que `VOIDED` es terminal; texto sin «reembolso» ni «reverso» (T13); días de
+  Ecuador; búsqueda por número; filtros de la lista). `route-guards.test.ts` cubre las rutas nuevas.
+- Integración: `billing.test.ts` sobre los `route.ts` reales (anulación, lista, detalle y checkout): matriz anónimo/cajero/
+  admin (401, 403 sin escribir, 2xx); validación 422 y 404; anulación feliz con la receta duplicada y el producto
+  renombrado y con otro precio después de la venta → factura y venta `VOIDED`, intento `APPROVED`, un `VOID_RETURN` por
+  `SALE_OUT` con la cantidad registrada, `reverses_movement_id` único, stock restaurado y detalle leído de los snapshots;
+  doble anulación → 409 sin cambios; 5 anulaciones concurrentes → una gana; segunda reversión manual → `UNIQUE`; fallo
+  inyectado en cada paso de la anulación → ningún cambio y una anulación posterior funciona; numeración 1..4 sin huecos
+  ni repeticiones tras anular y volver a vender; filtros, paginación y cliente identificado. `assertLedgerConsistent`
+  (ampliado con las reversiones) tras cada prueba.
+- E2E (`e2e/invoices.spec.ts`, desktop y Pixel 7): el cajero vende y abre la factura desde la caja, la imprime (diálogo
+  simulado y medio `print`: solo queda el ticket, en negro), no ve el formulario de anulación; el administrador la busca
+  por número, la anula con motivo (rechazo de un motivo corto, confirmación), el stock sube con un `VOID_RETURN` en el
+  historial del insumo, la factura aparece anulada para ambos roles y una segunda anulación da 409. El cajero recibe 403
+  por `fetch` y «Acceso denegado» en `/admin/facturas`, con la factura intacta.
+
+## Fase 6 (panel y cobros interrumpidos)
+- Unitarias: `dashboard.test.ts` (día de Ecuador de un instante en los bordes de medianoche, fin de año y 29 de febrero;
+  ventana de 24 h; las tres formas de pago en orden con ceros; DTO `?day=` con fechas inexistentes o mal escritas; la
+  política: solo el administrador tiene `dashboard.read` y `operations.recover`). `route-guards.test.ts` cubre las dos rutas
+  nuevas.
+- Integración: `dashboard.test.ts` sobre los `route.ts` reales (panel, cierre, checkout y anulación). Escenario sembrado con
+  ventas `COMPLETED` en efectivo, tarjeta demo y transferencia (con descuento % y $), una venta anulada, un intento
+  `REJECTED`, un `CHECKOUT_FAILED` (fallo inyectado tras la factura) y ventas a las 00:00:00.000 y 23:59:59.999 del día y
+  1 ms fuera por cada lado: ventas, total, anuladas, total por método y los dos top coinciden exactamente con un recuento
+  hecho en la prueba en JS desde las filas crudas (sin SQL agregado ni código del módulo), y el recuento se fija además con
+  valores concretos. Día vacío con ceros; «hoy» por defecto; anular saca la venta de totales, método y top. Top con
+  empates (unidades iguales → importe; unidades e importe iguales → id), límite de 5 y producto renombrado a media jornada.
+  Stock bajo igual a la alerta de la fase 3 (en el mínimo sí, uno por encima no). Cierre: solo se listan las vencidas; cerrar
+  una → `generation` 2, `FAILED/INTERRUPTED`, intento `CHECKOUT_FAILED/INTERRUPTED` de la generación 1, sin venta; repetir →
+  409 `OPERATION_ALREADY_CLOSED` sin cambios; lease vigente → 409 `LEASE_ACTIVE` sin cambios; cajero 403 y anónimo 401 sin
+  escribir; 404 y operación `COMPLETED` → 409. `assertLedgerConsistent` tras cada prueba.
+- E2E (`e2e/dashboard.spec.ts`, desktop y Pixel 7): vender por transferencia en la caja → el panel suma 1 venta y $5.75 en
+  el total y en «Transferencia» → anularla desde la factura → vuelve a las cifras previas y cuenta 1 anulada; la API coincide
+  con la pantalla; el panel cabe en la pantalla sin desplazamiento horizontal, muestra todos los bloques y cambia de día
+  (con aviso ante una fecha inexistente); el cajero ve «Acceso denegado» y recibe 403 en `/api/dashboard` y en el cierre.
+
+## Fase 7 (sitio promocional y SEO)
+- Unitarias: `seo.test.ts` (metadata raíz `noindex, nofollow` con entorno vacío, de producción y con la antigua variable
+  `SITE_INDEXING=allow`, que ya no activa nada; el layout raíz y `/admin`, `/pos`, `/login` usan esa metadata; el
+  `X-Robots-Tag` cubre `/:path*` y es lo que devuelve `next.config.ts`; `robots.txt` con `Allow: /`, `Disallow` solo en
+  las áreas privadas y sin `Sitemap`; no existe ruta de sitemap; `metadataBase` por `NEXT_PUBLIC_SITE_URL` →
+  `VERCEL_PROJECT_PRODUCTION_URL` → localhost, con URL inválidas rechazadas; Open Graph `es_EC`, Twitter
+  `summary_large_image` y canonical). `site.test.ts` (JSON-LD sin campos nulos, con los datos sembrados y con `<` escapado;
+  los datos sembrados son exactamente los confirmados; enlaces `tel:` y `wa.me`; redes solo por https en su dominio; carta
+  agrupada; ventana de promoción incluida en sus dos bordes; DTO estrictos de promociones e información del local).
+  `image-selection.test.ts` cubre las capas nuevas de la portada, la decoración y el ícono, y lo que queda fuera (banner
+  rosa, frutas desenfocadas, vídeos). `route-guards.test.ts` cubre las cinco rutas nuevas.
+- Integración: `site.test.ts` sobre los `route.ts` reales. Seed: crea `shop_info` con los datos confirmados y la portada
+  subida por `ImageStorage`; una segunda ejecución no pisa lo editado ni vuelve a subir; no siembra promociones. Matriz:
+  anónimo 401, cajero 403 sin escribir y administrador 2xx en `PUT /site/shop-info`, `POST /promotions` y
+  `PATCH /promotions/:id`; el cajero tampoco lee y su subida de imagen no guarda nada; no hay `DELETE`. Información del
+  local: lo editado llega a la página, un campo vacío pasa a `NULL`; formulario viejo → 409 sin escribir; el token sube
+  aunque el reloj vaya detrás; imagen ajena o campos inválidos → 422 sin escribir. Carta: un precio editado por la ruta del
+  catálogo es el que muestra el sitio; producto inactivo o de categoría inactiva fuera; orden del catálogo. Promociones:
+  crear → aparece; desactivar → sale; reactivar → vuelve; solo las activas dentro de su ventana según el reloj de la BD, en
+  orden; días de Ecuador con el fin incluido; edición vieja → 409 y ventana invertida por edición parcial → 422, sin
+  escribir; imagen ajena 422 e id inexistente 404. Migración `0003` sobre una base con una fila de `shop_info`.
+- E2E (`e2e/site.spec.ts`, escritorio y Pixel 7): la página abre sin login con los datos sembrados y oculta lo
+  desconocido, pie de demostración y `lang="es-EC"`, sin desplazamiento horizontal; SEO real del build (meta robots,
+  `X-Robots-Tag` en `/`, `/login`, la API y robots.txt, robots.txt sin bloquear `/`, `/sitemap.xml` 404, JSON-LD, imagen
+  OG PNG); precio editado en el panel → nuevo precio en el sitio; promoción creada en el panel → en el sitio, desactivada →
+  fuera; información del local editada → en el sitio, teléfono vaciado → desaparecen «Llamar» y el contacto (se restaura en
+  un `finally`); el cajero ve «Acceso denegado» en las tres pantallas y recibe 403 en las cinco operaciones, sin cambios en
+  el sitio.
+
+## Fase 8 (Vibe Pack, pulido y endurecimiento)
+- Unitarias: `rbva.test.ts` (tabla RBVA de abajo, con `it.each`); `image-hardening.test.ts` (JPEG, PNG y WebP válidos;
+  truncados, con datos dañados o solo cabecera → `IMAGE_CORRUPT`; formato distinto de la firma; topes de 8000 px por lado y
+  40 MP en sus bordes; PNG «bomba» de 6400 × 6400 rechazado sin decodificar; `storeUploadedImage` no guarda nada ante un
+  archivo dañado o enorme; `owns()` solo con el host del almacén propio, con y sin prefijo `store_`, sin `BLOB_STORE_ID`
+  hasta que un `put()` revela el host, id de otro almacén → `BlobStoreMismatchError`; Vercel producción no arranca sin un
+  `BLOB_STORE_ID` válido). `images.test.ts`: `owns()` con el id del almacén y rechazo de otro almacén.
+- Integración: `rbva.test.ts` sobre el servicio y las rutas reales: lease con el reloj de la BD inyectado (1 ms antes y el
+  instante exacto → 409 `IN_PROGRESS` sin toma de control; 1 ms después → `FAILED/INTERRUPTED`, `generation` 2, sin
+  re-ejecutar) y `GET /api/invoices?from=&to=` con facturas a las 23:59:59.998/.999 y 00:00:00.000/.001 de Ecuador. Las
+  subidas de `catalog.test.ts` y `site.test.ts` usan un PNG real (ahora se decodifican).
+- E2E (escritorio y Pixel 7): `vibe.spec.ts` (drawer: abre con Enter, `aria-expanded`/`aria-controls`, nombre «Menú»,
+  Tab y Shift+Tab no salen del panel, Esc cierra y devuelve el foco, pulsación fuera y enlace cierran, sección actual con
+  `aria-current`, el cajero solo ve sus dos secciones; escritorio sin drawer; la espiral se sirve y se balancea sin mover
+  las cajas del logo ni del título; con `prefers-reduced-motion` ni la espiral ni el drawer se animan);
+  `responsive.spec.ts` (22 pantallas sin desplazamiento horizontal: sitio, login, todo `/admin` con sus subpáginas, caja,
+  facturas, ticket y 404; axe WCAG 2.0/2.1 A y AA sin violaciones en 9 pantallas principales); `uploads.spec.ts` (catálogo y
+  sitio desde los formularios reales: archivo que no es imagen, WebP truncado y archivo de 4 MB + 1 con su mensaje visible,
+  error de red simulado con `page.route` y su mensaje, subida correcta con vista previa, guardado fallido tras una subida
+  correcta que conserva nombre, precio y foto y luego guarda bien en el catálogo, y no guarda nada en el sitio).
+  `catalog`, `inventory` y `site` navegan con `goToSection()`, que abre el drawer en celular.
+
+### Tabla RBVA (análisis de valores frontera robusto)
+| Límite | mín−1 | mín | mín+1 | nominal | máx−1 | máx | máx+1 | Dónde |
+|--------|-------|-----|-------|---------|-------|-----|-------|-------|
+| Líneas distintas por pedido (1–30) | 0 ✗ | 1 ✓ | 2 ✓ | 15 ✓ | 29 ✓ | 30 ✓ | 31 ✗ | `checkoutRequestSchema` |
+| Cantidad por línea (1–99) | 0 ✗ | 1 ✓ | 2 ✓ | 50 ✓ | 98 ✓ | 99 ✓ | 100 ✗ | DTO; fusión 98+1 ✓, 99+1 ✗ (`normalizeCheckout`) |
+| Precio del producto (0–100 000 ¢) | −1 ✗ | 0 ✓ | 1 ¢ ✓ | 450 ✓ | 99 999 ✓ | 100 000 ✓ | 100 001 ✗ | `CreateProductSchema` |
+| Stock mínimo e inicial (0–1 000 000) | −1 ✗ | 0 ✓ | 1 ✓ | 5 000 ✓ | 999 999 ✓ | 1 000 000 ✓ | 1 000 001 ✗ | `CreateSupplySchema`, `UpdateSupplySchema` |
+| Ingreso de stock (1–1 000 000) | 0 ✗ | 1 ✓ | 2 ✓ | 500 ✓ | 999 999 ✓ | 1 000 000 ✓ | 1 000 001 ✗ | `StockEntrySchema` |
+| IVA escrito (0–100 %, 2 decimales) | «-1» ✗ | «0» ✓ | «0.01» ✓ | «15» ✓ | «99.99» ✓ | «100» ✓ | «100.01» ✗ | `parseIvaPercent`; «15.255» y «0.001» ✗ |
+| IVA en bp (0–10 000) | −1 ✗ | 0 ✓ | 1 ✓ | 1 500 ✓ | 9 999 ✓ | 10 000 ✓ | 10 001 ✗ | `isValidIvaRate` = `UpdateSettingsSchema`; 1500.5 ✗ |
+| Vencimiento del lease | lease−1 ms: vigente | lease: vigente | lease+1 ms: vencido | — | — | — | — | `isLeaseExpired`; servicio con reloj inyectado (integración) |
+| Día de Ecuador en el filtro de facturas | 23:59:59.999 del día anterior ✗ | 00:00:00.000 ✓ | 00:00:00.001 ✓ | 12:00 ✓ | 23:59:59.998 ✓ | 23:59:59.999 ✓ | 00:00:00.000 del día siguiente ✗ | `shopDayRangeMs` (unitaria) y `GET /api/invoices` (integración) |
+| Tamaño de subida (1 B – 4 MB) | 0 B ✗ | 3 B (firma) ✓ | — | — | 4 MB − 1 ✓ | 4 MB ✓ | 4 MB + 1 ✗ | `checkImageFile`; 4 MB + 1 también en el e2e |
+| Lado de la imagen (≤ 8000 px) | — | — | — | 400 ✓ | 7999 ✓ | 8000 ✓ | 8001 ✗ | `fitsImageCaps`, `decodeImage` |
+| Píxeles (≤ 40 MP) | — | — | — | — | 8000 × 4999 ✓ | 8000 × 5000 ✓ | 8000 × 5001 ✗ | `fitsImageCaps`; 6324² ✓, 6325² ✗ |
+| Descuento por importe (≤ subtotal 1 000 ¢) | — | — | — | 150 ✓ | 999 ✓ (total 1 ¢ + IVA 0) | 1 000 ✓ (total 0) | 1 001 ✗ | `quoteOrder` |
+| Efectivo (≥ total 1 549 ¢) | 1 548 ✗ | 1 549 ✓ (vuelto 0) | 1 550 ✓ (vuelto 1 ¢) | — | — | — | — | `simulatePayment` y `checkoutRequestSchema` |
+
+## Fase 9 (despliegue)
+- Integración: `login-throttle.test.ts` por la ruta real `POST /api/auth/login` con reloj inyectado (D-034). RBVA por
+  correo: intento 5 → 401, intento 6 → 429 `TOO_MANY_LOGIN_ATTEMPTS` con `Retry-After` exacto; bloqueado, la contraseña
+  correcta da 429 sin llamar a scrypt; a `T0 + 15 min − 1 ms` sigue en 429 y a `T0 + 15 min` entra; 4 fallos + login
+  correcto reinicia el correo; otro correo en otra IP no se ve afectado; correos inexistentes se limitan igual. RBVA por IP:
+  fallo 20 → 401, intento 21 → 429 aunque la cuenta no tenga fallos; un login correcto no reinicia la IP. Solo se guardan
+  digests y se podan las filas fuera de la ventana; sin cabecera de IP solo rige el correo.
+- Unitarias: `login-throttle.test.ts` (4/5/6 fallos, fallo exactamente en el borde de la ventana, valores documentados,
+  429 con `Retry-After` y minutos redondeados hacia arriba, `clientIp`); `production-env.test.ts` (cada variable que
+  falta se nombra; `migrate` solo exige las de la BD; URL `file:`, `BLOB_STORE_ID` inválido, contraseñas de desarrollo o
+  iguales entre sí rechazadas; ningún mensaje contiene un valor).
+- Smoke (`pnpm smoke`, `smoke/production.spec.ts`, D-033) contra `PLAYWRIGHT_BASE_URL`, nunca en CI: `/` 200 con
+  `noindex` en meta y `X-Robots-Tag`, `robots.txt`, `/login`, login de administrador y cajero con cierre de sesión, foto de
+  la carta servida desde el almacén propio de Blob. Venta de prueba con anulación solo con `SMOKE_SALE=1`.
+
+## E2E críticos
+1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).
+2. Venta completa en efectivo → factura → stock descontado → panel actualizado.
+3. Tarjeta demo rechazada → reintento en efectivo → venta.
+4. Doble clic en «Cobrar» → una sola venta.
+5. Stock insuficiente → venta bloqueada.
+6. Anular factura con motivo → stock devuelto.
+7. Cambio de precio en el panel → visible en POS y sitio público; carrito con precio viejo → aviso y recotización.
+
+Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en producción.
+
+## Registro de ejecuciones
+| Fecha | Fase | Comando | Resultado |
+|-------|------|---------|-----------|
+| 2026-12-11 | 0 | `pnpm lint` | ✅ sin errores |
+| 2026-12-11 | 0 | `pnpm typecheck` | ✅ sin errores |
+| 2026-12-11 | 0 | `pnpm test` | ✅ 1/1 (smoke de tooling) |
+| 2026-12-11 | 0 | `pnpm e2e` | ✅ 2/2 (home en desktop y mobile, build de producción) |
+| 2026-12-11 | 0 (revisión de plan) | `pnpm lint` | ✅ exit 0 |
+| 2026-12-11 | 0 (revisión de plan) | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-11 | 0 (revisión de plan) | `pnpm test` | ✅ 1/1 |
+| 2026-12-11 | 0 (revisión de plan) | `pnpm e2e` | ✅ 2/2 |
+| 2026-12-11 | 0 (Playwright 1.65.2) | `pnpm lint` | ✅ exit 0 |
+| 2026-12-11 | 0 (Playwright 1.65.2) | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-11 | 0 (Playwright 1.65.2) | `pnpm test` | ✅ 1/1 |
+| 2026-12-11 | 0 (Playwright 1.65.2) | `pnpm e2e` | ✅ 2/2 |
+| 2026-12-11 | 0 (revisión PR #1) | `pnpm lint` | ✅ exit 0 |
+| 2026-12-11 | 0 (revisión PR #1) | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-11 | 0 (revisión PR #1) | `pnpm test` | ✅ 1/1 |
+| 2026-12-11 | 0 (revisión PR #1) | `pnpm test:int` | ✅ exit 0 (sin archivos de prueba aún) |
+| 2026-12-11 | 0 (revisión PR #1) | `pnpm build` | ✅ exit 0 |
+| 2026-12-11 | 0 (revisión PR #1) | `pnpm e2e` | ✅ 2/2 |
+| 2026-12-11 | 1 | `pnpm lint` | ✅ exit 0 |
+| 2026-12-11 | 1 | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-11 | 1 | `pnpm test` | ✅ 134/134 (8 archivos: money, result, http, retry, policy, password, brand-contrast, route-guards) |
+| 2026-12-11 | 1 | `pnpm test:int` | ✅ 163/163 (7 archivos: schema-constraints, uow, local-write-lock, local-write-cross-process, reader-blocked-commit, auth, seed) |
+| 2026-12-11 | 1 | `pnpm build` | ✅ exit 0 |
+| 2026-12-11 | 1 | `pnpm e2e` | ✅ 20/20 (10 pruebas × desktop y Pixel 7, base `data/e2e.db`) |
+| 2026-12-11 | 2 | `pnpm lint` | ✅ exit 0 |
+| 2026-12-11 | 2 | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-11 | 2 | `pnpm test` | ✅ 225/225 (12 archivos; nuevos: catalog, iva, images, image-selection) |
+| 2026-12-11 | 2 | `pnpm test:int` | ✅ 195/195 (8 archivos; nuevo: catalog; seed ampliado) |
+| 2026-12-11 | 2 | `pnpm build` | ✅ exit 0 (también con `VERCEL_ENV=production` sin token: el fallo es al arrancar, D-022) |
+| 2026-12-11 | 2 | `pnpm e2e` | ✅ 36/36 (18 pruebas × desktop y Pixel 7) |
+| 2026-12-11 | 3 | `pnpm lint` | ✅ exit 0 |
+| 2026-12-11 | 3 | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-11 | 3 | `pnpm test` | ✅ 338/338 (15 archivos; nuevos: inventory, seed-inventory, brand-usage; ampliados: route-guards, http) |
+| 2026-12-11 | 3 | `pnpm test:int` | ✅ 242/242 (10 archivos; nuevos: inventory, migrations; ampliados: seed, schema-constraints) |
+| 2026-12-11 | 3 | `pnpm build` | ✅ exit 0; 0 «unexpected error», `HANGING_PROMISE` o «unstable value» en el log (D-025) |
+| 2026-12-11 | 3 | `pnpm e2e` | ✅ 46/46 (23 pruebas × desktop y Pixel 7) |
+| 2026-12-11 | 3 (R6) | `pnpm seed` ×2 contra Vercel Blob (`data/blob-check.db`) + subida desde el panel con `build && start` | ✅ 21 URLs de Blob; 2.ª ejecución sin subidas; 21 objetos sin duplicados; subida del panel servida desde Blob |
+| 2026-12-11 | 4 | `pnpm lint` | ✅ exit 0 |
+| 2026-12-11 | 4 | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-11 | 4 | `pnpm test` | ✅ 367/367 (18 archivos; nuevos: sales-domain, checkout-dto, limits) |
+| 2026-12-11 | 4 | `pnpm test:int` | ✅ 273/273 (13 archivos; nuevos: checkout, journal-mode, turso-dev) |
+| 2026-12-11 | 4 | `pnpm test:turso-dev` | ✅ 5/5 contra larosinelda-dev (tabla `_probe_` creada y borrada; 0 restos) |
+| 2026-12-11 | 4 | `pnpm build` | ✅ exit 0, sin errores registrados |
+| 2026-12-11 | 4 | `pnpm e2e` | ✅ 52/52 (26 pruebas × desktop y Pixel 7; nuevo: pos.spec) |
+| 2026-12-11 | 5 | `pnpm lint` | ✅ exit 0 |
+| 2026-12-11 | 5 | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-11 | 5 | `pnpm test` | ✅ 394/394 (19 archivos; nuevo: billing; `route-guards` cubre las rutas nuevas) |
+| 2026-12-11 | 5 | `pnpm test:int` | ✅ 285/285 (14 archivos; nuevo: billing; `assertLedgerConsistent` ampliado con las reversiones; `turso-dev` 6/6) |
+| 2026-12-11 | 5 | `pnpm test:turso-dev` | ✅ 5/5 contra larosinelda-dev (tabla `_probe_` creada y borrada; sin migrar ni sembrar) |
+| 2026-12-11 | 5 | `pnpm build` | ✅ exit 0, sin errores registrados |
+| 2026-12-11 | 5 | `pnpm e2e` | ✅ 56/56 (28 pruebas × desktop y Pixel 7; nuevo: invoices.spec) |
+| 2026-12-11 | 6 | `pnpm lint` | ✅ exit 0 |
+| 2026-12-11 | 6 | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-11 | 6 | `pnpm test` | ✅ 417/417 (20 archivos; nuevo: dashboard; `route-guards` cubre las rutas nuevas) |
+| 2026-12-11 | 6 | `pnpm test:int` | ✅ 296/296 (15 archivos; nuevo: dashboard) |
+| 2026-12-11 | 6 | `pnpm build` | ✅ exit 0, sin errores registrados |
+| 2026-12-11 | 6 | `pnpm e2e` | ✅ 62/62 (31 pruebas × desktop y Pixel 7; nuevo: dashboard.spec). Una primera ejecución falló en Pixel 7: el panel desbordaba 66 px por los nombres largos del top; corregido con `min-w-0` en los elementos del grid |
+| 2026-12-12 | 7 | `pnpm lint` | ✅ exit 0 |
+| 2026-12-12 | 7 | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-12 | 7 | `pnpm test` | ✅ 467/467 (22 archivos; nuevos: seo, site; ampliado: image-selection; `route-guards` cubre las rutas nuevas) |
+| 2026-12-12 | 7 | `pnpm test:int` | ✅ 318/318 (16 archivos; nuevo: site; ampliado: seed) |
+| 2026-12-12 | 7 | `pnpm build` | ✅ exit 0, sin errores registrados |
+| 2026-12-12 | 7 | `pnpm e2e` | ✅ 74/74 (37 pruebas × escritorio y Pixel 7; nuevo: site.spec). Una primera ejecución de `site.spec` falló: el formulario del local se remontaba al refrescar (`key` por `updated_at`) y perdía el aviso de guardado; corregido. La restauración del local pasó a un `finally` por la API tras dejar el teléfono vacío en `data/e2e.db` |
+| 2026-12-12 | 8 | `pnpm lint` | ✅ exit 0 |
+| 2026-12-12 | 8 | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-12 | 8 | `pnpm test` | ✅ 592/592 (24 archivos; nuevos: rbva, image-hardening; ampliado: images) |
+| 2026-12-12 | 8 | `pnpm test:int` | ✅ 322/322 (17 archivos; nuevo: rbva; catalog y site con un PNG real) |
+| 2026-12-12 | 8 | `pnpm build` | ✅ exit 0, sin errores registrados |
+| 2026-12-12 | 8 | `pnpm e2e` | ✅ 89/89 + 3 omitidas por diseño (46 pruebas × escritorio y Pixel 7; el drawer solo existe en celular y una prueba es solo de escritorio; nuevos: vibe, responsive, uploads). Las primeras ejecuciones encontraron: el drawer animado con movimiento reducido, `/admin/catalogo` desbordando 9 px en Pixel 7, la `<dl>` de contacto y el nombre de las tarjetas de la caja (axe); corregidos |
+| 2026-12-12 | 9 | `pnpm lint` | ✅ exit 0 |
+| 2026-12-12 | 9 | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-12 | 9 | `pnpm test` | ✅ 600/600 (26 archivos; nuevos: login-throttle, production-env) |
+| 2026-12-12 | 9 | `pnpm test:int` | ✅ 334/334 (18 archivos; nuevo: login-throttle; schema-constraints cubre `login_failures`). La primera ejecución falló 3 pruebas de la meta-prueba del esquema (faltaban la fila válida y los casos del `CHECK` de la tabla nueva); corregido |
+| 2026-12-12 | 9 | `pnpm build` | ✅ exit 0 |
+| 2026-12-12 | 9 | `pnpm e2e` | ✅ 89/89 + 3 omitidas por diseño (46 pruebas × escritorio y Pixel 7) |
+| 2026-12-12 | 9 | `pnpm smoke` contra `next start` local (`data/e2e.db`, `SMOKE_SALE=1`) | ✅ 6/7: noindex, robots.txt, /login, login de administrador y cajero, venta y anulación; ✘ la foto desde Blob, esperado en local (las imágenes salen de `/uploads`). Prueba del propio smoke, no de producción |

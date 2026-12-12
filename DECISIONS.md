@@ -1,0 +1,797 @@
+# Registro de decisiones (ADR ligero)
+
+Formato: contexto → decisión → consecuencias.
+
+## D-001 · Versiones del stack (2026-12-11)
+Verificadas con `pnpm view` y con el generador oficial `create-next-app@latest`:
+next 16.5.1, react 19.3.1, tailwindcss 4.3.x, shadcn CLI 4.24 (preset radix-nova), drizzle-orm 0.45.4,
+drizzle-kit 0.31.11, @libsql/client 0.18.0, zod 4.6.7, @vercel/blob 2.9.0, vitest 5.1.2,
+@playwright/test 1.65.2 (fijada; ver D-016). Todas estables (sin RC/beta).
+
+## D-002 · TypeScript 5.9 en lugar de 7.0
+TypeScript 7.0.2 (compilador nativo) es la última estable, pero la plantilla oficial de Next 16.5 fija
+`typescript@^5` y el plugin de TS de Next / typescript-eslint se validan contra 5.x. Se usa 5.9.3 en modo
+`strict` para no arriesgar la cadena de tipos de Next. Revisable tras el hackathon.
+
+## D-003 · Cache Components activado (default de Next 16.5)
+Con `cacheComponents` los datos son dinámicos por defecto y solo se cachea lo marcado con `use cache`.
+Encaja con «un cambio de precio se refleja de inmediato»: el panel y el POS leen siempre de Turso. Las
+lecturas de sesión (`cookies()`) van detrás de `<Suspense>`, lo que además obliga a tener estados de carga
+(criterio de evaluación). El sitio público podrá cachear con `cacheTag` + invalidación desde el panel.
+
+`partialPrefetching: true` se mantiene activado (lo genera `create-next-app` 16.5 junto a `cacheComponents`).
+Razones, según la documentación incluida en `node_modules/next/dist/docs` (`partialPrefetching.md`):
+dejarlo sin definir equivale a `false` y emite una advertencia cuando `cacheComponents` está activo; `false`
+solo se recomienda para apps que adoptaron Cache Components antes de que existiera Partial Prefetching (no es
+el caso); con `true` se precarga un App Shell reutilizable por ruta en lugar de una precarga por enlace, lo que
+reduce peticiones en el sitio público y en la navegación del panel; las rutas que leen `cookies()` cachean su
+shell por sesión en el cliente, así que no mezcla datos de usuarios. Ambas opciones serán el comportamiento
+por defecto en la próxima versión mayor.
+
+## D-004 · Desarrollo y pruebas sobre libSQL local
+Turso es libSQL; `@libsql/client` acepta `file:` y `libsql://`. Desarrollo, pruebas de integración y e2e usan
+un archivo local con las mismas migraciones Drizzle; producción usa Turso. Mismo dialecto SQL, mismo driver.
+
+## D-005 · Fuentes con `next/font`
+`next/font/google` descarga la fuente en build y la sirve desde el propio dominio: en tiempo de ejecución no
+hay llamadas a servicios externos (regla «no consumir APIs externas»).
+
+## D-006 · pnpm y builds permitidos
+Se permite el script de instalación de `esbuild` (tsx, drizzle-kit, vite) y `sharp` (optimización de imágenes)
+en `pnpm-workspace.yaml`; el resto queda bloqueado por defecto.
+
+## D-007 · Flujo de Git simplificado
+Proyecto individual de 72 h: ramas `main`, `dev` y `feature/*` (`fix/*`, `docu/*`). Integración a `dev` con
+merge commit `--no-ff` (sin squash, para conservar el historial progresivo que exigen las bases); `dev → main`
+en hitos de despliegue con tag. Sin rama `staging` (el disparador de CI se eliminó; la rama local se conserva
+hasta autorización explícita). Toda creación de ramas, commits, push y PR requiere autorización del participante.
+
+## D-008 · Transacciones, guardas y reintentos
+Verificado en el código instalado: Drizzle 0.45.4 ignora la config de `transaction()`; `@libsql/client` 0.18.0
+usa por defecto `mode = "write"` (`BEGIN IMMEDIATE`) en sqlite3/http/ws. Toda escritura multi-tabla usa
+`uow.write()`. Actualizaciones condicionales con `rowsAffected === 1`. `withWriteRetry` (máx. 3) solo para
+`SQLITE_BUSY`/`SQLITE_LOCKED`/red antes del `COMMIT`; `COMMIT` ambiguo → verificar antes de reintentar.
+
+## D-009 · Idempotencia con fencing
+`checkout_operations` con clave única, hash SHA-256 de la petición normalizada (`checkout:v1|` + JSON
+canónico), estado, `generation` (token de fencing), lease y resultado terminal. Toda escritura sobre la
+operación —incluida la inserción del intento `PENDING` (`INSERT … SELECT … WHERE state='PROCESSING' AND
+generation=?`)— verifica la propiedad de forma atómica. La recuperación incrementa `generation` y cierra como
+`FAILED/INTERRUPTED` sin re-ejecutar; el POS reintenta con una clave nueva solo por acción explícita del cajero.
+
+## D-010 · Lease y `maxDuration`
+`maxDuration = 30` explícito en las rutas de checkout y anulación (se verifica contra la documentación de
+Vercel del plan real en la fase 4). `LEASE_MS = 60 s` = `maxDuration` + 30 s de margen, comprobado por prueba
+unitaria. Leases comparados con el reloj de la BD. Presupuesto previo a la transacción: 15 s.
+
+**Verificación (fase 4, 2026-12-11).** Documentación de Vercel, «Configuring Maximum Duration for Vercel Functions»
+(https://vercel.com/docs/functions/configuring-functions/duration, actualizada 2026-08-24) y «Vercel Functions
+Limits» (https://vercel.com/docs/functions/limitations): con Fluid Compute (activado por defecto), **Hobby: 300 s
+por defecto y como máximo**; Pro y Enterprise: 300 s por defecto, 800 s de máximo. En App Router la duración se
+declara con `export const maxDuration` en el `route.ts`; al superarla, Vercel termina la función con 504
+`FUNCTION_INVOCATION_TIMEOUT`. Por tanto `maxDuration = 30` es válido en Hobby (baja el límite de 300 s a 30 s) y
+`LEASE_MS = 60 s` ≥ (30 s + 30 s de margen): una petición que siga viva nunca ve vencer su lease. La guía de Next
+16.5 incluida (`route-segment-config/maxDuration.md`) confirma que la opción sigue disponible con Cache Components.
+Constantes en `src/modules/sales/application/limits.ts`; `tests/unit/limits.test.ts` comprueba la desigualdad, el
+tope de Hobby y que `/api/sales/checkout` y `/api/invoices/[id]/void` exportan el literal `30`. La anulación es de la
+fase 5: su ruta existe ya con guardia y responde 501 sin escribir nada.
+
+## D-011 · Revalidación dentro de la transacción
+`products.version` (precio, nombre, activo, categoría, receta) y `settings.version` (IVA). La cotización previa
+es optimista; dentro de `BEGIN IMMEDIATE` se re-leen y comparan versiones. Si difieren → `CATALOG_CHANGED`
+(la aprobación simulada fue por otro importe). La venta usa solo valores leídos dentro de la transacción.
+
+## D-012 · Ledger de inventario con orden monótono
+`InventoryLedger` es el único escritor de `supplies.stock_qty`; cada cambio inserta su movimiento en la misma
+transacción. `supply_seq` consecutivo por insumo (`UNIQUE(supply_id, supply_seq)`, asignado desde
+`supplies.last_movement_seq` en la misma sentencia `UPDATE … RETURNING`) + `id AUTOINCREMENT`. La conciliación
+nunca ordena por `created_at`. El stock inicial del seed entra como movimientos `INITIAL`. Movimientos
+append-only por triggers.
+
+## D-013 · Semántica de pago y tarjeta de prueba
+La decisión simulada (`simulated_decision`) no es un cobro. `CHECKOUT_FAILED` significa que la autorización
+simulada no se convirtió en venta; nunca se describe como reembolso ni reverso. Tarjetas: selector explícito
+de tarjetas ficticias (`DEMO_APPROVED`, `DEMO_DECLINED_FUNDS`, `DEMO_DECLINED_BLOCKED`); se guarda solo
+`test_card_id`, sin números ni últimos 4 dígitos (cumple «no se solicitan ni guardan datos reales de tarjetas»).
+
+## D-014 · Imágenes
+Fotos reales del archivo de marca → `scripts/prepare-images.ts` → WebP (1600/480 px) en `assets/images/**`
+(versionado, ~5 MB); el zip original (1,2 GB) nunca entra al repo. Producción: Vercel Blob (obligatorio).
+Desarrollo: Blob si hay token, si no `LocalDevStorage` en `public/uploads/` (ignorado). Pruebas:
+`FakeImageStorage`. Productos sin foto: `image_url = NULL` con placeholder neutro de marca.
+
+## D-015 · Tema provisional — **sustituida por D-018**
+Tres tokens `--brand-1/2/3` (provisionales del documento de marca: `#E81F76`, `#6BC4E8`, `#F5CE3E`), reemplazables
+por la paleta oficial del Vibe Pack (exactamente 3 HEX), logo en un único componente y micro-interacción en un
+único módulo. *Los tres tokens provisionales ya no existen; ver D-018.*
+
+## D-016 · Playwright fijado en 1.65.2 por política de antigüedad mínima de pnpm
+El CI falló en `pnpm install --frozen-lockfile` con `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`: Playwright 1.66.0
+se publicó el 2026-12-10 19:51 UTC, dentro de la ventana de 24 h que pnpm aplica como control de cadena de
+suministro. En lugar de relajar la política, se fija `@playwright/test` en **1.65.2** (2026-12-01, estable) sin
+caret. La verificación válida fue el propio CI del PR #1 (paso «Lockfile passes supply-chain policies»).
+**Corrección:** una comprobación local posterior mostró que `pnpm install --config.minimum-release-age=1440`
+no reproduce la política del CI (aceptó un paquete de menos de 24 h), así que la «verificación local» citada
+antes no era concluyente. Regla práctica: no añadir dependencias publicadas hace menos de 24 h y comprobar la
+fecha con `pnpm view <pkg> time` antes de fijarlas. Actualizar a 1.66.x cuando supere la ventana, si aporta algo.
+
+## D-017 · Node.js 26 LTS
+Verificado (2026-12-11) en la documentación de Vercel (`/docs/functions/runtimes/node-js/node-js-versions`):
+versiones disponibles 26.x (predeterminada para proyectos nuevos), 24.x y 22.x; `engines.node` de
+`package.json` prevalece sobre la configuración del proyecto y solo se elige la versión mayor. En el índice
+oficial de Node.js (`nodejs.org/dist/index.json`) las tres son LTS; 26 (v26.15.0, «Lithium») es la LTS más
+reciente y coincide con el entorno local (v26.13.0). Se alinea:
+- `package.json` → `"engines": { "node": "26.x" }` (rango que Vercel resuelve a la última 26.x).
+- `.nvmrc` → `26` (para nvm/fnm local; la documentación de Vercel no menciona `.nvmrc`, por eso `engines` es la
+  fuente que usa Vercel).
+- CI → `actions/setup-node` con `node-version: 26`.
+- `@types/node` → `26.6.11` exacto: 26.6.12 se publicó el 2026-12-10 11:38 UTC (menos de 24 h) y violaría la
+  política de antigüedad mínima del CI (D-016). Se deduplicó el lockfile para que `@types/ws` no arrastre 26.6.12.
+
+## D-018 · Identidad visual oficial: logo SVG, paleta de 7 colores y Open Sans (2026-12-11)
+**Contexto.** El cliente entregó «Guía visual · La Rosinelda» (PDF), el logo `rosinelda_logo_Color.svg` y
+`MyriadPro-Bold.otf`. La guía fija **7 colores** del logo con HEX exactos y Myriad Pro como fuente, con Open Sans
+como respaldo si no se puede usar en la web. Las bases (sección 5) describen el Vibe Pack como logo SVG + paleta
+de **3** HEX + una micro-interacción, revelado en el stream de inauguración.
+
+**Decisión.**
+- Paleta: los 7 HEX de la guía son los únicos colores de marca del tema (`--brand-*` en `globals.css`, espejo en
+  `src/components/brand/tokens.ts`): marrón principal `#61340E` (títulos, texto, banner), marrón claro `#875C38`
+  (detalles, texto secundario), beige `#D9C090` (fondos suaves, tarjetas), rojo `#BB1F34` (botones, CTA), amarillo
+  `#FBD356` (resaltados, promociones), celeste `#7DCBE3` (fondos y detalles frescos), blanco `#FFFFFF` (fondo
+  principal, tarjetas). Se mapean a los tokens de shadcn: `primary` rojo/blanco, `secondary` beige/marrón,
+  `accent` amarillo/marrón, `foreground` marrón, `muted-foreground` marrón claro, `sidebar` marrón/blanco.
+- `muted` es un tinte `color-mix(in srgb, beige 30 %, blanco)` (≈ `#F4ECDE`), no un HEX nuevo: sobre beige
+  sólido el texto secundario (marrón claro) solo alcanza 3.29.
+- Contraste WCAG AA (verificado por `tests/unit/brand-contrast.test.ts`, que lee `globals.css`): el texto sobre
+  amarillo y celeste es siempre marrón principal (blanco: 1.44 y 1.82); marrón claro y rojo no van como texto sobre
+  beige (3.29 y 3.54); los botones rojos llevan texto blanco (6.25). Bordes de input y anillos de foco ≥ 3:1.
+- Sin modo oscuro: la guía no define colores oscuros y no se inventan. Si el Vibe Pack lo pide como
+  micro-interacción, se diseña en la fase 8 con estos mismos tokens.
+- Tipografía: Myriad Pro es comercial (Adobe) y no hay licencia web, así que **no se publica** (el `.otf` queda en
+  `assets-source/`, ignorado). Open Sans con `next/font/google` (coherente con D-005) en títulos, menús, botones y
+  texto. «Rosinelda» solo aparece como parte del logo, nunca como fuente.
+- Logo: `public/brand/rosinelda-logo.svg`, copia byte a byte del SVG entregado (sin optimizar: conserva su
+  manifiesto de procedencia C2PA, que cualquier reescritura invalidaría; 98 KB). `<BrandLogo/>` es el único
+  componente que lo muestra, con texto alternativo accesible.
+- Materiales fuente (PDF, `.otf`, vista previa JPEG, zips) en `assets-source/`; nunca se versionan.
+
+**Diferencia con las bases.** La guía oficial del cliente trae 7 colores, no 3. Se usa la guía porque es la
+fuente de la marca; si el Vibe Pack revelado en la inauguración trae 3 HEX distintos, se reconcilia en la fase 8 y
+se documenta aquí. La micro-interacción queda **pendiente** en `src/components/brand/interaction/` (fase 8): no
+se inventa antes de conocerla.
+
+**Consecuencias.** R11 pasa a «logo SVG + paleta oficial + micro-interacción». Cualquier color nuevo debe salir de
+estos tokens; la prueba de contraste falla si aparece un HEX fuera de la paleta en `:root`.
+
+**Actualización (fase 8, D-032).** La micro-interacción elegida por el participante es el menú lateral animado y la espiral
+animada del logo. El archivo del logo sigue intacto; `AnimatedBrandLogo` lo muestra junto a `BrandLogo`.
+
+## D-019 · Escrituras locales `file:`: mutex por archivo y reinicio tras SQLITE_BUSY (2026-12-11)
+**Contexto (defecto real).** Con el driver local `file:` de `@libsql/client` 0.18.0 (libsql 0.5.29, las últimas
+estables), cuando una sentencia falla con `SQLITE_BUSY` la sentencia preparada **no se finaliza ni se resetea**
+(`Statement` no tiene `reset()`) y la conexión vuelve al pool. Desde entonces esa conexión rechaza todo `COMMIT`
+(«SQLITE_BUSY: cannot commit transaction - SQL statements in progress») hasta que el GC finalice la sentencia, y el
+`BEGIN` abandonado puede retener el lock de escritura. Igual con un `COMMIT` que falla por `SQLITE_BUSY`: libsql
+devuelve la conexión al pool con la transacción abierta y el archivo queda bloqueado hasta que el proceso termina.
+Upstream: [tursodatabase/libsql-client-ts#352](https://github.com/tursodatabase/libsql-client-ts/issues/352) y
+[#361](https://github.com/tursodatabase/libsql-client-ts/issues/361) (abiertas). Además el driver nativo es
+**síncrono**: el busy handler bloquea el event loop, así que un poseedor del lock en el mismo proceso nunca puede
+liberarlo mientras otro espera. Turso en producción (HTTP/WS) no pasa por este código.
+
+Reproducción mínima (también en `tests/integration/local-write-cross-process.test.ts`):
+```js
+const blocker = createClient({ url }), victim = createClient({ url, timeout: 0 });
+const held = await blocker.transaction("write");
+await held.execute("UPDATE settings SET version = version + 1");
+await victim.transaction("write");            // rechaza: SQLITE_BUSY
+await held.commit();                          // el lock ya está libre
+const tx = await victim.transaction("write"); // BEGIN funciona…
+await tx.execute("INSERT INTO categories (name, slug) VALUES ('x','x')");
+await tx.commit();                            // …pero falla: "SQL statements in progress"
+```
+
+**Alternativas rechazadas.**
+- *Parchear `@libsql/client`* (`pnpm patch` para cerrar la conexión tras BUSY): funciona en sondas, pero cambia
+  una dependencia central que hay que mantener en cada actualización; no aprobado.
+- *`client.reconnect()` tras BUSY*: cierra también las conexiones de otras transacciones en curso del proceso
+  (rollback y fallo de trabajo ajeno). Queda deshabilitado en el cliente local guardado.
+- *Forzar GC en caliente*: no fiable (un `gc()` no bastó en las sondas) y es un hack.
+- *Reintentar con `withWriteRetry`*: el reintento cae en la conexión contaminada; el COMMIT falla igual.
+
+**Decisión: mutex asíncrono por archivo, en el proceso.**
+- `src/shared/db/local-write-guard.ts` envuelve el `Client` de cada base `file:` (lo hace `createDatabase`). Hay
+  **un** `AsyncMutex` FIFO por archivo, con clave canónica (ruta absoluta con `realpath`: `file:data/x.db`,
+  `file:./data/x.db`, `file:///abs/data/x.db` y symlinks son la misma clave), en un registro en `globalThis`
+  compartido por todos los clientes, repositorios, UoW y bundles de Next del proceso.
+- Cubre **todas** las escrituras porque está en el cliente, no en la UoW: `execute` que no sea `SELECT`/`EXPLAIN`,
+  `batch` (salvo modo `read`), `migrate`, `executeMultiple` y toda transacción (también las de lectura, que en modo
+  rollback-journal retendrían un lock SHARED entre `await`s). Así quedan cubiertos claims de checkout, intentos de
+  pago, sesiones de auth, inventario, catálogo, ajustes, seed y migrador. Las lecturas autocommit no toman el lock.
+- Sin adquisición recursiva: `uow.write()` abre un ámbito (`AsyncLocalStorage`); dentro de él, escribir por `db`
+  en vez de `tx`, o abrir otra UoW anidada, lanza `WriteLockReentryError` al instante en vez de bloquearse. Una
+  `db.transaction()` directa fuera de una UoW no tiene esa detección y queda cubierta por un tope de espera
+  (`WriteLockTimeoutError`, 30 s por defecto). El lock se libera en `commit`, `rollback` o `close`, salga bien o mal.
+- **Tras cualquier `SQLITE_BUSY/LOCKED` en un cliente local** (solo puede venir de otro proceso), el cliente queda
+  marcado `LocalDatabaseRestartRequiredError`: se registra el error y se rechaza toda operación posterior. No se
+  reintenta sobre un cliente posiblemente contaminado: **hay que reiniciar el proceso**. `isRetryableWriteError`
+  devuelve `false` para ese error y para los de reentrada y tope de espera.
+- `withWriteRetry` se mantiene para el transporte remoto HTTP/WS (Turso). **No** hace recuperable el driver local.
+
+**Límites (el mutex no resuelve todo `SQLITE_BUSY`).** Un mutex en memoria no coordina procesos distintos: otro
+proceso que retenga el lock más que el busy timeout (5 s) deja el cliente local en estado de reinicio (probado).
+Un **lector** en otro proceso también bloquea el COMMIT con el journal por defecto (`delete`) de libSQL; con
+**WAL** ese caso desaparece (investigado en `tests/integration/reader-blocked-commit.test.ts`), pero un escritor
+externo sigue causando BUSY. El modo WAL **no** se adopta en esta fase: es una decisión aparte.
+
+**Aislamiento de bases locales (obligatorio).**
+- Dos sesiones de trabajo en paralelo (p. ej. dos sesiones de agente) **nunca** escriben a la vez sobre el mismo
+  archivo SQLite: cada una usa su propio `TURSO_DATABASE_URL` (`file:data/<sesion>.db`).
+- Cada proceso de pruebas usa su propio archivo temporal (ya lo hace `tests/integration/helpers/test-db.ts`); los
+  e2e usan un archivo propio, distinto del de desarrollo.
+- No ejecutar `pnpm db:migrate` ni `pnpm seed` mientras `pnpm dev` está abierto sobre el mismo archivo.
+
+**Pendiente antes de la fase 4.** Verificar contra un servidor libSQL por HTTP (`sqld` local o `turso dev`) que
+`withWriteRetry` y la UoW se comportan como se espera en el transporte remoto (BUSY/red antes de COMMIT
+reintentado, COMMIT ambiguo verificado), y decidir allí la estrategia de concurrencia del checkout.
+
+Resuelto en la fase 4: ver D-027.
+
+**Pruebas.** `tests/integration/local-write-lock.test.ts` (una clave y un mutex por archivo, todas las rutas de
+escritura pasan por él, N UoW y N clientes concurrentes sin BUSY ni actualizaciones perdidas, orden FIFO, sin
+reentrada), `local-write-cross-process.test.ts` (lock externo breve absorbido; lock externo largo → reinicio
+requerido, sin reintento; reproducción del defecto) y `reader-blocked-commit.test.ts` (lector externo: `delete`
+bloquea el COMMIT, WAL no).
+
+## D-020 · Matriz de roles y sesiones de la fase 1 (2026-12-11)
+**Decisión.**
+- `can(role, action)` en `src/modules/auth/domain/policy.ts` es la única fuente de permisos. El administrador
+  puede todo. El cajero: acceso al POS, leer catálogo e inventario, cobrar, consultar ventas y facturas e imprimir
+  facturas. **No** edita catálogo, precios, inventario, ajustes ni sitio, **no** anula facturas, **no** ve el
+  panel (M6 es de administración) y **no** recupera operaciones. La matriz completa (15 acciones × 2 roles) está
+  escrita a mano en `tests/unit/policy.test.ts`.
+- Sesión: token opaco de 32 bytes aleatorios en la cookie `rosinelda_session` (`httpOnly`, `secure`,
+  `sameSite=lax`, `path=/`); en la BD solo su SHA-256. Caducidad fija de 8 h (un turno), sin renovación
+  deslizante. Logout borra la fila. Desactivar un usuario invalida sus sesiones abiertas.
+- Login sin enumeración: correo desconocido, cuenta inactiva y contraseña errónea dan el mismo 401
+  `INVALID_CREDENTIALS` y pagan una verificación scrypt (N=2^15, r=8, p=1), con comparación en tiempo constante.
+- Mutaciones con `POST` desde otro `Origin` → 403 (`assertSameOrigin`), además de `sameSite=lax`.
+
+**Pendiente.** Sin límite de intentos de login en esta fase; se evalúa junto con el despliegue (fase 9).
+*Resuelto en la fase 9: ver D-034.*
+
+## D-021 · Catálogo y ajustes de la fase 2 (2026-12-11)
+**Decisión.**
+- **Precios de demostración.** Ni el zip de marca ni los PDF del cliente traen lista de precios. Los nombres de las
+  líneas salen de las carpetas de la sesión de fotos («01 copa rosinelda» … «20 late frio» y el arte «Mocaccino»);
+  sabores, conos y toppings se añaden sin foto para cubrir las categorías que nombran las bases. Los precios del seed
+  (`src/db/seed-catalog.ts`, 9 categorías y 37 productos) son valores de demostración en centavos; el administrador
+  los cambia desde el panel y el seed nunca los sobrescribe.
+- **Versión.** `products.version` sube solo si cambia precio, nombre, categoría o estado (`VERSIONED_FIELDS`, D-011);
+  descripción e imagen no la mueven, así que editarlas no invalida un cobro en curso. Un PATCH que no cambia nada no
+  escribe. `settings.version` sube solo si cambia la tasa.
+- **Concurrencia optimista.** Editar un producto o el IVA exige `expectedVersion`; si no coincide → 409
+  `PRODUCT_CHANGED` / `SETTINGS_CHANGED`. La comprobación y el `UPDATE … WHERE version = ?` van en la misma UoW.
+  Dos ediciones de descripción o imagen sobre la misma versión no se detectan (no suben versión): gana la última.
+- **Sin borrado físico.** No hay `DELETE` de productos ni categorías: se desactivan (`sale_items` los referencia).
+  Una categoría inactiva oculta sus productos en la caja sin tocar su `active` (`isSellable`). El slug de la
+  categoría no cambia al renombrarla (enlaces del sitio estables).
+- **Nombres únicos sin distinguir mayúsculas** (ASCII, `lower()` de SQLite) por categoría, además del `UNIQUE` del esquema.
+- **Lecturas sin caché.** Panel, caja y `GET /api/catalog/*` leen Turso en cada petición (sin `use cache`, D-003);
+  tras guardar, el cliente llama a `router.refresh()`. La caja muestra ya la lista de productos vendibles con su
+  precio (solo lectura; el cobro es de la fase 4) para demostrar M1 «se refleja de inmediato en el POS».
+- **Permisos.** `catalog.manage` y `settings.manage` para escribir; `catalog.read` para listar vendibles;
+  `?scope=all` (incluye inactivos) exige `catalog.manage`. `GET /api/settings` está abierto a todo el personal
+  (la caja necesita el IVA). Las páginas de administración siguen el patrón de la fase 1 (`getPageAccess(["ADMIN"])`).
+- **Imágenes de producto.** Solo se aceptan URL de nuestro `ImageStorage` (`owns(url)`; R7: nada de hosts ajenos).
+  La subida se valida por la firma de bytes (JPEG, PNG, WebP; nunca SVG) y por tamaño ≤ 4 MB (el límite de cuerpo de
+  Vercel Functions es 4,5 MB) y se guarda tal cual, sin recomprimir. Una foto subida y no guardada queda huérfana en
+  el almacén (aceptado; limpieza fuera de alcance).
+
+## D-022 · Selección de `ImageStorage` por entorno y respaldo `/uploads` (2026-12-11)
+**Decisión.** `resolveImageStorageMode(env)` (`src/shared/images/config.ts`):
+- con `BLOB_READ_WRITE_TOKEN` → `VercelBlobStorage` (público, nombre fijo, sobrescribe: el seed es repetible);
+- sin token en Vercel producción (`VERCEL_ENV=production`) → `instrumentation.ts` lanza `ImageStorageConfigError`
+  al arrancar. Comprobado: `next build` con ese entorno termina bien (la comprobación no corre al compilar) y
+  `next start` responde 500 a toda petición;
+- sin token en otro despliegue de Vercel (preview) → las subidas fallan con ese mismo error (el disco es de solo
+  lectura), el resto funciona;
+- fuera de Vercel → `LocalDevStorage` en `public/uploads/` (ignorado). `pnpm seed` contra una base remota exige el
+  token; Playwright fija `BLOB_READ_WRITE_TOKEN=""` y `e2e-db` usa `LocalDevStorage` para que las pruebas nunca
+  escriban en un almacén real.
+
+**Respaldo `/uploads`.** Comprobado: `next start` solo sirve los archivos de `public/` que existían **al arrancar**;
+una foto subida después devolvía 404 hasta reiniciar. `src/app/uploads/[...path]/route.ts` lee de
+`public/uploads/` cuando el modo es `local-dev` (si no, 404), con nombres saneados y solo extensiones de imagen. Es
+público como las imágenes que sirve y está fuera de `src/app/api` porque es contenido estático, no una API: por eso
+no lo recorre la meta-prueba de guardias ni amplía su lista blanca. En `next dev` y con Blob no interviene.
+
+**Actualización (fase 3).** La meta-prueba `route-guards.test.ts` recorre ahora **todas** las `route.ts` de `src/app`,
+no solo `/api`, para que una futura ruta pública no pueda colarse sin guardia. `uploads/[...path]/route.ts` entra en
+su lista blanca con esta justificación (público como el sitio, solo en modo `local-dev`, 404 en otro caso).
+
+## D-023 · `sharp` como dependencia de desarrollo (2026-12-11)
+`scripts/prepare-images.ts` usa `sharp` **0.35.6** (fijada sin caret), publicada el 2026-11-28 (`pnpm view sharp
+time`): supera la ventana de antigüedad mínima de 24 h (D-016) y es la misma versión que ya instala Next como
+dependencia opcional, así que el lockfile no añade binarios nuevos. Solo `devDependencies`: la app no transforma
+imágenes en tiempo de ejecución. **Actualización (fase 8, D-032):** pasa a `dependencies` porque las subidas se decodifican
+en el servidor. El script necesita el comando `unzip` del sistema; extrae solo las entradas
+elegidas a un directorio temporal del sistema (fuera del repositorio) y lo borra al terminar.
+
+## D-024 · Inventario y recetas de la fase 3 (2026-12-11)
+**Decisión.**
+- **Cantidades de demostración.** El material del cliente no trae existencias, mínimos ni porciones. Los 32 insumos,
+  su stock inicial, su mínimo y las recetas de los 37 productos (`src/db/seed-inventory.ts`) son valores inventados en
+  unidades base enteras (bola = 80 g; vasos, copas y conos por unidad). «Canasta de waffle» arranca bajo su mínimo
+  (12 ≤ 15) a propósito, para que el panel muestre una alerta desde el primer arranque.
+- **Seed idempotente.** Insumos por nombre (`ON CONFLICT DO NOTHING`); solo los nuevos reciben stock, como un
+  movimiento `INITIAL` registrado por el `InventoryLedger` en la misma transacción del seed. Las recetas se siembran
+  solo en productos **sin ninguna** línea de receta; si el producto ya existía, su `version` sube (cambio de receta,
+  D-011). Consecuencia aceptada: un producto cuya receta se vació a propósito en el panel recibe la de demostración
+  si se vuelve a ejecutar el seed.
+- **`supplies.version`** (migración `0002`, escrita a mano). drizzle-kit generó una reconstrucción de la tabla que
+  copiaba `version` desde la tabla vieja (que no la tiene) y confiaba en `PRAGMA foreign_keys=OFF`, que no tiene efecto
+  dentro de la transacción del migrador. Se sustituyó por `ALTER TABLE … ADD COLUMN … CHECK(version >= 1)`, que
+  conserva filas, FK e índices; el snapshot de Drizzle sí es el generado. `migrations.test.ts` aplica `0002` sobre una
+  base con datos de las fases 1–2. `version` sube con nombre, mínimo o estado; editar exige `expectedVersion`
+  (409 `SUPPLY_CHANGED`).
+- **Ingresos con posición del ledger.** El token de concurrencia del stock es `last_movement_seq`: el formulario envía
+  la posición que leyó (`expectedSeq`) y el `UPDATE` del ledger la exige (`WHERE last_movement_seq = ?`). Otro ingreso
+  o una venta intermedia, o un doble envío, dan 409 `STOCK_CHANGED` sin escribir nada. Motivo obligatorio (3–200
+  caracteres) aunque el esquema solo lo exige en `ADJUST`.
+- **Unidad fija.** La unidad (`g`, `ml`, `unit`) se elige al crear y no se edita: cambiarla reinterpretaría el stock y
+  el historial. Cantidades siempre enteras; las fracciones (2,5 g) se rechazan, no se redondean.
+- **Stock bajo** = insumo **activo** con `stock_qty <= min_stock` (con mínimo 0, solo el stock 0 alerta). Un insumo
+  inactivo no alerta. Orden: menor cobertura (`stock/mínimo`) primero.
+- **Recetas.** `PUT /api/inventory/recipes/:productId` reemplaza la receta completa con la `version` del producto y la
+  sube (misma versión que usa el catálogo, así una edición de catálogo con la versión vieja da 409). Receta idéntica →
+  sin escritura. Receta vacía permitida (el producto no descuenta insumos). Insumos inexistentes o inactivos → 422.
+  Máximo 20 líneas, sin insumos repetidos. `recipe_items` es configuración, no historia: reemplazar sus filas no pierde
+  nada (la anulación devolverá lo registrado en cada `SALE_OUT`, T11).
+- **Descuento por receta sin conectar a ventas.** `consumeRecipe()` (`inventory/application/consume-recipe.ts`)
+  explota la receta (`StockService` puro), rechaza con `InsufficientStockError` (409 `INSUFFICIENT_STOCK`, con todos
+  los faltantes) y aplica un `SALE_OUT` por insumo con la guarda `stock_qty >= ?`. Corre dentro de la UoW del llamador:
+  un faltante en un ítem posterior revierte los anteriores. La fase 4 la llamará desde el checkout.
+- **Permisos (D-020).** Escribir inventario y recetas exige `inventory.manage` (solo administración); `inventory.read`
+  (lectura de insumos, historial, alertas y recetas por la API) sigue abierto al cajero. Las pantallas `/admin/inventario`
+  y `/admin/catalogo/:id/receta` son de administración (cajero: «Acceso denegado»).
+- **Fuera de alcance.** Ajustes manuales (`ADJUST`) y sugerencias de reposición (anexo opcional) quedan para después
+  del proyecto base.
+
+## D-025 · Errores de control de Next en `handleRoute` y `io()` antes de la sesión (2026-12-11)
+**Contexto.** (1) Durante `next build`, Next intenta prerenderizar los `GET`; en `/api/auth/session`, `cookies()`
+devuelve una promesa que se rechaza con `HANGING_PROMISE_REJECTION` al abandonar el prerender, y `handleRoute` la
+capturaba y la registraba como «[route] unexpected error». (2) Con `next start`, las páginas de personal registraban
+«Next.js encountered the unstable value `Date.now()` while prerendering»: `resolveSession` compara la caducidad con el
+reloj durante el prerender en tiempo de ejecución.
+
+**Decisión.** (1) `handleRoute` llama a `unstable_rethrow(error)` (guía `unstable_rethrow` de la documentación
+incluida de Next 16.5) en lugar de la comprobación propia de `digest`: devuelve a Next `redirect`/`notFound`, los
+abandonos dinámicos y el rechazo de `cookies()`/`headers()` al prerenderizar, así la ruta queda dinámica (ƒ) sin
+ruido en el log. `export const dynamic` no se admite con Cache Components. (2) El DAL ejecuta `await io()` (de
+`next/cache`) antes de resolver la sesión: durante una petición resuelve al instante; al prerenderizar suspende.
+Comprobado: el log de `pnpm build` y el del servidor e2e tienen 0 apariciones de «unexpected error»,
+`HANGING_PROMISE` y «unstable value».
+
+## D-026 · WAL en bases locales `file:` (2026-12-11)
+**Contexto.** D-019 dejó documentado (`reader-blocked-commit.test.ts`) que con el journal por defecto de libSQL
+(`delete`) un **lector** en otro proceso bloquea nuestro `COMMIT` y deja el cliente local en «requiere reinicio», y
+que con WAL ese caso desaparece; el cambio quedó como decisión aparte.
+
+**Decisión.** `createDatabase` aplica `PRAGMA journal_mode = WAL` a toda base local `file:` (no a `:memory:` ni a las
+remotas, que no tienen cliente guardado). Se ejecuta una vez por cliente, **bajo el mutex del archivo**, antes de su
+primera operación (`init` de `guardLocalClient`); si falla se reintenta en la siguiente operación. Dentro de un ámbito
+de escritura que ya tiene el lock del archivo se pospone, porque esperar el lock ahí sería un interbloqueo (el modo
+es del archivo y normalmente otro cliente ya lo fijó). El mutex de D-019, la regla de reinicio tras `SQLITE_BUSY` y el
+aislamiento de bases por sesión **no cambian**: un escritor externo sigue causando BUSY.
+
+**Pruebas.** `journal-mode.test.ts`: una base `file:` queda en `wal` desde su primera operación y el modo persiste
+para otros clientes; `:memory:` sigue en `memory`; `journalMode: "delete"` conserva el journal por defecto; la
+inicialización de un segundo cliente dentro de la UoW de otro no se bloquea. `reader-blocked-commit.test.ts` se
+conserva tal cual como documentación (crea sus clientes con `journalMode: "delete"`). `local-write-lock.test.ts`
+inicializa su segundo cliente antes de contar adquisiciones del mutex (la inicialización WAL es una adquisición
+única); sus aserciones no cambian. `.gitignore` cubre `*.db-wal`, `*.db-shm` y, en general, `*-wal` y `*-shm`.
+
+## D-027 · Concurrencia del checkout (2026-12-11)
+**Decisión.** El checkout sigue ARCHITECTURE §5–§8 sin cambios de diseño:
+- **Una sola transacción `BEGIN IMMEDIATE`** (`uow.write`, D-008) para venta, ítems, ledger, factura, intento
+  `APPROVED` y operación `COMPLETED`; fuera de ella solo el reclamo, la cotización, el intento `PENDING` y la decisión
+  simulada.
+- **Idempotencia (T6)** con `checkout_operations`: clave única, hash SHA-256 de `checkout:v1|` + JSON canónico de la
+  petición normalizada, estado explícito, resultado terminal persistido y replay sin re-ejecución; clave reutilizada
+  con otro cuerpo → 422 `IDEMPOTENCY_KEY_REUSED`.
+- **Lease contra el reloj de la BD** (`unixepoch('subsec')`), `LEASE_MS = 60 s` (D-010).
+- **Fencing por `generation` (T5, T7)** en toda escritura sobre la operación, incluido el `INSERT … SELECT` del
+  intento `PENDING` y el primer `UPDATE` de la transacción; sin propiedad → `LeaseLostError`, que no escribe nada.
+- **Recuperación (T8)** de operaciones `PROCESSING` con lease vencido: toma de control con `generation + 1` y cierre
+  como `FAILED/INTERRUPTED`; intentos `PENDING` de generaciones anteriores → `CHECKOUT_FAILED/INTERRUPTED`. Nunca se
+  re-ejecuta.
+- **`withWriteRetry`** solo ante BUSY/LOCKED o red **antes** del `COMMIT`; nunca ante errores de negocio, de
+  restricción, de lease (`LeaseLostError`) ni de filas afectadas (`UnexpectedRowCountError`, `shared/db/guards.ts`,
+  añadidos a `isRetryableWriteError`). `COMMIT` ambiguo → `verifyCommitted` busca la venta por
+  `checkout_operation_id`; si no está, el error sube sin reintento.
+
+**Lo observado (sondas `tests/integration/helpers/remote-probes.ts`).**
+- `turso dev` local (CLI v1.0.34, `sqld 0.24.32`), `tests/integration/turso-dev.test.ts`, 6/6: reintento ante un
+  error de lock lanzado antes del `COMMIT` (el primer intento se revierte en el servidor) y ante un fallo de red que
+  impide que llegue el `BEGIN`; sin reintento ante negocio, restricción, lease y `rowsAffected` (nada escrito);
+  `COMMIT` ambiguo que sí confirmó → la verificación lo encuentra y el cuerpo no se repite; `COMMIT` que nunca llegó →
+  `CommitAmbiguousError` tras una única verificación, sin reintento a ciegas.
+- Red real contra `larosinelda-dev` (`pnpm test:turso-dev`, `.env.turso-dev` cargado por `node --env-file-if-exists`,
+  nunca impreso), `tests/remote/turso-dev-network.test.ts`, 5/5 con las mismas sondas sobre una tabla `_probe_<hex>`
+  creada y borrada (comprobado después: 0 tablas `_probe_`; la base sigue sin migrar ni sembrar).
+- **Contención en remoto ≠ local.** Por HTTP, `BEGIN IMMEDIATE` viaja en el mismo lote que la primera sentencia y
+  sqld **no devuelve `SQLITE_BUSY`** a un segundo escritor: lo hace esperar. Una transacción lenta sola confirma
+  (6 s). Pero si otro escritor espera, sqld **corta la transacción que tiene el lock a los ~5 s**
+  (`TRANSACTION_TIMEOUT`), el que esperaba confirma y el `COMMIT` del cortado llega como `CommitAmbiguousError` (sin
+  escritura; sonda dedicada en `turso-dev.test.ts`). Consecuencia: la transacción del checkout debe ser corta (sin E/S
+  externa ni esperas dentro; pedido acotado a 30 líneas) y un `COMMIT` ambiguo se resuelve siempre verificando la
+  venta. En local `file:` la contención la absorbe el mutex de D-019 (WAL, D-026) y un BUSY de otro proceso deja el
+  cliente en «requiere reinicio», sin reintento.
+
+**Pruebas del checkout.** `tests/integration/checkout.test.ts` (fencing, lease vencido, recuperación, rollback con
+fallo inyectado, idempotencia y concurrencia en local).
+
+
+## D-028 · Detalles del checkout y del POS (2026-12-11)
+- **Descuento por pedido** (ARCHITECTURE §7), no por línea. Se reparte en las líneas por el método del resto mayor
+  (empates para la línea anterior). Así cada `sale_items` cumple `line_discount ≤ line_subtotal` y la suma de las
+  líneas es la venta. El IVA se calcula una sola vez sobre `subtotal − descuento`, redondeado half-up.
+- **Códigos que la arquitectura no nombraba:**
+  - `PRODUCT_UNAVAILABLE` (409): el producto no existe o está inactivo al cotizar.
+  - `DISCOUNT_EXCEEDS_SUBTOTAL` (422).
+  - `LINE_QUANTITY_EXCEEDED` (422): la cantidad fusionada pasa de 99.
+  - `DB_ERROR` y `TIME_BUDGET_EXCEEDED` responden **503**.
+
+  Todos, salvo los de validación, quedan como resultado terminal de la operación y se repiten con la misma clave.
+- **Validación del efectivo:** el DTO exige que el efectivo cubra el `expectedTotalCents`. Si el precio cambió, la
+  respuesta es `PRICE_CHANGED`; nunca una venta con efectivo insuficiente.
+- **Recuperación (T8):** se dispara al reenviar la misma clave con el lease vencido, y está en
+  `CheckoutService.recover()`. La pantalla de admin «Cerrar como interrumpida» queda para la fase del panel.
+- **Reintentos del POS:** con la misma clave y el mismo cuerpo, hasta 5 envíos, ante error de red, 409
+  `IN_PROGRESS` (respetando `Retry-After`) o un 5xx que no sea terminal. Cualquier cambio del carrito o del pago, o un
+  resultado terminal, genera una clave nueva en el siguiente toque.
+- **Componente sin uso:** `src/components/catalog/sellable-products.tsx` (fase 2) quedó sin uso al llegar el POS. No
+  se borra sin el OK del participante.
+
+## D-029 · Facturación y anulación de la fase 5 (2026-12-11)
+**Decisión.**
+- **Permisos.** La matriz de D-020 coincide con ARCHITECTURE §10: solo el administrador tiene `invoices.void`; el
+  cajero tiene `invoices.read` e `invoices.print`. La ruta de anulación usa `requirePermission("invoices.void")`,
+  equivalente a `requireRole(['ADMIN'])` con la matriz actual, así que no hay conflicto que resolver.
+- **Rutas de pantalla.** El prompt de la fase hablaba de `/admin/invoices`; se usan rutas en español como el resto del
+  panel (`/admin/catalogo`, `/admin/inventario`): `/admin/facturas[/:id]` (solo administrador, con el formulario de
+  anulación) y `/pos/facturas[/:id]` (cajero y administrador; el formulario solo aparece con `invoices.void`). El cajero
+  no tiene `admin.access`, por eso su consulta vive bajo la caja. Ambas comparten los componentes de
+  `src/components/billing/`. Lectura por API: `GET /api/invoices` y `GET /api/invoices/:id` (`invoices.read`).
+- **Anulación (`POST /api/invoices/:id/void`, `maxDuration = 30` sin cambios, D-010).** Un único `uow.write()`:
+  leer factura y venta → ya `VOIDED` → 409 `INVOICE_ALREADY_VOIDED` sin escribir → `assertTransition` de factura y venta
+  → `UPDATE invoices … WHERE status='ISSUED'` (0 filas → el mismo 409) → `UPDATE sales … WHERE status='COMPLETED'`
+  (`expectOneRow`) → un `InventoryLedger.reverse()` por cada `SALE_OUT` de la venta, en orden de id. `reverse()` lee el
+  `SALE_OUT` dentro de la transacción y escribe un `VOID_RETURN` con su misma cantidad, insumo, venta e ítem y
+  `reverses_movement_id` (único); la receta actual no se consulta (T11). Motivo del movimiento: «Anulación de la factura
+  N», con el administrador como usuario. El intento de pago no se toca: sigue `APPROVED`. La transacción no contiene
+  E/S externa ni esperas (D-027). Ante un `COMMIT` ambiguo se relee la factura: si está `VOIDED` con el mismo motivo se
+  devuelve el resultado; si no, el error sube sin reintento.
+- **Concurrencia.** Dos anulaciones simultáneas: en local las serializa el mutex de D-019 y en Turso el bloqueo de
+  `BEGIN IMMEDIATE` (D-027); la segunda lee `VOIDED` y responde 409. La guarda SQL por estado se mantiene como juez.
+- **Motivo.** Obligatorio, normalizado con `normalizeName` (NFC, recorte, espacios colapsados) y validado con Zod
+  estricto: 10–300 caracteres tras normalizar. Campos ajenos → 422.
+- **Textos (T13).** «Factura anulada. Los insumos de la venta volvieron al inventario. El pago fue simulado: no hubo
+  cobro, así que no hay dinero que devolver.» Nunca «reembolso» ni «reverso».
+- **Numeración (M4).** Anular no toca `invoice_sequence` ni el número: queda impreso en la factura anulada y nunca se
+  reutiliza.
+- **Consulta.** 20 facturas por página, de la más reciente a la más antigua por `sequence_value` (no por reloj). Filtros:
+  fechas como días de Ecuador (`America/Guayaquil`, UTC−5 fijo, sin horario de verano) con ambos extremos incluidos;
+  estado; forma de pago; número completo o su parte final con o sin ceros (`42` = `001-001-000000042`). Filtros
+  inválidos → 422 en la API y aviso en la pantalla. Todo se lee de los snapshots de factura, `sale_items` e intento.
+- **Impresión.** Los documentos no fijan formato: se usa **ticket de 80 mm** (`@page { size: 80mm auto }`), propio de
+  una caja de heladería, con CSS `@media print` y sin librería de PDF. En papel solo queda el ticket (cabecera y
+  columna de acciones con `print:hidden`), en negro sobre blanco y con el logo en escala de grises (D-018). La factura
+  dice «Factura interna · sin validez tributaria» (R7: sin SRI).
+- **POS.** Tras una venta, «Ver e imprimir factura» lleva a `/pos/facturas/:id` (el checkout ya devolvía el id).
+- **Sin migraciones.** El esquema de la fase 1 ya tenía los campos de anulación y sus `CHECK`.
+- **Pruebas.** `assertLedgerConsistent` ahora también comprueba que cada `VOID_RETURN` refleja a su `SALE_OUT` de una venta
+  `VOIDED` y que las ventas anuladas quedan revertidas por completo (TEST_PLAN §16 ya lo pedía).
+
+## D-030 · Panel (M6) y cierre de cobros interrumpidos de la fase 6 (2026-12-11)
+**Decisión.**
+- **Módulo `dashboard`** (ARCHITECTURE §1): dominio puro (`metrics.ts`: día de Ecuador de un instante, ventana del día,
+  las tres formas de pago en orden fijo), puerto `DashboardRepository`, `DashboardService` y `DrizzleDashboardRepository`.
+  Solo lee; la única escritura es el cierre, que delega en `CheckoutService.recover()`.
+- **Qué cuenta (M6).** Solo ventas `COMPLETED` cuyo `sales.created_at` cae en el día de Ecuador elegido (UTC−5 fijo,
+  ventana semiabierta `[00:00, 24:00)`, como los filtros de D-029). Las anuladas quedan fuera de todos los totales y se
+  muestran aparte («Anuladas (fuera del total)»); los intentos `REJECTED` y `CHECKOUT_FAILED` no tienen venta, así que no
+  pueden entrar. Una venta anulada otro día deja de contar en su día de venta: el panel describe el estado actual.
+- **Fórmulas, todas en SQL y en centavos enteros** (sin traer filas a JS):
+  - ventas del día: `count(*)` y `sum(total_cents)` de las `COMPLETED` (IVA incluido) + `count(*)` de las `VOIDED`;
+  - total por forma de pago: `sales` `COMPLETED` `JOIN payment_attempts ON sale_id = sales.id AND status = 'APPROVED'`
+    agrupado por método (ARCHITECTURE §8). `payment_attempts.sale_id` es único y solo existe en `APPROVED`, así que cada
+    venta suma una sola vez y la suma de los métodos es el total del día; los métodos sin ventas se muestran en 0;
+  - *precisión (fase 7):* el total del día y los dos top filtran solo `sales.status = 'COMPLETED'`, sin unir los intentos de
+    pago; descansan en el invariante «toda venta `COMPLETED` tiene exactamente un intento `APPROVED`, creado en la misma
+    transacción» (ARCHITECTURE §5, paso 7). Si ese invariante se rompiera, el total del día y la suma por métodos dejarían
+    de coincidir;
+  - más vendidos: top 5 por unidades y top 5 por importe desde los snapshots de `sale_items` de ventas `COMPLETED`.
+    **Importe = `sum(line_total_cents)`**: la línea con el descuento del pedido ya repartido (D-028) y **sin IVA**, porque
+    el IVA se calcula sobre la venta y no por producto. Empates: unidades → importe → `product_id` ascendente (y al revés
+    para el top por importe), así el orden es determinista. El nombre y la categoría salen del snapshot más reciente del
+    día (un producto renombrado a media jornada es una sola fila).
+- **Índices.** No hace falta migración: `sales_status_created_idx (status, created_at)` sirve el filtro del día, los
+  `UNIQUE`/índices de `sale_items.sale_id` y `payment_attempts.sale_id` sirven las uniones, y
+  `checkout_operations_state_lease_idx (state, lease_expires_at_ms)` la lista de vencidas.
+- **«Hoy»** se toma del reloj de la BD (`unixepoch('subsec')`), el mismo que fecha las ventas; así la página no lee
+  `Date.now()` durante el prerender (D-025). Selector de día: formulario GET `?day=AAAA-MM-DD` validado con Zod (fecha
+  inexistente → aviso en la pantalla y 422 en la API), con enlace «Hoy». `GET /api/dashboard?day=` (`dashboard.read`).
+- **Stock bajo.** Se reutiliza `InventoryService.lowStock()` y `<LowStockAlert/>` de la fase 3 sin cambios.
+- **Cierre de cobros interrumpidos (T8, pendiente de D-028).** El panel lista hasta 50 operaciones `PROCESSING` con
+  `lease_expires_at_ms < ahora` (reloj de la BD, misma condición que la toma de control de §6), con cajero, hora y su
+  último intento. «Cerrar como interrumpida» pide una segunda pulsación de confirmación y llama a
+  `POST /api/sales/operations/:id/interrupt` (`requirePermission("operations.recover")`, solo administrador; ya estaba en
+  la matriz de D-020). `DashboardService.closeInterrupted()` lee la operación (no existe → 404; ya terminal → 409
+  `OPERATION_ALREADY_CLOSED`) y llama a `recover()`: toma de control con `generation + 1`, intentos `PENDING` de
+  generaciones anteriores → `CHECKOUT_FAILED/INTERRUPTED`, operación → `FAILED` 409 `INTERRUPTED`, sin re-ejecutar. Si
+  `recover()` responde `IN_PROGRESS` (lease vigente) → 409 `LEASE_ACTIVE` sin escribir. Si otra petición terminó la
+  operación entre la lectura y la toma de control, se informa 409 `OPERATION_ALREADY_CLOSED`, nunca un éxito falso.
+  *Precisión (fase 7), corrige la frase anterior:* si dos administradores cierran la misma operación a la vez, **los dos
+  reciben éxito** (200 `FAILED/INTERRUPTED`): ambos la leen `PROCESSING`, uno gana la toma de control y el otro recibe de
+  `recover()` el `INTERRUPTED` ya escrito (replay del resultado terminal, o el resultado actual tras perder la toma de
+  control). Es idempotente y no ejecuta nada dos veces (una sola `generation + 1`, un solo cierre), pero el segundo éxito no
+  corresponde a una escritura suya. El 409 `OPERATION_ALREADY_CLOSED` solo aparece cuando la operación terminó de otra forma
+  (por ejemplo `COMPLETED`) o ya era terminal al leerla. No se cambia el código.
+  Texto (T13): «No se registró ninguna venta ni se realizó ningún cobro».
+- **Desviaciones.** La ruta se llama `/api/sales/operations/:id/interrupt` (los documentos no la nombraban). El panel
+  conserva debajo la tarjeta de sesión y permisos de la fase 1. Los gráficos por hora y por sabor del anexo quedan para la
+  fase 10.
+- **Borrado.** `src/components/catalog/sellable-products.tsx` (sin uso desde la fase 4, D-028) se borró con el OK del
+  participante, en un commit propio.
+
+## D-031 · Sitio promocional (M8), datos públicos del local y SEO siempre noindex (2026-12-12)
+**Decisión.**
+- **Página pública `/`, sin login.** Presentación, promociones vigentes, carta y contacto, leídos de la BD en cada visita
+  (`await connection()` dentro de `<Suspense>`; sin caché, igual que la caja): `shop_info`, productos activos de
+  categorías activas (la misma lista de la caja, `CatalogService.listProducts("sellable")`) y promociones activas cuya
+  ventana contiene el reloj de la BD. Ningún dato comercial vive en el código. Lo que está en `null` no se muestra: sin
+  WhatsApp, correo, Instagram ni TikTok la página no deja huecos, y sin promociones la sección no existe. Pie fijo:
+  «Sitio de demostración (VibeThon 2026). Precios ilustrativos» (los precios siguen siendo de demostración, D-021).
+- **Módulos `site` y `promotions`** (ARCHITECTURE §1): `SiteService` (información del local con `updated_at` como token de
+  concurrencia → 409 `SHOP_INFO_CHANGED`; modelo de lectura de la página) y `PromotionsService` (crear, editar,
+  activar/desactivar; sin borrado; 409 `PROMOTION_CHANGED`). El token sube con `MAX(ahora, updated_at + 1)`, así dos
+  guardados en el mismo milisegundo no comparten valor. Rutas `GET/PUT /api/site/shop-info`, `POST /api/site/images`,
+  `GET/POST /api/promotions`, `GET/PATCH /api/promotions/:id`, todas con `site.manage` (solo administrador, ya en la matriz
+  de D-020): el cajero recibe 403 sin escribir y «Acceso denegado» en `/admin/sitio` y `/admin/promociones`. Fechas de
+  promoción como días de Ecuador con ambos extremos incluidos (fin = último milisegundo del día). Las imágenes se suben por
+  `ImageStorage` a `site/uploads/` y solo se aceptan URL propias (R6, R7); la subida comparte `storeUploadedImage()` con el
+  catálogo.
+- **Migración `0003_shop_info_city`.** `shop_info.city TEXT` (nullable, `ALTER TABLE … ADD COLUMN`, generada por drizzle-kit
+  y probada sobre una fila existente). La ciudad va aparte de la dirección para el `addressLocality` del JSON-LD y para
+  mostrar la ciudad cuando no hay dirección.
+- **Datos sembrados en `shop_info` (solo públicos; nada inventado).** Editables en `/admin/sitio`; el seed no los pisa si
+  la fila ya existe.
+
+  | Campo | Valor | Fuente |
+  |-------|-------|--------|
+  | Nombre | La Rosinelda | Google Business y el logo del cliente |
+  | Presentación | «Heladería, cafetería y frutería en Ibarra desde 1988» | página de Facebook del local |
+  | Dirección | Bartolomé García 345 y Av. Teodoro Gómez, Ibarra | Visit Ibarra y Tripadvisor (coinciden) |
+  | Ciudad | Ibarra | Google Business (y la dirección) |
+  | Teléfono | (06) 264-0108 | Visit Ibarra y Tripadvisor (coinciden) |
+  | Facebook | https://www.facebook.com/rosineldaec/ | página oficial del local |
+  | Horario | «Cierra a las 19:00» | cierre: Google Business (fuente que manda) |
+
+  Del horario solo se siembra el cierre confirmado. La apertura (09:00) y los días («todos los días») vienen de Tripadvisor,
+  **no están confirmados y no se publican**; el administrador los completa en `/admin/sitio` cuando los confirme el local.
+
+  WhatsApp, correo, Instagram, TikTok, coordenadas y «Sobre el local»: `null`. No se siembran promociones: no hay ninguna
+  real que publicar. Productos, precios, ventas, clientes y pagos siguen siendo simulados (bases, D-021).
+- **SEO: noindex siempre, sin interruptor.** La heladería no ha autorizado la indexación, así que no hay variable que la
+  active (se descartó `SITE_INDEXING`). Tres capas con una sola fuente (`src/shared/seo.ts`):
+  - `metadata.robots` = `noindex, nofollow` (también `googleBot`) en el layout raíz, repetido en `/admin`, `/pos` y
+    `/login` para que esas áreas sigan fuera aunque la política raíz cambie algún día;
+  - encabezado `X-Robots-Tag: noindex, nofollow` en todas las rutas (`next.config.ts` `headers()`), que cubre lo que no es
+    HTML (JSON de la API, imágenes, robots.txt);
+  - `robots.txt` **no** bloquea las páginas públicas: si el rastreador no pudiera entrar, no vería el noindex y la URL podría
+    indexarse igual por enlaces externos. `Disallow` solo en `/admin`, `/pos`, `/login` y `/api`.
+  - **Sin sitemap**: no existe `app/sitemap.ts` (`/sitemap.xml` da 404) ni línea `Sitemap:` en robots.txt. Un sitemap,
+    aunque vacío, solo serviría para pedir rastreo, y aquí no se quiere indexar nada.
+- **metadataBase** = `NEXT_PUBLIC_SITE_URL`; si falta, `https://` + `VERCEL_PROJECT_PRODUCTION_URL` (el dominio
+  `*.vercel.app` del concurso que Vercel inyecta en el build y en ejecución; no hay dominio propio); en local,
+  `http://localhost:3000`. Un valor mal formado hace fallar el build en vez de publicar URL rotas. Se usa para
+  `alternates.canonical` (`/`), Open Graph y Twitter Card (`summary_large_image`) y el JSON-LD. `lang="es-EC"` y
+  `og:locale` `es_EC`.
+- **`opengraph-image.tsx`**: 1200 × 630 con el logo oficial, Open Sans y la paleta (D-018), generado desde archivos del
+  repositorio, sin BD. Open Sans (OFL) se versiona como dos `.woff` latinos (400 y 800, 34 KB) con su licencia en
+  `assets/fonts/`, porque `next/og` necesita los bytes de la fuente y `next/font` no los expone; Myriad Pro sigue sin
+  publicarse.
+- **JSON-LD `IceCreamShop`** en la página, solo con los campos que existen: `name`, `url` y, si no son `null`,
+  `description` (sobre el local o la presentación), `image` (absoluta), `telephone`, `email`, `address` (`PostalAddress` con
+  `streetAddress`/`addressLocality`) y `sameAs` (redes). Se omite `openingHours`: el panel guarda texto libre, no la sintaxis
+  de schema.org, y traducirlo sería inventar. Sin país ni coordenadas (no están en `shop_info`). El JSON se serializa con `<`
+  escapado.
+- **Material de los zips (autorizado por el participante en la fase 7).** Los originales siguen fuera del repositorio
+  (`*.zip`, `assets-source/` ignorados; comprobado con `git check-ignore`). Solo entran derivados de `pnpm prepare-images`
+  (sharp, D-023):
+  - portada del sitio = los círculos de productos de la portada del cliente (`Links/PRODUCTOS-03.png`, con transparencia)
+    → `assets/images/sites/productos/principal-{1600,480}.webp` (80 KB), sembrada en `shop_info.hero_image_url` por
+    `ImageStorage`;
+  - las frutas sueltas de la misma composición (`Links/FRUTAS ALTA-03.png`) → `public/brand/decor/frutas.webp` (23 KB),
+    decoración de la plantilla dibujada sobre la portada (`alt=""`, `aria-hidden`);
+  - logo de la foto de perfil (`Copia de foto perfil y portada …copia 3.jpg`) → `src/app/icon.png` (192 px) y
+    `apple-icon.png` (180 px), 19 KB en PNG con paleta (los navegadores no aceptan todos un favicon WebP).
+  - Peso total de los derivados nuevos: **122 KB** (más 34 KB de fuentes para la imagen OG).
+  - **No se usa** el banner de portada terminado (`Copia de foto portada …v2.0-07.jpg`): su franja rosa está fuera de la
+    paleta oficial (D-018) y su rótulo duplica el título de la página; la portada se recompone con sus capas. Su derivado de
+    la fase 2 (`assets/images/sites/portada/*`, 89 KB) se borra. Tampoco la variante rosa del perfil, ni las frutas
+    desenfocadas (duplican las nítidas).
+  - **Artes fotográficos**: se mantienen los 6 ya seleccionados (Mocaccino es foto de producto). Los otros 15 son pósteres
+    con título y la cinta «100 % natural» rosa; en la carta compiten con las fotos limpias y no hay en la BD un lugar para una
+    galería sin inventar contenido. Quedan disponibles para subirlos como imagen de una promoción desde el panel.
+  - **Vídeos: no se usan.** Pesan 11–20 MB cada uno (los montajes completos 211 y 336 MB). Aun comprimido y corto (≈ 1 MB
+    por clip a 720p sin audio) un vídeo duplicaría el peso de una página que es sobre todo una carta consultada desde el
+    celular, y muestra los mismos productos que ya enseñan las fotos. Se prefieren las fotos; si el pitch necesita vídeo, se
+    graba sobre producción.
+  - El seed de fotos del catálogo no cambia: todas las líneas con foto ya la tenían; sabores, conos y toppings no tienen
+    material en los zips y siguen con el placeholder de marca.
+- **Diseño.** Identidad de D-018: solo los 7 HEX y Open Sans; precio en marrón sobre amarillo, promociones sobre celeste
+  con texto marrón, botones rojos con texto blanco (AA, `brand-usage.test.ts` recorre también los componentes nuevos).
+  Responsive verificado en escritorio y Pixel 7 sin desplazamiento horizontal (e2e).
+- **Riesgos conocidos de imágenes** (se tratan en la fase 8, endurecimiento y pruebas; esta fase no los implementa; ver
+  D-032: `owns()` y la decodificación quedan resueltos, los huérfanos siguen en la fase 10):
+  - no se borra nada de Blob: quedan objetos huérfanos al abandonar el formulario después de subir, si falla el guardado,
+    al reemplazar una imagen y al quitarla. Es el mismo patrón del catálogo desde la fase 2;
+  - mitigación futura (fase 10): un script de limpieza con *dry-run* por defecto que liste `site/uploads/` y
+    `catalog/uploads/`, reste las URL referenciadas en `products`, `shop_info` y `promotions`, y borre solo los objetos no
+    referenciados con más de 24 h de antigüedad;
+  - `VercelBlobStorage.owns()` acepta cualquier `*.public.blob.vercel-storage.com`, no solo el almacén propio;
+  - la validación comprueba la firma y el límite de 4 MB, pero no decodifica: no detecta archivos corruptos ni dimensiones
+    excesivas.
+- **Borrados.** `src/app/sitemap.ts` (creado y retirado dentro de la fase al cambiar la política); `src/app/favicon.ico`
+  (el ícono por defecto de create-next-app, sustituido por `icon.png`/`apple-icon.png` del logo);
+  `assets/images/sites/portada/principal-{1600,480}.webp` (ver arriba).
+- **Desviaciones.** El pedido mencionaba un interruptor `SITE_INDEXING` y un sitemap condicional; la instrucción posterior
+  del participante los retiró. La micro-interacción del Vibe Pack queda para la fase 8.
+
+## D-032 · Vibe Pack, pulido y endurecimiento de imágenes de la fase 8 (2026-12-12)
+**Micro-interacción (R11), elegida por el participante.** Dos piezas en `src/components/brand/interaction/`, con los
+tokens de D-018 y sin colores nuevos:
+- **Menú lateral animado** (`nav-drawer.tsx`): en celular (< 640 px) la navegación del sitio público y de `/admin` y `/pos`
+  pasa a un panel que entra deslizándose desde la derecha sobre un velo marrón translúcido. Se construye sobre `Dialog` de
+  `radix-ui` (ya instalado con shadcn): foco atrapado mientras está abierto y devuelto al botón al cerrar, Esc y la
+  pulsación fuera lo cierran, el botón expone `aria-expanded` y `aria-controls` y el panel es un `dialog` con nombre
+  «Menú». Seguir un enlace lo cierra. Enlaces de 48 px; la sección actual en amarillo con texto marrón. En escritorio los
+  enlaces siguen en la barra (el drawer no encaja mejor con 2 u 8 enlaces que caben).
+- **Cono del logo** (`animated-logo.tsx` + `globals.css`): la espiral «se sirve» una vez al cargar (crece desde la base) y
+  se balancea al pasar el cursor, al enfocar su enlace o al tocarla. Sin tocar `public/brand/rosinelda-logo.svg` (conserva
+  su C2PA): un `<svg>` apila dos referencias al mismo archivo, el logo con la espiral enmascarada y la espiral sola recortada
+  por un polígono medido sobre sus trazados de color, con margen bajo las letras (y ≈ 516) y sobre la banda «desde 1988»
+  (y ≈ 1600). En reposo componen el original exacto (comprobado con capturas). Solo `transform` dentro del SVG, con ancho y
+  alto fijos: no hay saltos de layout (el e2e compara las cajas del logo y del título durante la animación). Se usa en las
+  cabeceras del sitio y del personal y en el login; el ticket impreso sigue con `<BrandLogo/>` estático. D-018 pasa a
+  tener dos componentes que muestran el logo: `BrandLogo` (estático) y `AnimatedBrandLogo`.
+- **`prefers-reduced-motion`**: la espiral y el drawer no se animan (el drawer aparece y desaparece al instante). El e2e
+  detectó que `motion-reduce:animate-none` perdía contra los selectores `data-[state]` del drawer; se marca `!important`.
+- Sin modo oscuro: D-018 no define colores oscuros.
+
+**Topes de imagen.** Además de la firma y los 4 MB, `decodeImage()` (`src/shared/images/image-decode.ts`) lee la cabecera
+con `sharp` y después decodifica todos los píxeles (`stats()` con `failOn: "error"`); un archivo con firma válida pero
+truncado o dañado, o cuyo formato real no coincide con su firma, es 422 `IMAGE_CORRUPT`. **Tope: 8000 px por lado y 40 MP**
+(`IMAGE_DIMENSIONS_TOO_LARGE`, 422, con las medidas en el mensaje), comprobado con la cabecera **antes** de decodificar, de
+modo que un PNG de pocos cientos de KB que declara 6400 × 6400 no llega a expandirse en memoria. Por qué esos valores: las
+fotos de celular habituales (12 MP, 4032 × 3024; 24 MP) pasan; la web solo usa 480 y 1600 px; 40 MP en RGBA son ~160 MB en
+el peor caso, holgado para una función de Vercel; y una imagen de más de 40 MP casi nunca cabe en 4 MB salvo que sea un
+caso patológico (color plano, bomba de descompresión). `limitInputPixels` repite el tope en el decodificador.
+- **`sharp` pasa a `dependencies`** (antes solo de desarrollo, D-023): ahora se usa en tiempo de ejecución. Misma versión
+  fijada (0.35.6, la que ya instala Next), sin binarios nuevos en el lockfile.
+
+**`VercelBlobStorage.owns()`.** Acepta solo `https://<id>.public.blob.vercel-storage.com/<ruta>` del almacén propio, no
+cualquier `*.public.blob.vercel-storage.com`. El host sale de **`BLOB_STORE_ID`**, la variable pública que el propio SDK
+`@vercel/blob` usa para OIDC (el id del almacén es el primer segmento de cada URL pública, no es secreto; admite el prefijo
+`store_`), o, si falta, de la URL que devuelve el primer `put()`. **No se lee ni se analiza el token.** Si `BLOB_STORE_ID`
+nombra otro almacén distinto del que devuelve `put()`, la subida falla (`BlobStoreMismatchError`) en vez de guardar URL que
+luego se rechazarían. En Vercel producción el servidor **no arranca** sin un `BLOB_STORE_ID` válido (igual que sin token,
+D-022): sin él, guardar el formulario del sitio con la portada sembrada daría 422 por «imagen ajena». Pasar `BLOB_STORE_ID`
+con token no cambia la autenticación del SDK (con `token` explícito usa el token; comprobado en `resolveBlobAuth`). Las URL
+ya sembradas del almacén propio siguen siendo válidas con su id. Acción para la fase 9: añadir `BLOB_STORE_ID` en Vercel
+(el valor se copia del host de cualquier URL de `catalog/seed/`). Los huérfanos en Blob siguen en la fase 10 (D-031); no se
+borra nada.
+
+**Pulido (R10, T3).**
+- Responsive: el e2e recorre todas las pantallas en escritorio y Pixel 7 sin desplazamiento horizontal. Encontró
+  `/admin/catalogo` desbordando 9 px en Pixel 7 (los ítems del grid sin `min-w-0`), corregido.
+- `error.tsx` raíz (sitio público y login, mensaje para visitantes con «Reintentar»), `global-error.tsx` (si falla el
+  layout raíz; colores escritos con los HEX de D-018 porque no carga `globals.css`) y `not-found.tsx` en español. `/admin` y
+  `/pos` ya tenían `loading.tsx` y `error.tsx`, que cubren sus subpáginas; el sitio y el login tienen su `<Suspense>` con
+  esqueleto.
+- **axe** (`@axe-core/playwright` 4.14.1, publicado el 2026-11-24, fuera de la ventana de D-016, fijado sin caret): vale la
+  pena porque comprueba en el build real contraste, nombres accesibles, roles y estructura de listas, lo que las pruebas de
+  contraste por tokens no ven. Reglas WCAG 2.0/2.1 A y AA en `/`, `/login`, `/admin`, `/admin/catalogo`,
+  `/admin/catalogo/nuevo`, `/admin/inventario`, `/admin/facturas`, `/admin/sitio` y `/pos`, con movimiento reducido para
+  analizar la página asentada. Encontró dos problemas reales, corregidos: la lista de contacto (`<dl>` con un `div` extra
+  entre el grupo y `dt`/`dd`, regla `dlitem`) y las tarjetas de la caja, cuyo nombre «Agregar <producto>» no contenía el
+  texto visible (WCAG 2.5.3). La tarjeta es ahora un contenedor con el contenido visible y un botón transparente que la
+  cubre entera (mismo objetivo táctil y mismo nombre); la foto dentro de ella es decorativa (`ProductImage decorative`).
+
+**Pruebas existentes modificadas** (ninguna se debilita):
+- `e2e/catalog.spec.ts`, `e2e/inventory.spec.ts`, `e2e/site.spec.ts`: los 6 clics en enlaces de la cabecera usan
+  `goToSection()` (`e2e/support/nav.ts`), que abre el drawer en celular; en escritorio busca el enlace dentro de la
+  navegación «Secciones».
+- `tests/integration/catalog.test.ts` y `tests/integration/site.test.ts`: el `PNG` de prueba pasa de una firma con 3 bytes
+  basura a un PNG real de 1 × 1 (ahora las subidas se decodifican).
+- `tests/unit/images.test.ts`: la prueba de `owns()` crea el adaptador con su id de almacén y comprueba además que otro
+  almacén se rechaza.
+
+**Borrados.** Ninguno.
+
+## D-033 · Despliegue a producción: scripts, variables y smoke de la fase 9 (2026-12-12)
+**Scripts de producción.** `pnpm db:migrate:prod` y `pnpm seed:prod` ejecutan `scripts/prod.ts` con
+`node --env-file-if-exists=.env.production.local --import tsx` (mismo patrón que `test:turso-dev`). El archivo queda
+ignorado por la regla `.env*` de `.gitignore` (comprobado con `git check-ignore`). El script **nunca carga `.env`**: así
+una variable que falte para producción no se rellena con un valor de desarrollo, como haría `dotenv/config`. Antes de
+conectar, `productionEnvProblems()` (`scripts/lib/production-env.ts`) comprueba, **nombrando variables y nunca valores**:
+- `migrate`: `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN` presentes; la URL debe ser remota (`libsql://` o `https://`). Una
+  variable del shell gana a la del archivo (`--env-file`), así que un `file:` olvidado sembraría un archivo local;
+- `seed`: además `BLOB_READ_WRITE_TOKEN`, `BLOB_STORE_ID` (con formato válido) y los cuatro `SEED_*`. Las contraseñas
+  deben ser distintas de las de desarrollo (`SEED_*_PASSWORD` de `.env` y `.env.local`, leídas con `dotenv.parse` sin
+  cargarlas en el entorno) y de las del e2e, y distintas entre sí.
+
+`migrate` aplica `drizzle/` con el migrador de `drizzle-orm` (la misma tabla `__drizzle_migrations` que `drizzle-kit
+migrate`; `drizzle.config.ts` no sirve aquí porque carga `.env`). `seed` reutiliza el seed idempotente (`runSeed`): no
+cambia usuarios, ajustes, productos, stock ni información del local que ya existan; con `BLOB_STORE_ID` la primera subida
+falla si el token es de otro almacén (D-032). `scripts/seed.ts` y `prod.ts` comparten `scripts/lib/run-seed.ts`.
+
+**Verificaciones (2026-12-12).**
+- `maxDuration = 30` en Hobby (D-010): la documentación de Vercel «Configuring Maximum Duration for Vercel Functions»
+  (actualizada 2026-08-24) da para Hobby con Fluid Compute (activado por defecto) 300 s por defecto y como máximo; 30 está
+  dentro. La guía incluida de Next 16.5 (`route-segment-config/maxDuration.md`) confirma la exportación en `route.ts`.
+  Las dos rutas siguen exportando el literal `30` (`limits.test.ts`).
+- `instrumentation.ts` (D-022, D-032): la guía incluida (`file-conventions/instrumentation.md`) dice que `register` se
+  llama **una vez** al iniciar cada instancia del servidor y debe terminar antes de atender peticiones, y que el archivo va
+  en `src/` si el proyecto lo usa (es el caso). `assertImageStorageConfigured` solo actúa con `VERCEL_ENV=production`:
+  sin token o sin un `BLOB_STORE_ID` válido la instancia no arranca; en preview y en local no falla
+  (`images.test.ts`, `image-hardening.test.ts`).
+
+**`BLOB_STORE_ID` también en Preview y Development.** Sin él, `owns()` solo conoce el almacén por la URL que devuelve el
+primer `put()` de cada instancia: hasta la primera subida, rechaza las URL sembradas, y guardar un formulario que conserva
+una imagen existente (producto, local, promoción) da **422**. No es secreto (D-032), así que se añade en los tres
+entornos de Vercel. La documentación de Vercel Blob (actualizada 2026-08-26) indica que al conectar un almacén se eligen
+los entornos y se añade `BLOB_STORE_ID`; si el almacén se conectó solo a Producción hay que añadirlo a mano en los otros.
+
+**Smoke contra una URL** (`pnpm smoke`, `playwright.smoke.config.ts`, carpeta `smoke/`, fuera de `e2e/` y del CI).
+`PLAYWRIGHT_BASE_URL` es obligatoria; no arranca servidor. Comprueba: `/` responde 200 con `meta robots` y
+`X-Robots-Tag` `noindex`; `/robots.txt` con los cuatro `Disallow` y sin sitemap; `/login` carga; el administrador y el
+cajero inician sesión con el formulario real y abren `/admin` y `/pos` (y cierran sesión); una imagen de `/` se sirve
+desde el host del propio almacén (`BLOB_STORE_ID`) con `content-type` de imagen. Credenciales: `SMOKE_*` o, si faltan, los
+`SEED_*` de `.env.production.local`; sin ellas las pruebas de login se omiten. Traza, capturas, vídeo e informe HTML
+desactivados: guardarían en disco las contraseñas escritas. Solo escribe las filas de sesión que abre y borra. La **venta
+de prueba** (el cajero cobra en efectivo el primer producto, el administrador la anula con motivo) solo corre con
+`SMOKE_SALE=1`, con el OK explícito del participante.
+
+## D-034 · Límite de intentos de login (fase 9, pendiente de D-020) (2026-12-12)
+**Decisión.** Límite persistente en la BD (tabla `login_failures`, migración `0004`), compartido por todas las instancias:
+- **Por correo: 5 fallos en 15 minutos.** El intento 5 todavía es 401; el 6 es **429 `TOO_MANY_LOGIN_ATTEMPTS`** con
+  `Retry-After` y el mensaje «Demasiados intentos fallidos. Por seguridad, espera N minutos e intenta de nuevo.».
+- **Por IP: 20 fallos en 15 minutos.** Más alto que por correo porque el personal, o el jurado en la presentación, puede
+  compartir una red (NAT): cinco errores de tipeo entre varias personas no deben bloquear a todos.
+- Ventana deslizante semiabierta: cuenta el fallo con `failed_at > ahora − 15 min`; el bloqueo termina cuando el fallo
+  más antiguo necesario sale de la ventana (`lockedForMs`, dominio puro). Bloqueado, el servidor responde 429 **sin
+  verificar la contraseña** (ni siquiera la correcta) y sin registrar un fallo nuevo.
+- Los correos inexistentes cuentan igual que los reales: un 429 no revela qué cuentas existen (D-020).
+- Un login correcto **borra los fallos de su correo**, no los de la IP: una cuenta válida no debe desbloquear una IP que
+  prueba otras cuentas.
+- **Privacidad (R7).** No se guardan ni el correo escrito ni la IP: `bucket` = SHA-256 de `email:<correo>` o
+  `ip:<dirección>`. Cada fallo borra las filas fuera de la ventana, así la tabla guarda como mucho 15 minutos.
+- **IP.** `x-real-ip` o el primer valor de `x-forwarded-for` (`src/shared/auth/client-ip.ts`). Según la documentación de
+  Vercel («Request headers», 2025-12-13), Vercel sobrescribe `X-Forwarded-For` «to prevent IP spoofing» y describe
+  `x-real-ip` como idéntica. Fuera de Vercel esas cabeceras no son de fiar; sin IP solo rige el límite por correo.
+- **Reloj.** El del servicio (`clock.now()`, inyectable en las pruebas), no el de la BD: la diferencia entre instancias es
+  de milisegundos frente a una ventana de 15 minutos.
+
+**Límites aceptados.** Es un límite mínimo: no hay bloqueo progresivo ni CAPTCHA, y peticiones simultáneas pueden pasar
+la comprobación antes de que se registre el fallo de la otra (el exceso queda acotado por la concurrencia). Un atacante
+puede bloquear 15 minutos una cuenta conocida con 5 fallos; para una demo es preferible a no tener límite.
+
+**Pruebas.** `tests/integration/login-throttle.test.ts` por la ruta real `POST /api/auth/login` sobre libSQL con reloj
+inyectado: RBVA intento 5 (401) y 6 (429 con `Retry-After` exacto), la contraseña correcta bloqueada sin llamar a
+scrypt, apertura exacta a `T0 + 15 min` (−1 ms sigue en 429), reinicio tras éxito, aislamiento por correo, correos
+inexistentes, IP en 20 (401) y 21 (429) y sin reinicio por éxito, solo digests guardados y poda. `tests/unit/login-throttle.test.ts`:
+frontera de la ventana, valores documentados, 429 con `Retry-After` y `clientIp`.
