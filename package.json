@@ -18,10 +18,13 @@
     "test:watch": "vitest",
     "e2e": "playwright test",
     "e2e:db": "tsx scripts/e2e-db.ts",
+    "smoke": "node --env-file-if-exists=.env.production.local ./node_modules/@playwright/test/cli.js test -c playwright.smoke.config.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "db:migrate:prod": "node --env-file-if-exists=.env.production.local --import tsx scripts/prod.ts migrate",
     "db:studio": "drizzle-kit studio",
     "seed": "tsx scripts/seed.ts",
+    "seed:prod": "node --env-file-if-exists=.env.production.local --import tsx scripts/prod.ts seed",
     "check": "pnpm lint && pnpm typecheck && pnpm test:all",
     "prepare-images": "tsx scripts/prepare-images.ts"
   },
