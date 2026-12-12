@@ -64,6 +64,18 @@ generation=?`)— verifica la propiedad de forma atómica. La recuperación incr
 Vercel del plan real en la fase 4). `LEASE_MS = 60 s` = `maxDuration` + 30 s de margen, comprobado por prueba
 unitaria. Leases comparados con el reloj de la BD. Presupuesto previo a la transacción: 15 s.
 
+**Verificación (fase 4, 2026-12-11).** Documentación de Vercel, «Configuring Maximum Duration for Vercel Functions»
+(https://vercel.com/docs/functions/configuring-functions/duration, actualizada 2026-08-24) y «Vercel Functions
+Limits» (https://vercel.com/docs/functions/limitations): con Fluid Compute (activado por defecto), **Hobby: 300 s
+por defecto y como máximo**; Pro y Enterprise: 300 s por defecto, 800 s de máximo. En App Router la duración se
+declara con `export const maxDuration` en el `route.ts`; al superarla, Vercel termina la función con 504
+`FUNCTION_INVOCATION_TIMEOUT`. Por tanto `maxDuration = 30` es válido en Hobby (baja el límite de 300 s a 30 s) y
+`LEASE_MS = 60 s` ≥ (30 s + 30 s de margen): una petición que siga viva nunca ve vencer su lease. La guía de Next
+16.5 incluida (`route-segment-config/maxDuration.md`) confirma que la opción sigue disponible con Cache Components.
+Constantes en `src/modules/sales/application/limits.ts`; `tests/unit/limits.test.ts` comprueba la desigualdad, el
+tope de Hobby y que `/api/sales/checkout` y `/api/invoices/[id]/void` exportan el literal `30`. La anulación es de la
+fase 5: su ruta existe ya con guardia y responde 501 sin escribir nada.
+
 ## D-011 · Revalidación dentro de la transacción
 `products.version` (precio, nombre, activo, categoría, receta) y `settings.version` (IVA). La cotización previa
 es optimista; dentro de `BEGIN IMMEDIATE` se re-leen y comparan versiones. Si difieren → `CATALOG_CHANGED`
