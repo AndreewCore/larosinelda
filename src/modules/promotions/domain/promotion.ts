@@ -2,7 +2,7 @@
  * Promotions of the public site (M8). Pure: no framework, ORM or validation library.
  * The window is stored as epoch ms; the panel edits it as Ecuador days, both inclusive.
  */
-import { shopDayOf, shopDayWindow } from "@/modules/dashboard/domain/metrics";
+import { shopDayOf, shopDayWindow } from "@/shared/domain/shop-calendar";
 
 export const PROMOTION_TITLE_MAX = 80;
 export const PROMOTION_DESCRIPTION_MAX = 300;

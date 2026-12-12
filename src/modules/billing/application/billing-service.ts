@@ -1,6 +1,7 @@
 import type { InvoiceListQuery, VoidInvoiceInput } from "@/modules/billing/application/billing.dto";
 import type { InvoiceDetail, InvoiceRepository, InvoiceSummary } from "@/modules/billing/application/ports";
-import { INVOICE_PAGE_SIZE, shopDayRangeMs } from "@/modules/billing/domain/invoice";
+import { INVOICE_PAGE_SIZE } from "@/modules/billing/domain/invoice";
+import { shopDayRangeMs } from "@/shared/domain/shop-calendar";
 import type { InventoryLedger } from "@/modules/inventory/application/ports";
 import { assertTransition, INVOICE_TRANSITIONS, SALE_TRANSITIONS } from "@/modules/sales/domain/state-machines";
 import type { DbExecutor, Tx } from "@/shared/db/client";

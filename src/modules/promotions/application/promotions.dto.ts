@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { shopDayStartMs } from "@/modules/billing/domain/invoice";
+import { shopDayStartMs } from "@/shared/domain/shop-calendar";
 import { PROMOTION_DESCRIPTION_MAX, PROMOTION_TITLE_MAX } from "@/modules/promotions/domain/promotion";
 import { normalizeName } from "@/shared/text";
 

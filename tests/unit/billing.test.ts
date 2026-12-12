@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { InvoiceListQuerySchema, invoiceQueryFromParams, VoidInvoiceSchema } from "@/modules/billing/application/billing.dto";
 import { VOID_MESSAGE } from "@/modules/billing/application/billing-service";
-import { parseInvoiceNumberQuery, shopDayRangeMs, shopDayStartMs, VOID_REASON_MAX, VOID_REASON_MIN } from "@/modules/billing/domain/invoice";
+import { parseInvoiceNumberQuery, VOID_REASON_MAX, VOID_REASON_MIN } from "@/modules/billing/domain/invoice";
+import { shopDayRangeMs, shopDayStartMs } from "@/shared/domain/shop-calendar";
 import { assertTransition, INVOICE_TRANSITIONS, SALE_TRANSITIONS } from "@/modules/sales/domain/state-machines";
 
 describe("VoidInvoiceSchema (T3)", () => {
