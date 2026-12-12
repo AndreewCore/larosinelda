@@ -206,8 +206,10 @@ export function PosTerminal({ products, ivaRateBp }: { products: PosProduct[]; i
   const visible = category ? products.filter((p) => p.categoryName === category) : products;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_minmax(20rem,26rem)]">
-      <section aria-labelledby="pos-products">
+    // minmax(0, …) columns: the category tabs scroll inside their row instead of widening the page (on a phone the
+    // browser would zoom the whole till out to fit it).
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
+      <section aria-labelledby="pos-products" className="min-w-0">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="pos-products" className="text-lg font-bold">
             Productos
@@ -239,12 +241,12 @@ export function PosTerminal({ products, ivaRateBp }: { products: PosProduct[]; i
         ) : (
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
             {visible.map((p) => (
-              <li key={p.id} data-testid="pos-product" data-product={p.name}>
+              <li key={p.id} data-testid="pos-product" data-product={p.name} className="min-w-0">
                 <button
                   type="button"
                   onClick={() => setQty(p.id, (cart.get(p.id) ?? 0) + 1)}
                   aria-label={`Agregar ${p.name}`}
-                  className="w-full rounded-xl border border-border bg-card p-2 text-left transition hover:border-brand-brown-light active:translate-y-px"
+                  className="block w-full min-w-0 rounded-xl border border-border bg-card p-2 text-left transition hover:border-brand-brown-light active:translate-y-px"
                 >
                   <ProductImage src={p.imageUrl} alt={p.name} />
                   <span className="mt-2 block truncate text-sm font-semibold">{p.name}</span>
@@ -259,7 +261,7 @@ export function PosTerminal({ products, ivaRateBp }: { products: PosProduct[]; i
         )}
       </section>
 
-      <section aria-labelledby="pos-cart" className="h-fit rounded-xl border border-border bg-card p-4 lg:sticky lg:top-4">
+      <section aria-labelledby="pos-cart" className="h-fit min-w-0 rounded-xl border border-border bg-card p-4 lg:sticky lg:top-4">
         <h2 id="pos-cart" className="mb-3 text-lg font-bold">
           Carrito
         </h2>
