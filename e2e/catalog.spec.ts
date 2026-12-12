@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { goToSection } from "./support/nav";
 import { E2E_USERS } from "./support/users";
 
 // Phase 2 (M1, R5, R6): catalogue and IVA, on desktop and Pixel 7. The e2e
@@ -48,7 +49,7 @@ async function imageLoaded(scope: ReturnType<Page["locator"]>) {
 test("admin creates a product with a photo, edits its price and the POS shows it at once", async ({ page }, testInfo) => {
   const name = `Copa e2e ${testInfo.project.name} ${Date.now().toString(36)}`;
   await login(page, "admin");
-  await page.getByRole("link", { name: "Catálogo" }).click();
+  await goToSection(page, "Catálogo");
   await expect(page.getByRole("heading", { level: 1, name: "Catálogo" })).toBeVisible();
   await imageLoaded(row(page, "Copa Rosinelda")); // seeded picture served from storage
 
@@ -118,7 +119,7 @@ test("an invalid price is explained in the form and nothing is created", async (
 
 test("IVA is editable by the admin and the POS shows the new rate", async ({ page }) => {
   await login(page, "admin");
-  await page.getByRole("link", { name: "Ajustes" }).click();
+  await goToSection(page, "Ajustes");
   await expect(page.getByLabel("IVA (%)")).toHaveValue("15");
   await page.getByLabel("IVA (%)").fill("12");
   await expect(page.locator("#iva-example")).toHaveText("En una venta de $10.00, el IVA sería $1.20.");

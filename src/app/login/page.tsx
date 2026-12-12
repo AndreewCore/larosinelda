@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { BrandLogo } from "@/components/brand/brand-logo";
+import { AnimatedBrandLogo } from "@/components/brand/interaction/animated-logo";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoginForm } from "./login-form";
@@ -17,7 +17,7 @@ export default function LoginPage() {
       <div aria-hidden className="pointer-events-none absolute -right-20 -bottom-24 size-80 rounded-full bg-brand-yellow/40 blur-2xl" />
       <Card className="relative w-full max-w-sm shadow-lg">
         <CardHeader className="items-center text-center">
-          <BrandLogo width={150} preload className="mx-auto" />
+          <AnimatedBrandLogo width={150} className="mx-auto" />
           <h1 className="mt-3 text-2xl font-bold tracking-tight">Ingreso del personal</h1>
           <CardDescription>Caja y administración</CardDescription>
         </CardHeader>

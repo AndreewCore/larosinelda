@@ -164,6 +164,9 @@ se inventa antes de conocerla.
 **Consecuencias.** R11 pasa a «logo SVG + paleta oficial + micro-interacción». Cualquier color nuevo debe salir de
 estos tokens; la prueba de contraste falla si aparece un HEX fuera de la paleta en `:root`.
 
+**Actualización (fase 8, D-032).** La micro-interacción elegida por el participante es el menú lateral animado y la espiral
+animada del logo. El archivo del logo sigue intacto; `AnimatedBrandLogo` lo muestra junto a `BrandLogo`.
+
 ## D-019 · Escrituras locales `file:`: mutex por archivo y reinicio tras SQLITE_BUSY (2026-12-11)
 **Contexto (defecto real).** Con el driver local `file:` de `@libsql/client` 0.18.0 (libsql 0.5.29, las últimas
 estables), cuando una sentencia falla con `SQLITE_BUSY` la sentencia preparada **no se finaliza ni se resetea**
@@ -310,7 +313,8 @@ su lista blanca con esta justificación (público como el sitio, solo en modo `l
 `scripts/prepare-images.ts` usa `sharp` **0.35.6** (fijada sin caret), publicada el 2026-11-28 (`pnpm view sharp
 time`): supera la ventana de antigüedad mínima de 24 h (D-016) y es la misma versión que ya instala Next como
 dependencia opcional, así que el lockfile no añade binarios nuevos. Solo `devDependencies`: la app no transforma
-imágenes en tiempo de ejecución. El script necesita el comando `unzip` del sistema; extrae solo las entradas
+imágenes en tiempo de ejecución. **Actualización (fase 8, D-032):** pasa a `dependencies` porque las subidas se decodifican
+en el servidor. El script necesita el comando `unzip` del sistema; extrae solo las entradas
 elegidas a un directorio temporal del sistema (fuera del repositorio) y lo borra al terminar.
 
 ## D-024 · Inventario y recetas de la fase 3 (2026-12-11)
@@ -630,7 +634,8 @@ fallo inyectado, idempotencia y concurrencia en local).
 - **Diseño.** Identidad de D-018: solo los 7 HEX y Open Sans; precio en marrón sobre amarillo, promociones sobre celeste
   con texto marrón, botones rojos con texto blanco (AA, `brand-usage.test.ts` recorre también los componentes nuevos).
   Responsive verificado en escritorio y Pixel 7 sin desplazamiento horizontal (e2e).
-- **Riesgos conocidos de imágenes** (se tratan en la fase 8, endurecimiento y pruebas; esta fase no los implementa):
+- **Riesgos conocidos de imágenes** (se tratan en la fase 8, endurecimiento y pruebas; esta fase no los implementa; ver
+  D-032: `owns()` y la decodificación quedan resueltos, los huérfanos siguen en la fase 10):
   - no se borra nada de Blob: quedan objetos huérfanos al abandonar el formulario después de subir, si falla el guardado,
     al reemplazar una imagen y al quitarla. Es el mismo patrón del catálogo desde la fase 2;
   - mitigación futura (fase 10): un script de limpieza con *dry-run* por defecto que liste `site/uploads/` y
@@ -644,3 +649,74 @@ fallo inyectado, idempotencia y concurrencia en local).
   `assets/images/sites/portada/principal-{1600,480}.webp` (ver arriba).
 - **Desviaciones.** El pedido mencionaba un interruptor `SITE_INDEXING` y un sitemap condicional; la instrucción posterior
   del participante los retiró. La micro-interacción del Vibe Pack queda para la fase 8.
+
+## D-032 · Vibe Pack, pulido y endurecimiento de imágenes de la fase 8 (2026-12-12)
+**Micro-interacción (R11), elegida por el participante.** Dos piezas en `src/components/brand/interaction/`, con los
+tokens de D-018 y sin colores nuevos:
+- **Menú lateral animado** (`nav-drawer.tsx`): en celular (< 640 px) la navegación del sitio público y de `/admin` y `/pos`
+  pasa a un panel que entra deslizándose desde la derecha sobre un velo marrón translúcido. Se construye sobre `Dialog` de
+  `radix-ui` (ya instalado con shadcn): foco atrapado mientras está abierto y devuelto al botón al cerrar, Esc y la
+  pulsación fuera lo cierran, el botón expone `aria-expanded` y `aria-controls` y el panel es un `dialog` con nombre
+  «Menú». Seguir un enlace lo cierra. Enlaces de 48 px; la sección actual en amarillo con texto marrón. En escritorio los
+  enlaces siguen en la barra (el drawer no encaja mejor con 2 u 8 enlaces que caben).
+- **Cono del logo** (`animated-logo.tsx` + `globals.css`): la espiral «se sirve» una vez al cargar (crece desde la base) y
+  se balancea al pasar el cursor, al enfocar su enlace o al tocarla. Sin tocar `public/brand/rosinelda-logo.svg` (conserva
+  su C2PA): un `<svg>` apila dos referencias al mismo archivo, el logo con la espiral enmascarada y la espiral sola recortada
+  por un polígono medido sobre sus trazados de color, con margen bajo las letras (y ≈ 516) y sobre la banda «desde 1988»
+  (y ≈ 1600). En reposo componen el original exacto (comprobado con capturas). Solo `transform` dentro del SVG, con ancho y
+  alto fijos: no hay saltos de layout (el e2e compara las cajas del logo y del título durante la animación). Se usa en las
+  cabeceras del sitio y del personal y en el login; el ticket impreso sigue con `<BrandLogo/>` estático. D-018 pasa a
+  tener dos componentes que muestran el logo: `BrandLogo` (estático) y `AnimatedBrandLogo`.
+- **`prefers-reduced-motion`**: la espiral y el drawer no se animan (el drawer aparece y desaparece al instante). El e2e
+  detectó que `motion-reduce:animate-none` perdía contra los selectores `data-[state]` del drawer; se marca `!important`.
+- Sin modo oscuro: D-018 no define colores oscuros.
+
+**Topes de imagen.** Además de la firma y los 4 MB, `decodeImage()` (`src/shared/images/image-decode.ts`) lee la cabecera
+con `sharp` y después decodifica todos los píxeles (`stats()` con `failOn: "error"`); un archivo con firma válida pero
+truncado o dañado, o cuyo formato real no coincide con su firma, es 422 `IMAGE_CORRUPT`. **Tope: 8000 px por lado y 40 MP**
+(`IMAGE_DIMENSIONS_TOO_LARGE`, 422, con las medidas en el mensaje), comprobado con la cabecera **antes** de decodificar, de
+modo que un PNG de pocos cientos de KB que declara 6400 × 6400 no llega a expandirse en memoria. Por qué esos valores: las
+fotos de celular habituales (12 MP, 4032 × 3024; 24 MP) pasan; la web solo usa 480 y 1600 px; 40 MP en RGBA son ~160 MB en
+el peor caso, holgado para una función de Vercel; y una imagen de más de 40 MP casi nunca cabe en 4 MB salvo que sea un
+caso patológico (color plano, bomba de descompresión). `limitInputPixels` repite el tope en el decodificador.
+- **`sharp` pasa a `dependencies`** (antes solo de desarrollo, D-023): ahora se usa en tiempo de ejecución. Misma versión
+  fijada (0.35.6, la que ya instala Next), sin binarios nuevos en el lockfile.
+
+**`VercelBlobStorage.owns()`.** Acepta solo `https://<id>.public.blob.vercel-storage.com/<ruta>` del almacén propio, no
+cualquier `*.public.blob.vercel-storage.com`. El host sale de **`BLOB_STORE_ID`**, la variable pública que el propio SDK
+`@vercel/blob` usa para OIDC (el id del almacén es el primer segmento de cada URL pública, no es secreto; admite el prefijo
+`store_`), o, si falta, de la URL que devuelve el primer `put()`. **No se lee ni se analiza el token.** Si `BLOB_STORE_ID`
+nombra otro almacén distinto del que devuelve `put()`, la subida falla (`BlobStoreMismatchError`) en vez de guardar URL que
+luego se rechazarían. En Vercel producción el servidor **no arranca** sin un `BLOB_STORE_ID` válido (igual que sin token,
+D-022): sin él, guardar el formulario del sitio con la portada sembrada daría 422 por «imagen ajena». Pasar `BLOB_STORE_ID`
+con token no cambia la autenticación del SDK (con `token` explícito usa el token; comprobado en `resolveBlobAuth`). Las URL
+ya sembradas del almacén propio siguen siendo válidas con su id. Acción para la fase 9: añadir `BLOB_STORE_ID` en Vercel
+(el valor se copia del host de cualquier URL de `catalog/seed/`). Los huérfanos en Blob siguen en la fase 10 (D-031); no se
+borra nada.
+
+**Pulido (R10, T3).**
+- Responsive: el e2e recorre todas las pantallas en escritorio y Pixel 7 sin desplazamiento horizontal. Encontró
+  `/admin/catalogo` desbordando 9 px en Pixel 7 (los ítems del grid sin `min-w-0`), corregido.
+- `error.tsx` raíz (sitio público y login, mensaje para visitantes con «Reintentar»), `global-error.tsx` (si falla el
+  layout raíz; colores escritos con los HEX de D-018 porque no carga `globals.css`) y `not-found.tsx` en español. `/admin` y
+  `/pos` ya tenían `loading.tsx` y `error.tsx`, que cubren sus subpáginas; el sitio y el login tienen su `<Suspense>` con
+  esqueleto.
+- **axe** (`@axe-core/playwright` 4.14.1, publicado el 2026-11-24, fuera de la ventana de D-016, fijado sin caret): vale la
+  pena porque comprueba en el build real contraste, nombres accesibles, roles y estructura de listas, lo que las pruebas de
+  contraste por tokens no ven. Reglas WCAG 2.0/2.1 A y AA en `/`, `/login`, `/admin`, `/admin/catalogo`,
+  `/admin/catalogo/nuevo`, `/admin/inventario`, `/admin/facturas`, `/admin/sitio` y `/pos`, con movimiento reducido para
+  analizar la página asentada. Encontró dos problemas reales, corregidos: la lista de contacto (`<dl>` con un `div` extra
+  entre el grupo y `dt`/`dd`, regla `dlitem`) y las tarjetas de la caja, cuyo nombre «Agregar <producto>» no contenía el
+  texto visible (WCAG 2.5.3). La tarjeta es ahora un contenedor con el contenido visible y un botón transparente que la
+  cubre entera (mismo objetivo táctil y mismo nombre); la foto dentro de ella es decorativa (`ProductImage decorative`).
+
+**Pruebas existentes modificadas** (ninguna se debilita):
+- `e2e/catalog.spec.ts`, `e2e/inventory.spec.ts`, `e2e/site.spec.ts`: los 6 clics en enlaces de la cabecera usan
+  `goToSection()` (`e2e/support/nav.ts`), que abre el drawer en celular; en escritorio busca el enlace dentro de la
+  navegación «Secciones».
+- `tests/integration/catalog.test.ts` y `tests/integration/site.test.ts`: el `PNG` de prueba pasa de una firma con 3 bytes
+  basura a un PNG real de 1 × 1 (ahora las subidas se decodifican).
+- `tests/unit/images.test.ts`: la prueba de `owns()` crea el adaptador con su id de almacén y comprueba además que otro
+  almacén se rechaza.
+
+**Borrados.** Ninguno.

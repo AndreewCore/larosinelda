@@ -231,18 +231,27 @@ rollback. `COMMIT` ambiguo → se relee la factura, sin reintento a ciegas. El n
   `src/instrumentation.ts` hace fallar el arranque. Desarrollo local: Blob si hay token, si no `LocalDevStorage` en
   `public/uploads/` (ignorado por git), con respaldo `GET /uploads/[...path]` para lo subido tras `next start`.
   Pruebas: `FakeImageStorage` (en memoria, puede fallar a demanda).
-- Subidas (`POST /api/catalog/images`): firma de bytes JPEG/PNG/WebP y ≤ 4 MB (`shared/images/image-file.ts`); la
-  longitud declarada se comprueba antes de leer el cuerpo.
+- Subidas (`POST /api/catalog/images`, `POST /api/site/images`): firma de bytes JPEG/PNG/WebP y ≤ 4 MB
+  (`shared/images/image-file.ts`); la longitud declarada se comprueba antes de leer el cuerpo. Desde la fase 8 (D-032)
+  `storeUploadedImage()` además decodifica con `sharp` (`shared/images/image-decode.ts`): cabecera, tope de 8000 px por lado
+  y 40 MP antes de decodificar, y decodificación completa; archivo dañado o enorme → 422 sin guardar nada.
+- `VercelBlobStorage.owns()` solo acepta URL https del almacén propio: host `<BLOB_STORE_ID>.public.blob.vercel-storage.com`
+  (o el que devuelva el primer `put()`), sin leer el token. En Vercel producción el arranque exige `BLOB_STORE_ID` (D-032).
 - Tema (D-018): los 7 colores oficiales de la guía como `--brand-*` en `src/app/globals.css` (espejo en
   `src/components/brand/tokens.ts`) mapeados a los tokens de shadcn; contraste AA comprobado por
   `tests/unit/brand-contrast.test.ts`. Tipografía Open Sans (`next/font/google`); Myriad Pro no se publica.
-- Logo: `public/brand/rosinelda-logo.svg` mostrado solo por `<BrandLogo/>` (`src/components/brand/brand-logo.tsx`).
+- Logo: `public/brand/rosinelda-logo.svg`, intacto, mostrado solo por `<BrandLogo/>` (estático, `src/components/brand/brand-logo.tsx`;
+  el ticket impreso) y `<AnimatedBrandLogo/>` (cabeceras y login, fase 8).
 - Sitio público (fase 7, D-031): la portada sembrada son los círculos de productos de la portada del cliente
   (`sites/productos`, WebP con transparencia, por `ImageStorage`); las frutas de la misma composición son decoración de la
   plantilla en `public/brand/decor/frutas.webp`; `icon.png` y `apple-icon.png` salen del logo de perfil. Las tres capas las
   genera `prepare-images` (tipos `site`, `decor`, `icon`). Las subidas del panel del sitio van a `site/uploads/` con
   `storeUploadedImage()`, la misma validación por bytes del catálogo.
-- Micro-interacción del Vibe Pack: pendiente en `src/components/brand/interaction/` (fase 8).
+- Micro-interacción del Vibe Pack (fase 8, D-032) en `src/components/brand/interaction/`: menú lateral animado (`NavDrawer`,
+  Radix `Dialog`) para la navegación en celular del sitio y de `/admin` y `/pos`, y espiral del cono animada
+  (`AnimatedBrandLogo`, dos capas del SVG oficial con `transform`). Ambas sin animación con `prefers-reduced-motion`.
+- Estados de carga y error: `loading.tsx` y `error.tsx` en `/admin` y `/pos` (cubren sus subpáginas); `error.tsx`,
+  `global-error.tsx` y `not-found.tsx` en la raíz para el sitio y el login (fase 8).
 
 ## 13. SEO (fase 7, D-031)
 - Noindex siempre, sin interruptor: `src/shared/seo.ts` es la única fuente. `metadata.robots` `noindex, nofollow` en el

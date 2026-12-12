@@ -4,6 +4,7 @@ import type { InventoryLedger, InventoryRepository } from "@/modules/inventory/a
 import { explodeRecipe, findShortages, type Consumption, type Shortage } from "@/modules/inventory/domain/stock";
 import { LEASE_MS, PRE_TX_BUDGET_MS } from "@/modules/sales/application/limits";
 import type { CatalogProduct, CheckoutFailureCode, CheckoutStore, OperationRow } from "@/modules/sales/application/ports";
+import { isLeaseExpired } from "@/modules/sales/domain/lease";
 import { formatInvoiceNumber } from "@/modules/sales/domain/invoice-number";
 import { checkoutFingerprint, normalizeCheckout, OrderLineError, type CheckoutRequest, type NormalizedCheckout } from "@/modules/sales/domain/normalize";
 import { METHOD_LABEL, simulatePayment, TEST_CARDS, type DeclineCode, type PaymentInput } from "@/modules/sales/domain/payment";
@@ -160,7 +161,7 @@ export class CheckoutService {
     if (isTerminal(op.state)) return replay(op);
     const store = this.deps.store(this.deps.db);
     const now = await store.now();
-    if (op.leaseExpiresAtMs >= now) return inProgress(op.leaseExpiresAtMs - now);
+    if (!isLeaseExpired(op.leaseExpiresAtMs, now)) return inProgress(op.leaseExpiresAtMs - now);
 
     const generation = await store.takeOver(op.id, op.generation, LEASE_MS);
     if (generation === null) return this.current(op.id);

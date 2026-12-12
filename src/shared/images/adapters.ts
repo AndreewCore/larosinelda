@@ -3,11 +3,43 @@ import { dirname, join } from "node:path";
 import { put } from "@vercel/blob";
 import { assertSafePathname, type ImageStorage } from "./image-storage";
 
-/** Public Vercel Blob store (production and any environment with a token). */
+/**
+ * Host of a public Blob store from its id (`BLOB_STORE_ID`, with or without
+ * the `store_` prefix), or null if the id is malformed. The id is public: it is
+ * the first label of every URL the store serves (D-032).
+ */
+export function blobStoreHost(storeId: string | undefined): string | null {
+  const id = storeId?.trim().toLowerCase().replace(/^store_/, "");
+  return id && /^[a-z0-9]+$/.test(id) ? `${id}.public.blob.vercel-storage.com` : null;
+}
+
+/** Whether `url` is an https URL on exactly `host`, with a path. */
+function isUrlOnHost(url: string, host: string | null): boolean {
+  if (host === null) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && parsed.hostname === host && parsed.pathname.length > 1;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Public Vercel Blob store (production and any environment with a token).
+ * Only URLs of this project's own store are accepted (D-032): its host comes
+ * from `BLOB_STORE_ID` or, failing that, from the URL the first `put()`
+ * returns. The token is never parsed for it.
+ */
 export class VercelBlobStorage implements ImageStorage {
   readonly kind = "vercel-blob";
+  private host: string | null;
 
-  constructor(private readonly token: string) {}
+  constructor(
+    private readonly token: string,
+    storeId?: string,
+  ) {
+    this.host = blobStoreHost(storeId);
+  }
 
   async put({ pathname, data, contentType }: { pathname: string; data: Uint8Array; contentType: string }) {
     assertSafePathname(pathname);
@@ -20,16 +52,23 @@ export class VercelBlobStorage implements ImageStorage {
       addRandomSuffix: false,
       allowOverwrite: true,
     });
+    const host = new URL(blob.url).hostname;
+    // A store id that names another store would make every saved URL "foreign"; fail loudly instead.
+    if (this.host !== null && this.host !== host) throw new BlobStoreMismatchError();
+    this.host = host;
     return { url: blob.url };
   }
 
   owns(url: string): boolean {
-    try {
-      const { protocol, hostname } = new URL(url);
-      return protocol === "https:" && hostname.endsWith(".public.blob.vercel-storage.com");
-    } catch {
-      return false;
-    }
+    return isUrlOnHost(url, this.host);
+  }
+}
+
+/** BLOB_STORE_ID names a different store than the one the token writes to. */
+export class BlobStoreMismatchError extends Error {
+  constructor() {
+    super("BLOB_STORE_ID does not match the store of BLOB_READ_WRITE_TOKEN (D-032).");
+    this.name = "BlobStoreMismatchError";
   }
 }
 

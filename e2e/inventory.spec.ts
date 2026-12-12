@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { goToSection } from "./support/nav";
 import { E2E_USERS } from "./support/users";
 
 // Phase 3 (M5): inventory and recipes, on desktop and Pixel 7. The e2e
@@ -60,7 +61,7 @@ async function registerEntry(page: Page, quantity: string, reason: string) {
 test("admin registers an entry and sees it at the top of the history", async ({ page }, testInfo) => {
   const name = unique("Manjar e2e", testInfo.project.name);
   await login(page, "admin");
-  await page.getByRole("link", { name: "Inventario" }).click();
+  await goToSection(page, "Inventario");
   await expect(page.getByRole("heading", { level: 1, name: "Inventario" })).toBeVisible();
   await expect(page.locator('[data-testid="supply-row"][data-supply="Hielo"]')).toBeVisible(); // seeded
 
@@ -105,7 +106,7 @@ test("the low-stock alert appears on the panel when a supply reaches its minimum
   await page.getByRole("button", { name: "Guardar cambios" }).click();
   await expect(page.getByTestId("low-stock-badge").filter({ visible: true })).toBeVisible();
 
-  await page.getByRole("link", { name: "Panel" }).click();
+  await goToSection(page, "Panel");
   const item = lowItem(page, name);
   await expect(item).toBeVisible();
   await expect(item).toContainText("20 u. (mínimo 20 u.)");

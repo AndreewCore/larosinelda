@@ -93,9 +93,10 @@ describe("image storage adapters", () => {
     await expect(fake.put({ pathname: "x/z.webp", data: WEBP, contentType: "image/webp" })).rejects.toThrow("network down");
   });
 
-  it("VercelBlobStorage only owns public Blob URLs over https", () => {
-    const blob = new VercelBlobStorage("t");
+  it("VercelBlobStorage only owns public Blob URLs of its own store, over https", () => {
+    const blob = new VercelBlobStorage("t", "abc123");
     expect(blob.owns("https://abc123.public.blob.vercel-storage.com/catalog/x.webp")).toBe(true);
+    expect(blob.owns("https://other9.public.blob.vercel-storage.com/catalog/x.webp")).toBe(false);
     expect(blob.owns("http://abc123.public.blob.vercel-storage.com/catalog/x.webp")).toBe(false);
     expect(blob.owns("https://public.blob.vercel-storage.com.evil.test/x")).toBe(false);
     expect(blob.owns("no es url")).toBe(false);
