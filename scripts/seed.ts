@@ -5,7 +5,7 @@ import { createDatabase } from "@/shared/db/client";
 import { createImageStorage } from "@/shared/images/config";
 
 /**
- * `pnpm seed`: demo users, initial settings, the catalogue with its
+ * `pnpm seed`: demo users, initial settings, the shop's public information, the catalogue with its
  * pictures and the demo supplies and recipes, from TURSO_DATABASE_URL, SEED_* and BLOB_READ_WRITE_TOKEN in
  * `.env`. Safe to run again. Do not run it while `pnpm dev` is open on the
  * same local file (D-019).
@@ -28,6 +28,7 @@ async function main(): Promise<void> {
     // Never print passwords: only what was created.
     console.log(`users created: ${result.usersCreated.length ? result.usersCreated.join(", ") : "none (already present)"}`);
     console.log(`settings: ${result.settingsCreated ? "created (IVA 15 %)" : "already present"}`);
+    console.log(`shop info: ${result.shopInfoCreated ? "created" : "already present"}`);
     console.log(`invoice sequence: ${result.invoiceSequenceCreated ? "created" : "already present"}`);
     console.log(
       `catalogue: ${result.categoriesCreated} categories and ${result.productsCreated} products created, ` +

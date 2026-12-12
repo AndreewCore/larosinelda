@@ -17,6 +17,10 @@ import { CheckoutService, type CheckoutServiceDeps } from "@/modules/sales/appli
 import { DrizzleCheckoutStore } from "@/modules/sales/infrastructure/drizzle-checkout-store";
 import { DrizzleInventoryLedger } from "@/modules/inventory/infrastructure/drizzle-inventory-ledger";
 import { DrizzleInventoryRepository } from "@/modules/inventory/infrastructure/drizzle-inventory-repository";
+import { PromotionsService } from "@/modules/promotions/application/promotions-service";
+import { DrizzlePromotionRepository } from "@/modules/promotions/infrastructure/drizzle-promotion-repository";
+import { SiteService } from "@/modules/site/application/site-service";
+import { DrizzleShopInfoRepository } from "@/modules/site/infrastructure/drizzle-shop-info-repository";
 import { SettingsService } from "@/modules/settings/application/settings-service";
 import { DrizzleSettingsRepository } from "@/modules/settings/infrastructure/drizzle-settings-repository";
 import { getDatabase, type Database } from "@/shared/db/client";
@@ -59,11 +63,22 @@ export function createContainer(
     clock: systemClock,
     ...checkoutHooks,
   });
+  const catalog = new CatalogService({ db, uow, images, repository: (executor) => new DrizzleCatalogRepository(executor) });
+  const promotions = new PromotionsService({ db, uow, images, repository: (executor) => new DrizzlePromotionRepository(executor) });
   return {
     db,
     uow,
     images,
-    catalog: new CatalogService({ db, uow, images, repository: (executor) => new DrizzleCatalogRepository(executor) }),
+    catalog,
+    promotions,
+    site: new SiteService({
+      db,
+      uow,
+      images,
+      repository: (executor) => new DrizzleShopInfoRepository(executor),
+      sellableProducts: () => catalog.listProducts("sellable"),
+      livePromotions: () => promotions.listLive(),
+    }),
     inventory,
     checkout,
     dashboard: new DashboardService({

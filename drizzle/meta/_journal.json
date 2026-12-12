@@ -22,6 +22,13 @@
       "when": 1797031665283,
       "tag": "0002_supplies_version",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797052916739,
+      "tag": "0003_shop_info_city",
+      "breakpoints": true
     }
   ]
 }

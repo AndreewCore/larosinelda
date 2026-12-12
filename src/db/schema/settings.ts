@@ -29,6 +29,8 @@ export const shopInfo = sqliteTable(
     tagline: text("tagline"),
     about: text("about"),
     address: text("address"),
+    /** City shown on the site and in the JSON-LD address (D-031); separate from the street address. */
+    city: text("city"),
     phone: text("phone"),
     whatsapp: text("whatsapp"),
     email: text("email"),

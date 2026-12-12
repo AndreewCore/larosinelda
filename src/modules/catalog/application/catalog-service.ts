@@ -10,8 +10,7 @@ import { bumpsVersion, changedFields, type ProductFields } from "@/modules/catal
 import type { DbExecutor, Tx } from "@/shared/db/client";
 import type { UnitOfWork } from "@/shared/db/uow";
 import { ConflictError, NotFoundError, UnprocessableError, ValidationError } from "@/shared/errors";
-import { checkImageFile } from "@/shared/images/image-file";
-import type { ImageStorage } from "@/shared/images/image-storage";
+import { storeUploadedImage, type ImageStorage } from "@/shared/images/image-storage";
 import { slugify } from "@/shared/text";
 
 export type CatalogServiceDeps = {
@@ -128,10 +127,7 @@ export class CatalogService {
    * Nothing touches the database: the URL is saved when the product is.
    */
   async uploadImage(data: Uint8Array): Promise<{ url: string }> {
-    const check = checkImageFile(data);
-    if (!check.ok) throw new UnprocessableError(check.code, check.message);
-    const id = (this.deps.newId ?? (() => crypto.randomUUID()))();
-    return this.deps.images.put({ pathname: `catalog/uploads/${id}.${check.extension}`, data, contentType: check.contentType });
+    return storeUploadedImage(this.deps.images, data, "catalog/uploads", this.deps.newId);
   }
 
   /** Only URLs of our own image storage may be saved (R6, R7: no third-party hosts). */
