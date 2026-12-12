@@ -45,7 +45,8 @@ async function SiteAdmin() {
       </div>
       <Card className="max-w-3xl">
         <CardContent>
-          <ShopInfoForm key={info.updatedAt} info={info} />
+          {/* No key on updatedAt: a remount after saving would drop the confirmation; the new token arrives as a prop. */}
+          <ShopInfoForm info={info} />
         </CardContent>
       </Card>
     </>
