@@ -70,7 +70,7 @@ async function CatalogAdmin() {
             </div>
             <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {group.products.map((p) => (
-                <li key={p.id} data-testid="product-row" data-product={p.name} className="flex gap-3 rounded-xl border border-border bg-card p-3">
+                <li key={p.id} data-testid="product-row" data-product={p.name} className="flex min-w-0 gap-3 rounded-xl border border-border bg-card p-3">
                   <ProductImage src={p.imageUrl} alt={p.name} className="w-24 shrink-0" sizes="96px" />
                   <div className="flex min-w-0 flex-1 flex-col">
                     <p className="truncate font-semibold">{p.name}</p>
