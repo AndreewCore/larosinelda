@@ -21,6 +21,11 @@ La fase 5 (facturación y anulación) usa este esquema **sin migraciones nuevas*
 y la forma de `VOID_RETURN`. Reglas de escritura (D-029): la anulación cambia solo esos campos, guardada por el estado
 actual; el `VOID_RETURN` repite insumo, venta, ítem y cantidad de su `SALE_OUT`; `invoice_sequence` no cambia.
 
+La fase 6 (panel) usa este esquema **sin migraciones nuevas** (D-030): los agregados del día usan
+`sales_status_created_idx (status, created_at)`, las uniones por `sale_id` sus índices/únicos existentes y la lista de
+cobros vencidos `checkout_operations_state_lease_idx`. El cierre «interrumpida» escribe lo mismo que la recuperación de la
+fase 4 (`generation`, estado y resultado de la operación; intentos `PENDING` → `CHECKOUT_FAILED/INTERRUPTED`).
+
 ### Diferencias del esquema real respecto al diseño
 - `customers.id_type IN ('CEDULA','RUC')` con formato: cédula 10 dígitos, RUC 13 (ficticios).
 - `sales`: `discount_type`/`discount_value` (descuento de la venta). `invoices`: `sequence_value`,

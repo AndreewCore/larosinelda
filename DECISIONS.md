@@ -486,3 +486,45 @@ fallo inyectado, idempotencia y concurrencia en local).
 - **Sin migraciones.** El esquema de la fase 1 ya tenía los campos de anulación y sus `CHECK`.
 - **Pruebas.** `assertLedgerConsistent` ahora también comprueba que cada `VOID_RETURN` refleja a su `SALE_OUT` de una venta
   `VOIDED` y que las ventas anuladas quedan revertidas por completo (TEST_PLAN §16 ya lo pedía).
+
+## D-030 · Panel (M6) y cierre de cobros interrumpidos de la fase 6 (2026-12-11)
+**Decisión.**
+- **Módulo `dashboard`** (ARCHITECTURE §1): dominio puro (`metrics.ts`: día de Ecuador de un instante, ventana del día,
+  las tres formas de pago en orden fijo), puerto `DashboardRepository`, `DashboardService` y `DrizzleDashboardRepository`.
+  Solo lee; la única escritura es el cierre, que delega en `CheckoutService.recover()`.
+- **Qué cuenta (M6).** Solo ventas `COMPLETED` cuyo `sales.created_at` cae en el día de Ecuador elegido (UTC−5 fijo,
+  ventana semiabierta `[00:00, 24:00)`, como los filtros de D-029). Las anuladas quedan fuera de todos los totales y se
+  muestran aparte («Anuladas (fuera del total)»); los intentos `REJECTED` y `CHECKOUT_FAILED` no tienen venta, así que no
+  pueden entrar. Una venta anulada otro día deja de contar en su día de venta: el panel describe el estado actual.
+- **Fórmulas, todas en SQL y en centavos enteros** (sin traer filas a JS):
+  - ventas del día: `count(*)` y `sum(total_cents)` de las `COMPLETED` (IVA incluido) + `count(*)` de las `VOIDED`;
+  - total por forma de pago: `sales` `COMPLETED` `JOIN payment_attempts ON sale_id = sales.id AND status = 'APPROVED'`
+    agrupado por método (ARCHITECTURE §8). `payment_attempts.sale_id` es único y solo existe en `APPROVED`, así que cada
+    venta suma una sola vez y la suma de los métodos es el total del día; los métodos sin ventas se muestran en 0;
+  - más vendidos: top 5 por unidades y top 5 por importe desde los snapshots de `sale_items` de ventas `COMPLETED`.
+    **Importe = `sum(line_total_cents)`**: la línea con el descuento del pedido ya repartido (D-028) y **sin IVA**, porque
+    el IVA se calcula sobre la venta y no por producto. Empates: unidades → importe → `product_id` ascendente (y al revés
+    para el top por importe), así el orden es determinista. El nombre y la categoría salen del snapshot más reciente del
+    día (un producto renombrado a media jornada es una sola fila).
+- **Índices.** No hace falta migración: `sales_status_created_idx (status, created_at)` sirve el filtro del día, los
+  `UNIQUE`/índices de `sale_items.sale_id` y `payment_attempts.sale_id` sirven las uniones, y
+  `checkout_operations_state_lease_idx (state, lease_expires_at_ms)` la lista de vencidas.
+- **«Hoy»** se toma del reloj de la BD (`unixepoch('subsec')`), el mismo que fecha las ventas; así la página no lee
+  `Date.now()` durante el prerender (D-025). Selector de día: formulario GET `?day=AAAA-MM-DD` validado con Zod (fecha
+  inexistente → aviso en la pantalla y 422 en la API), con enlace «Hoy». `GET /api/dashboard?day=` (`dashboard.read`).
+- **Stock bajo.** Se reutiliza `InventoryService.lowStock()` y `<LowStockAlert/>` de la fase 3 sin cambios.
+- **Cierre de cobros interrumpidos (T8, pendiente de D-028).** El panel lista hasta 50 operaciones `PROCESSING` con
+  `lease_expires_at_ms < ahora` (reloj de la BD, misma condición que la toma de control de §6), con cajero, hora y su
+  último intento. «Cerrar como interrumpida» pide una segunda pulsación de confirmación y llama a
+  `POST /api/sales/operations/:id/interrupt` (`requirePermission("operations.recover")`, solo administrador; ya estaba en
+  la matriz de D-020). `DashboardService.closeInterrupted()` lee la operación (no existe → 404; ya terminal → 409
+  `OPERATION_ALREADY_CLOSED`) y llama a `recover()`: toma de control con `generation + 1`, intentos `PENDING` de
+  generaciones anteriores → `CHECKOUT_FAILED/INTERRUPTED`, operación → `FAILED` 409 `INTERRUPTED`, sin re-ejecutar. Si
+  `recover()` responde `IN_PROGRESS` (lease vigente) → 409 `LEASE_ACTIVE` sin escribir. Si otra petición terminó la
+  operación entre la lectura y la toma de control, se informa 409 `OPERATION_ALREADY_CLOSED`, nunca un éxito falso.
+  Texto (T13): «No se registró ninguna venta ni se realizó ningún cobro».
+- **Desviaciones.** La ruta se llama `/api/sales/operations/:id/interrupt` (los documentos no la nombraban). El panel
+  conserva debajo la tarjeta de sesión y permisos de la fase 1. Los gráficos por hora y por sabor del anexo quedan para la
+  fase 10.
+- **Borrado.** `src/components/catalog/sellable-products.tsx` (sin uso desde la fase 4, D-028) se borró con el OK del
+  participante, en un commit propio.

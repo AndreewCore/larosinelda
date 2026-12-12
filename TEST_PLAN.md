@@ -152,6 +152,27 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
   historial del insumo, la factura aparece anulada para ambos roles y una segunda anulación da 409. El cajero recibe 403
   por `fetch` y «Acceso denegado» en `/admin/facturas`, con la factura intacta.
 
+## Fase 6 (panel y cobros interrumpidos)
+- Unitarias: `dashboard.test.ts` (día de Ecuador de un instante en los bordes de medianoche, fin de año y 29 de febrero;
+  ventana de 24 h; las tres formas de pago en orden con ceros; DTO `?day=` con fechas inexistentes o mal escritas; la
+  política: solo el administrador tiene `dashboard.read` y `operations.recover`). `route-guards.test.ts` cubre las dos rutas
+  nuevas.
+- Integración: `dashboard.test.ts` sobre los `route.ts` reales (panel, cierre, checkout y anulación). Escenario sembrado con
+  ventas `COMPLETED` en efectivo, tarjeta demo y transferencia (con descuento % y $), una venta anulada, un intento
+  `REJECTED`, un `CHECKOUT_FAILED` (fallo inyectado tras la factura) y ventas a las 00:00:00.000 y 23:59:59.999 del día y
+  1 ms fuera por cada lado: ventas, total, anuladas, total por método y los dos top coinciden exactamente con un recuento
+  hecho en la prueba en JS desde las filas crudas (sin SQL agregado ni código del módulo), y el recuento se fija además con
+  valores concretos. Día vacío con ceros; «hoy» por defecto; anular saca la venta de totales, método y top. Top con
+  empates (unidades iguales → importe; unidades e importe iguales → id), límite de 5 y producto renombrado a media jornada.
+  Stock bajo igual a la alerta de la fase 3 (en el mínimo sí, uno por encima no). Cierre: solo se listan las vencidas; cerrar
+  una → `generation` 2, `FAILED/INTERRUPTED`, intento `CHECKOUT_FAILED/INTERRUPTED` de la generación 1, sin venta; repetir →
+  409 `OPERATION_ALREADY_CLOSED` sin cambios; lease vigente → 409 `LEASE_ACTIVE` sin cambios; cajero 403 y anónimo 401 sin
+  escribir; 404 y operación `COMPLETED` → 409. `assertLedgerConsistent` tras cada prueba.
+- E2E (`e2e/dashboard.spec.ts`, desktop y Pixel 7): vender por transferencia en la caja → el panel suma 1 venta y $5.75 en
+  el total y en «Transferencia» → anularla desde la factura → vuelve a las cifras previas y cuenta 1 anulada; la API coincide
+  con la pantalla; el panel cabe en la pantalla sin desplazamiento horizontal, muestra todos los bloques y cambia de día
+  (con aviso ante una fecha inexistente); el cajero ve «Acceso denegado» y recibe 403 en `/api/dashboard` y en el cierre.
+
 ## E2E críticos
 1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).
 2. Venta completa en efectivo → factura → stock descontado → panel actualizado.
@@ -217,3 +238,9 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-11 | 5 | `pnpm test:turso-dev` | ✅ 5/5 contra larosinelda-dev (tabla `_probe_` creada y borrada; sin migrar ni sembrar) |
 | 2026-12-11 | 5 | `pnpm build` | ✅ exit 0, sin errores registrados |
 | 2026-12-11 | 5 | `pnpm e2e` | ✅ 56/56 (28 pruebas × desktop y Pixel 7; nuevo: invoices.spec) |
+| 2026-12-11 | 6 | `pnpm lint` | ✅ exit 0 |
+| 2026-12-11 | 6 | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-11 | 6 | `pnpm test` | ✅ 417/417 (20 archivos; nuevo: dashboard; `route-guards` cubre las rutas nuevas) |
+| 2026-12-11 | 6 | `pnpm test:int` | ✅ 296/296 (15 archivos; nuevo: dashboard) |
+| 2026-12-11 | 6 | `pnpm build` | ✅ exit 0, sin errores registrados |
+| 2026-12-11 | 6 | `pnpm e2e` | ✅ 62/62 (31 pruebas × desktop y Pixel 7; nuevo: dashboard.spec). Una primera ejecución falló en Pixel 7: el panel desbordaba 66 px por los nombres largos del top; corregido con `min-w-0` en los elementos del grid |
