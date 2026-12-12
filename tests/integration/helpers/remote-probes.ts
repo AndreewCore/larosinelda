@@ -157,6 +157,7 @@ export function defineRemoteProbes(title: string, connect: () => Promise<RemoteT
       const error = await new UnitOfWork(faultyDb()).write(async (tx) => {
         runs++;
         await insert(tx, 1);
+        return "first run";
       }, { sleep: noWait, verifyCommitted: async () => { verified++; return (await count()) === 1 ? "found" : undefined; } }).catch((e: unknown) => e);
       expect(error).toBeInstanceOf(CommitAmbiguousError);
       expect(runs).toBe(1);
