@@ -202,6 +202,46 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
   un `finally`); el cajero ve «Acceso denegado» en las tres pantallas y recibe 403 en las cinco operaciones, sin cambios en
   el sitio.
 
+## Fase 8 (Vibe Pack, pulido y endurecimiento)
+- Unitarias: `rbva.test.ts` (tabla RBVA de abajo, con `it.each`); `image-hardening.test.ts` (JPEG, PNG y WebP válidos;
+  truncados, con datos dañados o solo cabecera → `IMAGE_CORRUPT`; formato distinto de la firma; topes de 8000 px por lado y
+  40 MP en sus bordes; PNG «bomba» de 6400 × 6400 rechazado sin decodificar; `storeUploadedImage` no guarda nada ante un
+  archivo dañado o enorme; `owns()` solo con el host del almacén propio, con y sin prefijo `store_`, sin `BLOB_STORE_ID`
+  hasta que un `put()` revela el host, id de otro almacén → `BlobStoreMismatchError`; Vercel producción no arranca sin un
+  `BLOB_STORE_ID` válido). `images.test.ts`: `owns()` con el id del almacén y rechazo de otro almacén.
+- Integración: `rbva.test.ts` sobre el servicio y las rutas reales: lease con el reloj de la BD inyectado (1 ms antes y el
+  instante exacto → 409 `IN_PROGRESS` sin toma de control; 1 ms después → `FAILED/INTERRUPTED`, `generation` 2, sin
+  re-ejecutar) y `GET /api/invoices?from=&to=` con facturas a las 23:59:59.998/.999 y 00:00:00.000/.001 de Ecuador. Las
+  subidas de `catalog.test.ts` y `site.test.ts` usan un PNG real (ahora se decodifican).
+- E2E (escritorio y Pixel 7): `vibe.spec.ts` (drawer: abre con Enter, `aria-expanded`/`aria-controls`, nombre «Menú»,
+  Tab y Shift+Tab no salen del panel, Esc cierra y devuelve el foco, pulsación fuera y enlace cierran, sección actual con
+  `aria-current`, el cajero solo ve sus dos secciones; escritorio sin drawer; la espiral se sirve y se balancea sin mover
+  las cajas del logo ni del título; con `prefers-reduced-motion` ni la espiral ni el drawer se animan);
+  `responsive.spec.ts` (22 pantallas sin desplazamiento horizontal: sitio, login, todo `/admin` con sus subpáginas, caja,
+  facturas, ticket y 404; axe WCAG 2.0/2.1 A y AA sin violaciones en 9 pantallas principales); `uploads.spec.ts` (catálogo y
+  sitio desde los formularios reales: archivo que no es imagen, WebP truncado y archivo de 4 MB + 1 con su mensaje visible,
+  error de red simulado con `page.route` y su mensaje, subida correcta con vista previa, guardado fallido tras una subida
+  correcta que conserva nombre, precio y foto y luego guarda bien en el catálogo, y no guarda nada en el sitio).
+  `catalog`, `inventory` y `site` navegan con `goToSection()`, que abre el drawer en celular.
+
+### Tabla RBVA (análisis de valores frontera robusto)
+| Límite | mín−1 | mín | mín+1 | nominal | máx−1 | máx | máx+1 | Dónde |
+|--------|-------|-----|-------|---------|-------|-----|-------|-------|
+| Líneas distintas por pedido (1–30) | 0 ✗ | 1 ✓ | 2 ✓ | 15 ✓ | 29 ✓ | 30 ✓ | 31 ✗ | `checkoutRequestSchema` |
+| Cantidad por línea (1–99) | 0 ✗ | 1 ✓ | 2 ✓ | 50 ✓ | 98 ✓ | 99 ✓ | 100 ✗ | DTO; fusión 98+1 ✓, 99+1 ✗ (`normalizeCheckout`) |
+| Precio del producto (0–100 000 ¢) | −1 ✗ | 0 ✓ | 1 ¢ ✓ | 450 ✓ | 99 999 ✓ | 100 000 ✓ | 100 001 ✗ | `CreateProductSchema` |
+| Stock mínimo e inicial (0–1 000 000) | −1 ✗ | 0 ✓ | 1 ✓ | 5 000 ✓ | 999 999 ✓ | 1 000 000 ✓ | 1 000 001 ✗ | `CreateSupplySchema`, `UpdateSupplySchema` |
+| Ingreso de stock (1–1 000 000) | 0 ✗ | 1 ✓ | 2 ✓ | 500 ✓ | 999 999 ✓ | 1 000 000 ✓ | 1 000 001 ✗ | `StockEntrySchema` |
+| IVA escrito (0–100 %, 2 decimales) | «-1» ✗ | «0» ✓ | «0.01» ✓ | «15» ✓ | «99.99» ✓ | «100» ✓ | «100.01» ✗ | `parseIvaPercent`; «15.255» y «0.001» ✗ |
+| IVA en bp (0–10 000) | −1 ✗ | 0 ✓ | 1 ✓ | 1 500 ✓ | 9 999 ✓ | 10 000 ✓ | 10 001 ✗ | `isValidIvaRate` = `UpdateSettingsSchema`; 1500.5 ✗ |
+| Vencimiento del lease | lease−1 ms: vigente | lease: vigente | lease+1 ms: vencido | — | — | — | — | `isLeaseExpired`; servicio con reloj inyectado (integración) |
+| Día de Ecuador en el filtro de facturas | 23:59:59.999 del día anterior ✗ | 00:00:00.000 ✓ | 00:00:00.001 ✓ | 12:00 ✓ | 23:59:59.998 ✓ | 23:59:59.999 ✓ | 00:00:00.000 del día siguiente ✗ | `shopDayRangeMs` (unitaria) y `GET /api/invoices` (integración) |
+| Tamaño de subida (1 B – 4 MB) | 0 B ✗ | 3 B (firma) ✓ | — | — | 4 MB − 1 ✓ | 4 MB ✓ | 4 MB + 1 ✗ | `checkImageFile`; 4 MB + 1 también en el e2e |
+| Lado de la imagen (≤ 8000 px) | — | — | — | 400 ✓ | 7999 ✓ | 8000 ✓ | 8001 ✗ | `fitsImageCaps`, `decodeImage` |
+| Píxeles (≤ 40 MP) | — | — | — | — | 8000 × 4999 ✓ | 8000 × 5000 ✓ | 8000 × 5001 ✗ | `fitsImageCaps`; 6324² ✓, 6325² ✗ |
+| Descuento por importe (≤ subtotal 1 000 ¢) | — | — | — | 150 ✓ | 999 ✓ (total 1 ¢ + IVA 0) | 1 000 ✓ (total 0) | 1 001 ✗ | `quoteOrder` |
+| Efectivo (≥ total 1 549 ¢) | 1 548 ✗ | 1 549 ✓ (vuelto 0) | 1 550 ✓ (vuelto 1 ¢) | — | — | — | — | `simulatePayment` y `checkoutRequestSchema` |
+
 ## E2E críticos
 1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).
 2. Venta completa en efectivo → factura → stock descontado → panel actualizado.

@@ -3,7 +3,7 @@
 Sistema de gestión (POS, pagos simulados, facturación interna, inventario, panel) y sitio promocional para
 la heladería **La Rosinelda** de Ibarra · VibeThon 2026 (IEEE Computer Society UTN SBC).
 
-> Estado: fase 7 (sitio promocional y SEO en noindex). Este README se completa por fases; la versión final
+> Estado: fase 8 (Vibe Pack, pulido responsive y accesible, endurecimiento de imágenes). Este README se completa por fases; la versión final
 > incluirá el mapa de la base de datos, instrucciones de prueba y credenciales de demostración.
 
 ## Stack
@@ -25,6 +25,7 @@ pnpm dev                     # http://localhost:3000 (sitio público) · persona
 |----------|-----|
 | `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` | Base de datos (`file:` en local, `libsql://` en Turso). |
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob. Obligatoria en Vercel producción (sin ella el servidor no arranca) y para sembrar una base remota. En local, vacía: las imágenes van a `public/uploads/` (D-022). |
+| `BLOB_STORE_ID` | Id público del almacén de Blob: el primer segmento de sus URL (`https://<id>.public.blob.vercel-storage.com/…`); no es secreto. Obligatoria en Vercel producción: solo se aceptan imágenes de ese almacén (D-032). |
 | `SEED_ADMIN_*`, `SEED_CASHIER_*` | Credenciales demo que crea el seed (contraseña mín. 8). |
 | `NEXT_PUBLIC_SITE_URL` | Opcional. URL pública del sitio para canonical, Open Graph y JSON-LD; si falta, se usa el dominio `*.vercel.app` de producción que da Vercel (`VERCEL_PROJECT_PRODUCTION_URL`) y en local `http://localhost:3000` (D-031). |
 
@@ -50,6 +51,12 @@ las cantidades son de demostración (D-024) y el seed no cambia stock ni recetas
 vacío no se muestra. La información del local se edita en **/admin/sitio** y las promociones en **/admin/promociones**
 (solo administración; activas y dentro de sus fechas, días de Ecuador incluidos). El seed carga solo datos públicos del
 local con su fuente en D-031 (del horario solo se publica el cierre confirmado; apertura y días los completa el administrador). Los precios son de demostración.
+
+**Vibe Pack (D-032):** en celular la navegación del sitio y del personal es un menú lateral animado (Esc o tocar fuera lo
+cierran); la espiral del cono del logo se sirve al cargar y se balancea al pasar el cursor o tocarla. Con «reducir
+movimiento» del sistema nada se anima.
+
+**Imágenes:** JPEG, PNG o WebP de hasta 4 MB, 8000 px por lado y 40 MP; el servidor las decodifica y rechaza las dañadas.
 
 **SEO:** todo el sitio es `noindex` siempre (meta robots y encabezado `X-Robots-Tag`), sin sitemap; `robots.txt` solo
 bloquea `/admin`, `/pos`, `/login` y `/api`, para que los rastreadores lean el noindex de las páginas públicas (D-031).
@@ -78,7 +85,8 @@ pnpm lint        # ESLint
 pnpm typecheck   # next typegen + tsc --noEmit (strict)
 pnpm test        # unitarias
 pnpm test:int    # integración contra libSQL (archivo temporal por suite, migraciones reales)
-pnpm e2e         # Playwright (build de producción, base propia data/e2e.db migrada y sembrada, imágenes locales)
+pnpm e2e         # Playwright (build de producción, base propia data/e2e.db migrada y sembrada, imágenes locales;
+                 # escritorio y Pixel 7: flujos, pantallas sin scroll lateral, axe WCAG A/AA, subidas reales, Vibe Pack)
 ```
 
 ## Documentación
