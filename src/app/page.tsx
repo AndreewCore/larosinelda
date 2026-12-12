@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import Link from "next/link";
 import { Suspense } from "react";
-import { BrandLogo } from "@/components/brand/brand-logo";
+import { AnimatedBrandLogo } from "@/components/brand/interaction/animated-logo";
+import { drawerLinkClass } from "@/components/brand/interaction/drawer-styles";
+import { NavDrawer } from "@/components/brand/interaction/nav-drawer";
 import { ContactSection, DEMO_NOTICE, MenuSectionList, PromotionsSection, SiteHero } from "@/components/site/site-sections";
 import { Skeleton } from "@/components/ui/skeleton";
 import { buildIceCreamShopJsonLd, serializeJsonLd } from "@/modules/site/domain/shop-info";
@@ -10,6 +12,12 @@ import { getContainer } from "@/shared/container";
 import { resolveSiteUrl } from "@/shared/seo";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
+
+/** Sections of the page reachable from the header (both always render). */
+const SITE_SECTIONS = [
+  { href: "#carta", label: "Carta" },
+  { href: "#contacto", label: "Contacto" },
+] as const;
 
 /**
  * Public promotional site (M8), no login. The frame is static; everything the
@@ -22,14 +30,33 @@ export default function Home() {
       <header className="border-b border-brand-beige">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <Link href="/" className="rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-            <BrandLogo width={72} preload />
+            <AnimatedBrandLogo width={72} />
           </Link>
-          <nav aria-label="Secciones">
-            <ul className="flex gap-1 text-base font-semibold sm:gap-4">
-              <li><a href="#carta" className="rounded-md px-2 py-2 outline-none hover:text-brand-red focus-visible:ring-3 focus-visible:ring-ring/50">Carta</a></li>
-              <li><a href="#contacto" className="rounded-md px-2 py-2 outline-none hover:text-brand-red focus-visible:ring-3 focus-visible:ring-ring/50">Contacto</a></li>
+          <nav aria-label="Secciones" className="hidden sm:block">
+            <ul className="flex gap-4 text-base font-semibold">
+              {SITE_SECTIONS.map((s) => (
+                <li key={s.href}>
+                  <a href={s.href} className="rounded-md px-2 py-2 outline-none hover:text-brand-red focus-visible:ring-3 focus-visible:ring-ring/50">
+                    {s.label}
+                  </a>
+                </li>
+              ))}
             </ul>
           </nav>
+          {/* Phones: the animated side menu (Vibe Pack, D-032). */}
+          <NavDrawer title="Menú" triggerClassName="sm:hidden">
+            <nav aria-label="Secciones">
+              <ul className="flex flex-col gap-1">
+                {SITE_SECTIONS.map((s) => (
+                  <li key={s.href}>
+                    <a href={s.href} className={drawerLinkClass(false)}>
+                      {s.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          </NavDrawer>
         </div>
       </header>
       <main className="flex-1">
