@@ -14,10 +14,10 @@ export type TestDatabase = Database & { url: string; close: () => void };
  * A file (not `:memory:`) so the client keeps a pool of connections and
  * concurrent writers behave as in production (TEST_PLAN).
  */
-export async function createTestDatabase(options: { busyTimeoutMs?: number } = {}): Promise<TestDatabase> {
+export async function createTestDatabase(options: { busyTimeoutMs?: number; journalMode?: "wal" | "delete" } = {}): Promise<TestDatabase> {
   const dir = mkdtempSync(join(tmpdir(), "rosinelda-it-"));
   const url = `file:${join(dir, "test.db")}`;
-  const database = createDatabase({ url, busyTimeoutMs: options.busyTimeoutMs ?? 5_000 });
+  const database = createDatabase({ url, busyTimeoutMs: options.busyTimeoutMs ?? 5_000, journalMode: options.journalMode });
   await migrate(database.db, { migrationsFolder: MIGRATIONS });
   return {
     ...database,

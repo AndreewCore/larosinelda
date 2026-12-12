@@ -366,3 +366,22 @@ ruido en el log. `export const dynamic` no se admite con Cache Components. (2) E
 Comprobado: el log de `pnpm build` y el del servidor e2e tienen 0 apariciones de «unexpected error»,
 `HANGING_PROMISE` y «unstable value».
 
+## D-026 · WAL en bases locales `file:` (2026-12-11)
+**Contexto.** D-019 dejó documentado (`reader-blocked-commit.test.ts`) que con el journal por defecto de libSQL
+(`delete`) un **lector** en otro proceso bloquea nuestro `COMMIT` y deja el cliente local en «requiere reinicio», y
+que con WAL ese caso desaparece; el cambio quedó como decisión aparte.
+
+**Decisión.** `createDatabase` aplica `PRAGMA journal_mode = WAL` a toda base local `file:` (no a `:memory:` ni a las
+remotas, que no tienen cliente guardado). Se ejecuta una vez por cliente, **bajo el mutex del archivo**, antes de su
+primera operación (`init` de `guardLocalClient`); si falla se reintenta en la siguiente operación. Dentro de un ámbito
+de escritura que ya tiene el lock del archivo se pospone, porque esperar el lock ahí sería un interbloqueo (el modo
+es del archivo y normalmente otro cliente ya lo fijó). El mutex de D-019, la regla de reinicio tras `SQLITE_BUSY` y el
+aislamiento de bases por sesión **no cambian**: un escritor externo sigue causando BUSY.
+
+**Pruebas.** `journal-mode.test.ts`: una base `file:` queda en `wal` desde su primera operación y el modo persiste
+para otros clientes; `:memory:` sigue en `memory`; `journalMode: "delete"` conserva el journal por defecto; la
+inicialización de un segundo cliente dentro de la UoW de otro no se bloquea. `reader-blocked-commit.test.ts` se
+conserva tal cual como documentación (crea sus clientes con `journalMode: "delete"`). `local-write-lock.test.ts`
+inicializa su segundo cliente antes de contar adquisiciones del mutex (la inicialización WAL es una adquisición
+única); sus aserciones no cambian. `.gitignore` cubre `*.db-wal`, `*.db-shm` y, en general, `*-wal` y `*-shm`.
+
