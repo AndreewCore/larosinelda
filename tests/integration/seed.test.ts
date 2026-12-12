@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { asc, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { categories, inventoryMovements, invoiceSequence, products, recipeItems, settings, supplies, users } from "@/db/schema";
+import { categories, inventoryMovements, invoiceSequence, products, recipeItems, settings, shopInfo, supplies, users } from "@/db/schema";
 import { fileSeedAssets, runSeed, seedConfigFromEnv, type SeedConfig, type SeedOptions } from "@/db/seed";
 import { CATALOG_SEED, type CatalogSeed } from "@/db/seed-catalog";
 import { RECIPE_SEED, SUPPLY_SEED } from "@/db/seed-inventory";
@@ -62,6 +62,7 @@ describe("seed", () => {
       suppliesCreated: SUPPLY_SEED.length,
       initialMovements: SUPPLY_SEED.filter((s) => s.stock > 0).length,
       recipesCreated: PRODUCT_COUNT,
+      shopInfoCreated: true,
     });
     const rows = await t.db.select().from(users);
     expect(rows.map((u) => [u.email, u.role, u.active])).toEqual([
@@ -85,6 +86,7 @@ describe("seed", () => {
       supplies: await t.db.select().from(supplies),
       movements: await t.db.select().from(inventoryMovements),
       recipes: await t.db.select().from(recipeItems),
+      shopInfo: await t.db.select().from(shopInfo),
     });
     const before = await snapshot();
     const uploadsBefore = images.files.size;
@@ -99,6 +101,7 @@ describe("seed", () => {
       suppliesCreated: 0,
       initialMovements: 0,
       recipesCreated: 0,
+      shopInfoCreated: false,
     });
     expect(await snapshot()).toEqual(before); // same rows, same password hashes, same catalogue
     expect(images.files.size).toBe(uploadsBefore);
