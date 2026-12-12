@@ -242,20 +242,28 @@ export function PosTerminal({ products, ivaRateBp }: { products: PosProduct[]; i
         ) : (
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
             {visible.map((p) => (
-              <li key={p.id} data-testid="pos-product" data-product={p.name} className="min-w-0">
+              <li
+                key={p.id}
+                data-testid="pos-product"
+                data-product={p.name}
+                className="relative min-w-0 rounded-xl border border-border bg-card p-2 transition has-[button:hover]:border-brand-brown-light has-[button:active]:translate-y-px"
+              >
+                <ProductImage src={p.imageUrl} alt={p.name} decorative />
+                <span className="mt-2 block truncate text-sm font-semibold">{p.name}</span>
+                <span className="block text-xs text-muted-foreground">{p.categoryName}</span>
+                <span className="block text-lg font-bold" data-testid="pos-price">
+                  {money(p.priceCents)}
+                </span>
+                {/*
+                  The whole card is the touch target, but the button holds no visible text: its name
+                  «Agregar <producto>» then never contradicts what is on screen (WCAG 2.5.3, axe).
+                */}
                 <button
                   type="button"
                   onClick={() => setQty(p.id, (cart.get(p.id) ?? 0) + 1)}
                   aria-label={`Agregar ${p.name}`}
-                  className="block w-full min-w-0 rounded-xl border border-border bg-card p-2 text-left transition hover:border-brand-brown-light active:translate-y-px"
-                >
-                  <ProductImage src={p.imageUrl} alt={p.name} />
-                  <span className="mt-2 block truncate text-sm font-semibold">{p.name}</span>
-                  <span className="block text-xs text-muted-foreground">{p.categoryName}</span>
-                  <span className="block text-lg font-bold" data-testid="pos-price">
-                    {money(p.priceCents)}
-                  </span>
-                </button>
+                  className="absolute inset-0 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                />
               </li>
             ))}
           </ul>

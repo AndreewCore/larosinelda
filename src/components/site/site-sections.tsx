@@ -159,11 +159,13 @@ export function ContactSection({ shop }: { shop: ShopInfo }) {
         <h2 id="contacto-title" className="text-3xl font-bold tracking-tight">Contacto</h2>
         <dl className="mt-6 grid gap-6 sm:grid-cols-2">
           {rows.map(({ key, icon: Icon, label, value, href, external }) => (
-            <div key={key} data-testid={`contact-${key}`} className="flex min-w-0 items-start gap-3">
-              <Icon className="mt-1 size-5 shrink-0 text-brand-red" aria-hidden />
-              <div className="min-w-0">
-                <dt className="text-sm font-semibold">{label}</dt>
-                <dd className="text-lg break-words">
+            // A <dl> group may only hold <dt>/<dd> (axe «dlitem»), so the icon lives in the term.
+            <div key={key} data-testid={`contact-${key}`} className="min-w-0">
+              <dt className="flex items-center gap-3 text-sm font-semibold">
+                <Icon className="size-5 shrink-0 text-brand-red" aria-hidden />
+                {label}
+              </dt>
+              <dd className="pl-8 text-lg break-words">
                   {href ? (
                     <a href={href} className="underline underline-offset-4 outline-none hover:text-brand-red focus-visible:ring-3 focus-visible:ring-ring/50" {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
                       {value}
@@ -171,8 +173,7 @@ export function ContactSection({ shop }: { shop: ShopInfo }) {
                   ) : (
                     value
                   )}
-                </dd>
-              </div>
+              </dd>
             </div>
           ))}
         </dl>

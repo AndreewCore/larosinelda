@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { drawerLinkClass } from "@/components/brand/interaction/drawer-styles";
+import { NavDrawer } from "@/components/brand/interaction/nav-drawer";
 import { cn } from "@/lib/utils";
 
 /** `exact`: highlight only on that path, not its sub-pages (the area home). */
@@ -44,4 +46,31 @@ export function StaffNavLinks({ items, pathname }: { items: readonly NavItem[]; 
       })}
     </nav>
   );
+}
+
+/** The section links inside the phone drawer, one per row. */
+export function StaffDrawerLinks({ items, pathname }: { items: readonly NavItem[]; pathname: string | null }) {
+  return (
+    <NavDrawer title="Menú" triggerClassName="sm:hidden">
+      <nav aria-label="Secciones">
+        <ul className="flex flex-col gap-1">
+          {items.map((item) => {
+            const active = pathname !== null && isActiveItem(item, pathname);
+            return (
+              <li key={item.href}>
+                <Link href={item.href} aria-current={active ? "page" : undefined} className={drawerLinkClass(active)}>
+                  {item.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    </NavDrawer>
+  );
+}
+
+/** Phone navigation of a staff area: the drawer with the current section highlighted. */
+export function StaffNavDrawer({ items }: { items: readonly NavItem[] }) {
+  return <StaffDrawerLinks items={items} pathname={usePathname()} />;
 }

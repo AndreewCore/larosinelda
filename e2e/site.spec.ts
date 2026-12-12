@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { goToSection } from "./support/nav";
 import { E2E_USERS } from "./support/users";
 
 // Phase 7 (M8): the public site needs no login, shows only what the database
@@ -112,7 +113,7 @@ test("a price changed in the panel shows on the public site", async ({ page }, t
 test("a promotion created in the panel shows on the site and leaves it when deactivated", async ({ page }, testInfo) => {
   const title = unique("Promo", testInfo.project.name);
   await login(page, "admin");
-  await shown(page.getByRole("link", { name: "Promociones" })).first().click();
+  await goToSection(page, "Promociones");
   await expect(page.getByRole("heading", { level: 1, name: "Promociones" })).toBeVisible();
   await page.getByRole("link", { name: "Nueva promoción" }).click();
   await page.getByLabel("Título").fill(title);
@@ -148,7 +149,7 @@ test("the shop's information edited in the panel shows on the site; a cleared fi
   const tagline = unique("Frase", testInfo.project.name);
   await login(page, "admin");
   try {
-    await shown(page.getByRole("link", { name: "Sitio" })).first().click();
+    await goToSection(page, "Sitio");
     await expect(page.getByRole("heading", { level: 1, name: "Sitio público" })).toBeVisible();
     await expectNoOverflow(page);
 

@@ -1,4 +1,5 @@
 import { UnprocessableError } from "@/shared/errors";
+import { decodeImage } from "@/shared/images/image-decode";
 import { checkImageFile } from "@/shared/images/image-file";
 
 /**
@@ -27,7 +28,8 @@ export function assertSafePathname(pathname: string): void {
 }
 
 /**
- * Validates an uploaded image by its bytes and stores it as
+ * Validates an uploaded image by its bytes (signature, 4 MB, then a full
+ * decode with the dimension caps of D-032) and stores it as
  * `<folder>/<id>.<ext>`. Shared by every panel upload (catalogue, site,
  * promotions); the URL is saved later, with the record that uses it.
  */
@@ -39,5 +41,7 @@ export async function storeUploadedImage(
 ): Promise<{ url: string }> {
   const check = checkImageFile(data);
   if (!check.ok) throw new UnprocessableError(check.code, check.message);
+  const decoded = await decodeImage(data, check.contentType);
+  if (!decoded.ok) throw new UnprocessableError(decoded.code, decoded.message);
   return images.put({ pathname: `${folder}/${newId()}.${check.extension}`, data, contentType: check.contentType });
 }
