@@ -23,7 +23,7 @@ async function main(): Promise<void> {
       images: new LocalDevStorage(),
       assets: fileSeedAssets("assets/images"),
     });
-    console.log(`e2e database ready (${url}); users created: ${result.usersCreated.length}, products created: ${result.productsCreated}`);
+    console.log(`e2e database ready (${url}); users created: ${result.usersCreated.length}, products created: ${result.productsCreated}, supplies created: ${result.suppliesCreated}, recipes created: ${result.recipesCreated}`);
   } finally {
     database.client.close();
   }

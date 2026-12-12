@@ -147,6 +147,8 @@ const CHECK_CASES: CheckCase[] = [
   { constraint: "supplies_min_stock_non_negative", table: "supplies", insert: { min_stock: -1 } },
   { constraint: "supplies_last_movement_seq_non_negative", table: "supplies", insert: { last_movement_seq: -1 } },
   { constraint: "supplies_active_bool", table: "supplies", insert: { active: 2 } },
+  { constraint: "supplies_version_positive", table: "supplies", insert: { version: 0 } },
+  { constraint: "supplies_version_positive", table: "supplies", update: { id: (b) => b.supply, set: { version: 0 } } },
   { constraint: "inventory_movements_type_check", table: "inventory_movements", insert: { type: "LOSS" } },
   { constraint: "inventory_movements_direction_check", table: "inventory_movements", insert: { direction: 0 } },
   { constraint: "inventory_movements_quantity_positive", table: "inventory_movements", insert: { quantity: 0 } },

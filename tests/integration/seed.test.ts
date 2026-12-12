@@ -1,11 +1,13 @@
 import { fileURLToPath } from "node:url";
 import { asc, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { categories, invoiceSequence, products, settings, users } from "@/db/schema";
+import { categories, inventoryMovements, invoiceSequence, products, recipeItems, settings, supplies, users } from "@/db/schema";
 import { fileSeedAssets, runSeed, seedConfigFromEnv, type SeedConfig, type SeedOptions } from "@/db/seed";
 import { CATALOG_SEED, type CatalogSeed } from "@/db/seed-catalog";
+import { RECIPE_SEED, SUPPLY_SEED } from "@/db/seed-inventory";
 import { ScryptPasswordHasher } from "@/modules/auth/infrastructure/scrypt-password-hasher";
 import { FakeImageStorage } from "@/shared/images/adapters";
+import { assertLedgerConsistent } from "./helpers/ledger";
 import { createTestDatabase, type TestDatabase } from "./helpers/test-db";
 
 const hasher = new ScryptPasswordHasher({ N: 2 ** 10, r: 8, p: 1, keyLength: 32, saltLength: 16 });
@@ -30,16 +32,21 @@ beforeEach(async () => {
 });
 afterEach(() => t.close());
 
+const EMPTY = { users: 0, settings: 0, sequence: 0, categories: 0, products: 0, supplies: 0, movements: 0, recipeItems: 0 };
+
 /** Row counts of every table the seed writes. */
 async function counts() {
-  const [u, s, q, c, p] = await Promise.all([
+  const [u, s, q, c, p, sup, mov, rec] = await Promise.all([
     t.db.$count(users),
     t.db.$count(settings),
     t.db.$count(invoiceSequence),
     t.db.$count(categories),
     t.db.$count(products),
+    t.db.$count(supplies),
+    t.db.$count(inventoryMovements),
+    t.db.$count(recipeItems),
   ]);
-  return { users: u, settings: s, sequence: q, categories: c, products: p };
+  return { users: u, settings: s, sequence: q, categories: c, products: p, supplies: sup, movements: mov, recipeItems: rec };
 }
 
 describe("seed", () => {
@@ -52,6 +59,9 @@ describe("seed", () => {
       categoriesCreated: CATALOG_SEED.length,
       productsCreated: PRODUCT_COUNT,
       imagesUploaded: PHOTO_COUNT,
+      suppliesCreated: SUPPLY_SEED.length,
+      initialMovements: SUPPLY_SEED.filter((s) => s.stock > 0).length,
+      recipesCreated: PRODUCT_COUNT,
     });
     const rows = await t.db.select().from(users);
     expect(rows.map((u) => [u.email, u.role, u.active])).toEqual([
@@ -72,6 +82,9 @@ describe("seed", () => {
       sequence: await t.db.select().from(invoiceSequence),
       categories: await t.db.select().from(categories),
       products: await t.db.select().from(products),
+      supplies: await t.db.select().from(supplies),
+      movements: await t.db.select().from(inventoryMovements),
+      recipes: await t.db.select().from(recipeItems),
     });
     const before = await snapshot();
     const uploadsBefore = images.files.size;
@@ -83,6 +96,9 @@ describe("seed", () => {
       categoriesCreated: 0,
       productsCreated: 0,
       imagesUploaded: 0,
+      suppliesCreated: 0,
+      initialMovements: 0,
+      recipesCreated: 0,
     });
     expect(await snapshot()).toEqual(before); // same rows, same password hashes, same catalogue
     expect(images.files.size).toBe(uploadsBefore);
@@ -138,7 +154,7 @@ describe("seed: catalogue (R9)", () => {
       { slug: "rota", name: "Rota", sortOrder: 99, products: [{ name: "Precio inválido", priceCents: -1 }] },
     ];
     await expect(runSeed(t, config, hasher, { ...options, catalog: broken })).rejects.toThrow();
-    expect(await counts()).toEqual({ users: 0, settings: 0, sequence: 0, categories: 0, products: 0 });
+    expect(await counts()).toEqual(EMPTY);
     // A clean run afterwards still works.
     await runSeed(t, config, hasher, options);
     expect((await counts()).products).toBe(PRODUCT_COUNT);
@@ -147,11 +163,76 @@ describe("seed: catalogue (R9)", () => {
   it("an image upload failure stops the seed before any database write", async () => {
     images.failWith = new Error("blob unavailable");
     await expect(runSeed(t, config, hasher, options)).rejects.toThrow("blob unavailable");
-    expect(await counts()).toEqual({ users: 0, settings: 0, sequence: 0, categories: 0, products: 0 });
+    expect(await counts()).toEqual(EMPTY);
   });
 
   it("names the missing picture when the manifest is out of date", async () => {
     const stale: CatalogSeed = [{ slug: "x", name: "X", sortOrder: 1, products: [{ name: "Y", priceCents: 1, image: "products/no-existe/a" }] }];
     await expect(runSeed(t, config, hasher, { ...options, catalog: stale })).rejects.toThrow(/products\/no-existe\/a.*prepare-images/);
+  });
+});
+
+describe("seed: supplies and recipes (R9, D-024)", () => {
+  it("creates every supply with its opening stock as one INITIAL movement, and the ledger reconciles", async () => {
+    await runSeed(t, config, hasher, options);
+    const rows = await t.db.select().from(supplies);
+    expect(rows).toHaveLength(SUPPLY_SEED.length);
+    for (const seed of SUPPLY_SEED) {
+      expect(rows.find((r) => r.name === seed.name), seed.name).toMatchObject({ unit: seed.unit, stockQty: seed.stock, minStock: seed.minStock, lastMovementSeq: 1, version: 1, active: true });
+    }
+    const movements = await t.db.select().from(inventoryMovements);
+    expect(movements.every((m) => m.type === "INITIAL" && m.direction === 1 && m.supplySeq === 1 && m.userId === null)).toBe(true);
+    await assertLedgerConsistent(t.db);
+  });
+
+  it("gives each of the 37 products its recipe, at version 1 because they were created in the same run", async () => {
+    await runSeed(t, config, hasher, options);
+    const rows = await t.db
+      .select({ slug: categories.slug, product: products.name, version: products.version, supply: supplies.name, quantity: recipeItems.quantity })
+      .from(recipeItems)
+      .innerJoin(products, eq(products.id, recipeItems.productId))
+      .innerJoin(categories, eq(categories.id, products.categoryId))
+      .innerJoin(supplies, eq(supplies.id, recipeItems.supplyId));
+    const byKey = new Map<string, [string, number][]>();
+    for (const r of rows) byKey.set(`${r.slug}/${r.product}`, [...(byKey.get(`${r.slug}/${r.product}`) ?? []), [r.supply, r.quantity]]);
+    expect(byKey.size).toBe(PRODUCT_COUNT);
+    for (const [key, lines] of Object.entries(RECIPE_SEED)) {
+      expect(new Set(byKey.get(key)!.map(([n, q]) => `${n}:${q}`)), key).toEqual(new Set(lines.map(([n, q]) => `${n}:${q}`)));
+    }
+    expect(rows.every((r) => r.version === 1)).toBe(true);
+  });
+
+  it("a re-run keeps stock, minimums and recipes edited in the panel", async () => {
+    await runSeed(t, config, hasher, options);
+    const [copa] = await t.db.select().from(products).where(eq(products.name, "Copa Mix"));
+    await t.db.update(supplies).set({ minStock: 7 }).where(eq(supplies.name, "Hielo"));
+    await t.db.delete(recipeItems).where(eq(recipeItems.productId, copa.id));
+    await t.db.insert(recipeItems).values({ productId: copa.id, supplyId: (await t.db.select().from(supplies).where(eq(supplies.name, "Banano")))[0].id, quantity: 3 });
+    const before = { supplies: await t.db.select().from(supplies), movements: await t.db.select().from(inventoryMovements), recipes: await t.db.select().from(recipeItems) };
+
+    const second = await runSeed(t, config, hasher, options);
+    expect(second).toMatchObject({ suppliesCreated: 0, initialMovements: 0, recipesCreated: 0 });
+    expect({ supplies: await t.db.select().from(supplies), movements: await t.db.select().from(inventoryMovements), recipes: await t.db.select().from(recipeItems) }).toEqual(before);
+  });
+
+  it("an existing product without a recipe (phase 2 database) gets the demo one and its version is bumped", async () => {
+    await runSeed(t, config, hasher, { ...options, inventory: { supplies: [], recipes: {} } });
+    expect(await t.db.$count(recipeItems)).toBe(0);
+    const third = await runSeed(t, config, hasher, options);
+    expect(third).toMatchObject({ suppliesCreated: SUPPLY_SEED.length, recipesCreated: PRODUCT_COUNT });
+    expect((await t.db.select({ version: products.version }).from(products)).every((p) => p.version === 2)).toBe(true);
+    await assertLedgerConsistent(t.db);
+  });
+
+  it("a recipe naming an unknown supply rolls back the whole seed, catalogue and users included", async () => {
+    const recipes = { ...RECIPE_SEED, "copas/Copa Mix": [["Insumo inexistente", 5]] as const };
+    await expect(runSeed(t, config, hasher, { ...options, inventory: { supplies: SUPPLY_SEED, recipes } })).rejects.toThrow(/Copa Mix.*Insumo inexistente/);
+    expect(await counts()).toEqual(EMPTY);
+  });
+
+  it("an invalid supply (negative minimum) rolls everything back, no INITIAL movement left behind", async () => {
+    const broken = [...SUPPLY_SEED, { name: "Roto", unit: "g" as const, stock: 10, minStock: -1 }];
+    await expect(runSeed(t, config, hasher, { ...options, inventory: { supplies: broken, recipes: RECIPE_SEED } })).rejects.toThrow();
+    expect(await counts()).toEqual(EMPTY);
   });
 });

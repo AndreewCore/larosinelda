@@ -5,8 +5,8 @@ import { createDatabase } from "@/shared/db/client";
 import { createImageStorage } from "@/shared/images/config";
 
 /**
- * `pnpm seed`: demo users, initial settings and the catalogue with its
- * pictures, from TURSO_DATABASE_URL, SEED_* and BLOB_READ_WRITE_TOKEN in
+ * `pnpm seed`: demo users, initial settings, the catalogue with its
+ * pictures and the demo supplies and recipes, from TURSO_DATABASE_URL, SEED_* and BLOB_READ_WRITE_TOKEN in
  * `.env`. Safe to run again. Do not run it while `pnpm dev` is open on the
  * same local file (D-019).
  */
@@ -32,6 +32,10 @@ async function main(): Promise<void> {
     console.log(
       `catalogue: ${result.categoriesCreated} categories and ${result.productsCreated} products created, ` +
         `${result.imagesUploaded} pictures uploaded (${images.kind})`,
+    );
+    console.log(
+      `inventory: ${result.suppliesCreated} supplies created (${result.initialMovements} INITIAL movements), ` +
+        `${result.recipesCreated} recipes created`,
     );
   } finally {
     database.client.close();

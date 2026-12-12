@@ -72,8 +72,8 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
 17. Snapshots: cambiar precio/nombre/categoría/receta tras una venta no altera `sale_items`, factura ni
     movimientos.
 18. Autorización: matriz ruta × {anónimo, cajero, admin} → 401/403/2xx; meta-prueba: todo `route.ts` bajo
-    `app/api` usa `handleRoute` y llama a `requireRole`/`requireUser`/`requirePermission`, salvo la lista blanca
-    justificada (login, logout).
+    `src/app` (desde la fase 3, no solo `/api`) usa `handleRoute` y llama a `requireRole`/`requireUser`/`requirePermission`,
+    salvo la lista blanca justificada (login, logout, respaldo `/uploads` de D-022).
 
 ## Fase 2 (catálogo, IVA, imágenes)
 - Unitarias: `catalog.test.ts` (campos que suben versión, `isSellable`, DTO Zod de productos y categorías, precio vía
@@ -89,6 +89,29 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
 - E2E (`e2e/catalog.spec.ts`, desktop y Pixel 7): crear con foto, editar precio y verlo al recargar en panel y caja;
   desactivar/reactivar; precio inválido; IVA solo por admin y visible en la caja; cajero con «Acceso denegado» y 403
   por `fetch` directo en cada escritura; nombre y rol visibles en la cabecera.
+
+## Fase 3 (inventario y recetas)
+- Unitarias: `inventory.test.ts` (stock bajo `actual ≤ mínimo` con tabla de bordes, inactivos sin alerta, orden de
+  alertas, `explodeRecipe`/`findShortages`/`planRecipeConsumption` incluidos rechazo sin stock y cantidades no enteras,
+  cero o negativas, DTO Zod de insumos, ingresos, recetas e historial), `seed-inventory.test.ts` (las 37 recetas
+  existen, solo usan insumos sembrados, cantidades enteras positivas, una sola alerta inicial, el stock inicial alcanza
+  para vender cada producto), `brand-usage.test.ts` (ningún `className` pone texto blanco sobre amarillo o celeste),
+  `route-guards.test.ts` (ahora sobre todo `src/app`), `http.test.ts` (errores de control de Next devueltos sin registrar).
+- Integración: `inventory.test.ts` ejecuta los `route.ts` reales: matriz anónimo/cajero/admin (401/403 sin escrituras/
+  2xx en las cuatro escrituras; lecturas abiertas al cajero), alta con `INITIAL`, duplicados, fracciones, edición con
+  versión y 409, ediciones e ingresos concurrentes (gana uno), ingresos `IN` con motivo y usuario, doble envío → 409
+  `STOCK_CHANGED`, insumo inactivo/inexistente, historial por `supply_seq`, triggers append-only, rollback con fallo
+  inyectado tras el `UPDATE` del ledger y tras reemplazar la receta, alertas, recetas (versión, idempotencia, vacía,
+  insumos inválidos, invalidación de una edición de catálogo con la versión vieja) y `consumeRecipe` aislada (descuento
+  ×cantidad con `SALE_OUT` enlazado al ítem, rechazo sin stock sin escribir, stock exacto → 0, rollback de ítems
+  anteriores, guarda SQL ante lectura obsoleta, producto sin receta). `assertLedgerConsistent` tras cada prueba.
+  `seed.test.ts`: insumos con `INITIAL`, recetas de los 37 productos, re-ejecución sin cambios, recetas para productos
+  ya existentes con subida de versión, rollback total ante receta o insumo inválido. `migrations.test.ts`: `0002`
+  sobre una base con datos de las fases 1–2. `schema-constraints.test.ts`: `supplies_version_positive`.
+- E2E (`e2e/inventory.spec.ts`, desktop y Pixel 7): ingreso visible primero en el historial con saldo, motivo y
+  usuario; alerta en el panel al llegar al mínimo y desaparición tras un ingreso; edición de receta persistente (y
+  versión del producto +1); cajero con «Acceso denegado» en las cuatro pantallas y 403 por `fetch` directo en cada
+  escritura sin cambios.
 
 ## E2E críticos
 1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).
@@ -134,3 +157,10 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-11 | 2 | `pnpm test:int` | ✅ 195/195 (8 archivos; nuevo: catalog; seed ampliado) |
 | 2026-12-11 | 2 | `pnpm build` | ✅ exit 0 (también con `VERCEL_ENV=production` sin token: el fallo es al arrancar, D-022) |
 | 2026-12-11 | 2 | `pnpm e2e` | ✅ 36/36 (18 pruebas × desktop y Pixel 7) |
+| 2026-12-11 | 3 | `pnpm lint` | ✅ exit 0 |
+| 2026-12-11 | 3 | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-11 | 3 | `pnpm test` | ✅ 338/338 (15 archivos; nuevos: inventory, seed-inventory, brand-usage; ampliados: route-guards, http) |
+| 2026-12-11 | 3 | `pnpm test:int` | ✅ 242/242 (10 archivos; nuevos: inventory, migrations; ampliados: seed, schema-constraints) |
+| 2026-12-11 | 3 | `pnpm build` | ✅ exit 0; 0 «unexpected error», `HANGING_PROMISE` o «unstable value» en el log (D-025) |
+| 2026-12-11 | 3 | `pnpm e2e` | ✅ 46/46 (23 pruebas × desktop y Pixel 7) |
+| 2026-12-11 | 3 (R6) | `pnpm seed` ×2 contra Vercel Blob (`data/blob-check.db`) + subida desde el panel con `build && start` | ✅ 21 URLs de Blob; 2.ª ejecución sin subidas; 21 objetos sin duplicados; subida del panel servida desde Blob |

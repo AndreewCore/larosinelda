@@ -15,6 +15,13 @@
       "when": 1797009216217,
       "tag": "0001_append_only_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797031665283,
+      "tag": "0002_supplies_version",
+      "breakpoints": true
     }
   ]
 }

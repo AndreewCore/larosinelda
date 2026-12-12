@@ -15,7 +15,9 @@ import { saleItems, sales } from "./sales";
 
 /**
  * Supplies (insumos) in an integer base unit. `stock_qty` is written only by
- * the InventoryLedger, together with a movement (T10, D-012).
+ * the InventoryLedger, together with a movement (T10, D-012). `version` bumps
+ * when name, minimum or active change, so two admins never overwrite each
+ * other's edit (D-024); stock has its own token, `last_movement_seq`.
  */
 export const supplies = sqliteTable(
   "supplies",
@@ -27,6 +29,7 @@ export const supplies = sqliteTable(
     minStock: integer("min_stock").notNull().default(0),
     lastMovementSeq: integer("last_movement_seq").notNull().default(0),
     active: flag("active"),
+    version: integer("version").notNull().default(1),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -37,6 +40,7 @@ export const supplies = sqliteTable(
     check("supplies_min_stock_non_negative", sql`${t.minStock} >= 0`),
     check("supplies_last_movement_seq_non_negative", sql`${t.lastMovementSeq} >= 0`),
     check("supplies_active_bool", sql`${t.active} IN (0, 1)`),
+    check("supplies_version_positive", sql`${t.version} >= 1`),
   ],
 );
 

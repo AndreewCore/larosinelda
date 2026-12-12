@@ -91,6 +91,25 @@ describe("handleRoute", () => {
     }
   });
 
+  it.each(["HANGING_PROMISE_REJECTION", "DYNAMIC_SERVER_USAGE", "NEXT_REDIRECT;replace;/login;307;"])(
+    "hands Next's own %s error back to Next without logging it as unexpected",
+    async (digest) => {
+      const control = Object.assign(new Error("next control flow"), { digest });
+      const route = handleRoute(async () => {
+        throw control;
+      });
+      const original = console.error;
+      const logged: unknown[] = [];
+      console.error = (...args: unknown[]) => logged.push(args);
+      try {
+        await expect(route(new Request("http://localhost/x"), undefined)).rejects.toBe(control);
+        expect(logged).toEqual([]);
+      } finally {
+        console.error = original;
+      }
+    },
+  );
+
   it("rejects cross-origin POSTs and accepts same-origin or Origin-less ones", async () => {
     const body = '{"name":"a","qty":1}';
     expect((await route(post(body, { origin: "https://evil.example" }), undefined)).status).toBe(403);

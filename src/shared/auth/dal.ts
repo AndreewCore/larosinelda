@@ -1,4 +1,5 @@
 import "server-only";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
@@ -19,8 +20,14 @@ async function readSessionToken(): Promise<string | undefined> {
   return (await cookies()).get(SESSION_COOKIE)?.value;
 }
 
-// One database lookup per request even if several components ask.
-const resolveCached = cache((token: string | undefined) => getContainer().auth.resolveSession(token));
+// One database lookup per request even if several components ask. io() first:
+// resolving checks expiry against the clock, and while Next prerenders a staff
+// page at runtime that read must wait for the request instead of being logged
+// as "unstable value Date.now()". During a request io() resolves at once.
+const resolveCached = cache(async (token: string | undefined) => {
+  await io();
+  return getContainer().auth.resolveSession(token);
+});
 
 const guard = createAuthGuard(readSessionToken, resolveCached);
 

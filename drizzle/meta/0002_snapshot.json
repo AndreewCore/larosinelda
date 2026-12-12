@@ -1,0 +1,2379 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "d9c2cb8d-43c9-4de8-a9cd-666215c04809",
+  "prevId": "7da9c8ed-12bf-448e-aec2-04e8822ca200",
+  "tables": {
+    "sessions": {
+      "name": "sessions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(unixepoch('subsec') * 1000 AS INTEGER))"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "sessions_token_hash_unique": {
+          "name": "sessions_token_hash_unique",
+          "columns": [
+            "token_hash"
+          ],
+          "isUnique": true
+        },
+        "sessions_user_id_idx": {
+          "name": "sessions_user_id_idx",
+          "columns": [
+            "user_id"
+          ],
+          "isUnique": false
+        },
+        "sessions_expires_at_idx": {
+          "name": "sessions_expires_at_idx",
+          "columns": [
+            "expires_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "sessions_user_id_users_id_fk": {
+          "name": "sessions_user_id_users_id_fk",
+          "tableFrom": "sessions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "sessions_token_hash_hex": {
+          "name": "sessions_token_hash_hex",
+          "value": "length(\"sessions\".\"token_hash\") = 64 AND \"sessions\".\"token_hash\" NOT GLOB '*[^0-9a-f]*'"
+        },
+        "sessions_expiry_after_creation": {
+          "name": "sessions_expiry_after_creation",
+          "value": "\"sessions\".\"expires_at\" > \"sessions\".\"created_at\""
+        }
+      }
+    },
+    "users": {
+      "name": "users",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "password_hash": {
+          "name": "password_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "active": {
+          "name": "active",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(unixepoch('subsec') * 1000 AS INTEGER))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(unixepoch('subsec') * 1000 AS INTEGER))"
+        }
+      },
+      "indexes": {
+        "users_email_unique": {
+          "name": "users_email_unique",
+          "columns": [
+            "email"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "users_role_check": {
+          "name": "users_role_check",
+          "value": "\"users\".\"role\" IN ('ADMIN', 'CASHIER')"
+        },
+        "users_email_normalized": {
+          "name": "users_email_normalized",
+          "value": "\"users\".\"email\" = lower(trim(\"users\".\"email\")) AND length(\"users\".\"email\") BETWEEN 3 AND 254"
+        },
+        "users_name_not_blank": {
+          "name": "users_name_not_blank",
+          "value": "length(trim(\"users\".\"name\")) > 0"
+        },
+        "users_password_hash_format": {
+          "name": "users_password_hash_format",
+          "value": "\"users\".\"password_hash\" LIKE 'scrypt$%'"
+        },
+        "users_active_bool": {
+          "name": "users_active_bool",
+          "value": "\"users\".\"active\" IN (0, 1)"
+        }
+      }
+    },
+    "promotions": {
+      "name": "promotions",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "image_url": {
+          "name": "image_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "starts_at": {
+          "name": "starts_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "active": {
+          "name": "active",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(unixepoch('subsec') * 1000 AS INTEGER))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(unixepoch('subsec') * 1000 AS INTEGER))"
+        }
+      },
+      "indexes": {
+        "promotions_active_idx": {
+          "name": "promotions_active_idx",
+          "columns": [
+            "active",
+            "sort_order"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "promotions_title_not_blank": {
+          "name": "promotions_title_not_blank",
+          "value": "length(trim(\"promotions\".\"title\")) > 0"
+        },
+        "promotions_active_bool": {
+          "name": "promotions_active_bool",
+          "value": "\"promotions\".\"active\" IN (0, 1)"
+        },
+        "promotions_window_order": {
+          "name": "promotions_window_order",
+          "value": "\"promotions\".\"starts_at\" IS NULL OR \"promotions\".\"ends_at\" IS NULL OR \"promotions\".\"ends_at\" >= \"promotions\".\"starts_at\""
+        }
+      }
+    },
+    "settings": {
+      "name": "settings",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "iva_rate_bp": {
+          "name": "iva_rate_bp",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1500
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(unixepoch('subsec') * 1000 AS INTEGER))"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "settings_updated_by_users_id_fk": {
+          "name": "settings_updated_by_users_id_fk",
+          "tableFrom": "settings",
+          "tableTo": "users",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "settings_single_row": {
+          "name": "settings_single_row",
+          "value": "\"settings\".\"id\" = 1"
+        },
+        "settings_iva_rate_range": {
+          "name": "settings_iva_rate_range",
+          "value": "\"settings\".\"iva_rate_bp\" BETWEEN 0 AND 10000"
+        },
+        "settings_version_positive": {
+          "name": "settings_version_positive",
+          "value": "\"settings\".\"version\" >= 1"
+        }
+      }
+    },
+    "shop_info": {
+      "name": "shop_info",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "tagline": {
+          "name": "tagline",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "about": {
+          "name": "about",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "address": {
+          "name": "address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "whatsapp": {
+          "name": "whatsapp",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "opening_hours": {
+          "name": "opening_hours",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "instagram_url": {
+          "name": "instagram_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "facebook_url": {
+          "name": "facebook_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "tiktok_url": {
+          "name": "tiktok_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "hero_image_url": {
+          "name": "hero_image_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(unixepoch('subsec') * 1000 AS INTEGER))"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "shop_info_updated_by_users_id_fk": {
+          "name": "shop_info_updated_by_users_id_fk",
+          "tableFrom": "shop_info",
+          "tableTo": "users",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "shop_info_single_row": {
+          "name": "shop_info_single_row",
+          "value": "\"shop_info\".\"id\" = 1"
+        },
+        "shop_info_name_not_blank": {
+          "name": "shop_info_name_not_blank",
+          "value": "length(trim(\"shop_info\".\"name\")) > 0"
+        }
+      }
+    },
+    "categories": {
+      "name": "categories",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "active": {
+          "name": "active",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(unixepoch('subsec') * 1000 AS INTEGER))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(unixepoch('subsec') * 1000 AS INTEGER))"
+        }
+      },
+      "indexes": {
+        "categories_slug_unique": {
+          "name": "categories_slug_unique",
+          "columns": [
+            "slug"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "categories_name_not_blank": {
+          "name": "categories_name_not_blank",
+          "value": "length(trim(\"categories\".\"name\")) > 0"
+        },
+        "categories_slug_format": {
+          "name": "categories_slug_format",
+          "value": "length(\"categories\".\"slug\") > 0 AND \"categories\".\"slug\" NOT GLOB '*[^a-z0-9-]*'"
+        },
+        "categories_active_bool": {
+          "name": "categories_active_bool",
+          "value": "\"categories\".\"active\" IN (0, 1)"
+        }
+      }
+    },
+    "products": {
+      "name": "products",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "price_cents": {
+          "name": "price_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "image_url": {
+          "name": "image_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "active": {
+          "name": "active",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(unixepoch('subsec') * 1000 AS INTEGER))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(unixepoch('subsec') * 1000 AS INTEGER))"
+        }
+      },
+      "indexes": {
+        "products_category_idx": {
+          "name": "products_category_idx",
+          "columns": [
+            "category_id"
+          ],
+          "isUnique": false
+        },
+        "products_category_name_unique": {
+          "name": "products_category_name_unique",
+          "columns": [
+            "category_id",
+            "name"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "products_category_id_categories_id_fk": {
+          "name": "products_category_id_categories_id_fk",
+          "tableFrom": "products",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "products_name_not_blank": {
+          "name": "products_name_not_blank",
+          "value": "length(trim(\"products\".\"name\")) > 0"
+        },
+        "products_price_non_negative": {
+          "name": "products_price_non_negative",
+          "value": "\"products\".\"price_cents\" >= 0"
+        },
+        "products_active_bool": {
+          "name": "products_active_bool",
+          "value": "\"products\".\"active\" IN (0, 1)"
+        },
+        "products_version_positive": {
+          "name": "products_version_positive",
+          "value": "\"products\".\"version\" >= 1"
+        }
+      }
+    },
+    "checkout_operations": {
+      "name": "checkout_operations",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "request_hash": {
+          "name": "request_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cashier_id": {
+          "name": "cashier_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'PROCESSING'"
+        },
+        "generation": {
+          "name": "generation",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "lease_expires_at_ms": {
+          "name": "lease_expires_at_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "result_status": {
+          "name": "result_status",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "result_body": {
+          "name": "result_body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sale_id": {
+          "name": "sale_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(unixepoch('subsec') * 1000 AS INTEGER))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(unixepoch('subsec') * 1000 AS INTEGER))"
+        }
+      },
+      "indexes": {
+        "checkout_operations_idempotency_key_unique": {
+          "name": "checkout_operations_idempotency_key_unique",
+          "columns": [
+            "idempotency_key"
+          ],
+          "isUnique": true
+        },
+        "checkout_operations_sale_id_unique": {
+          "name": "checkout_operations_sale_id_unique",
+          "columns": [
+            "sale_id"
+          ],
+          "isUnique": true
+        },
+        "checkout_operations_state_lease_idx": {
+          "name": "checkout_operations_state_lease_idx",
+          "columns": [
+            "state",
+            "lease_expires_at_ms"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "checkout_operations_cashier_id_users_id_fk": {
+          "name": "checkout_operations_cashier_id_users_id_fk",
+          "tableFrom": "checkout_operations",
+          "tableTo": "users",
+          "columnsFrom": [
+            "cashier_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "checkout_operations_sale_id_sales_id_fk": {
+          "name": "checkout_operations_sale_id_sales_id_fk",
+          "tableFrom": "checkout_operations",
+          "tableTo": "sales",
+          "columnsFrom": [
+            "sale_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "checkout_operations_state_check": {
+          "name": "checkout_operations_state_check",
+          "value": "\"checkout_operations\".\"state\" IN ('PROCESSING', 'COMPLETED', 'REJECTED', 'FAILED')"
+        },
+        "checkout_operations_key_length": {
+          "name": "checkout_operations_key_length",
+          "value": "length(\"checkout_operations\".\"idempotency_key\") BETWEEN 8 AND 128"
+        },
+        "checkout_operations_request_hash_hex": {
+          "name": "checkout_operations_request_hash_hex",
+          "value": "length(\"checkout_operations\".\"request_hash\") = 64 AND \"checkout_operations\".\"request_hash\" NOT GLOB '*[^0-9a-f]*'"
+        },
+        "checkout_operations_generation_positive": {
+          "name": "checkout_operations_generation_positive",
+          "value": "\"checkout_operations\".\"generation\" >= 1"
+        },
+        "checkout_operations_terminal_has_result": {
+          "name": "checkout_operations_terminal_has_result",
+          "value": "\"checkout_operations\".\"state\" = 'PROCESSING' OR (\"checkout_operations\".\"result_body\" IS NOT NULL AND \"checkout_operations\".\"result_status\" IS NOT NULL)"
+        },
+        "checkout_operations_sale_iff_completed": {
+          "name": "checkout_operations_sale_iff_completed",
+          "value": "(\"checkout_operations\".\"state\" = 'COMPLETED') = (\"checkout_operations\".\"sale_id\" IS NOT NULL)"
+        }
+      }
+    },
+    "customers": {
+      "name": "customers",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "id_type": {
+          "name": "id_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "id_number": {
+          "name": "id_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(unixepoch('subsec') * 1000 AS INTEGER))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(unixepoch('subsec') * 1000 AS INTEGER))"
+        }
+      },
+      "indexes": {
+        "customers_id_unique": {
+          "name": "customers_id_unique",
+          "columns": [
+            "id_type",
+            "id_number"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "customers_id_type_check": {
+          "name": "customers_id_type_check",
+          "value": "\"customers\".\"id_type\" IN ('CEDULA', 'RUC')"
+        },
+        "customers_id_number_format": {
+          "name": "customers_id_number_format",
+          "value": "\"customers\".\"id_number\" NOT GLOB '*[^0-9]*' AND ((\"customers\".\"id_type\" = 'CEDULA' AND length(\"customers\".\"id_number\") = 10) OR (\"customers\".\"id_type\" = 'RUC' AND length(\"customers\".\"id_number\") = 13))"
+        },
+        "customers_name_not_blank": {
+          "name": "customers_name_not_blank",
+          "value": "length(trim(\"customers\".\"name\")) > 0"
+        }
+      }
+    },
+    "invoice_sequence": {
+      "name": "invoice_sequence",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "establishment": {
+          "name": "establishment",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'001'"
+        },
+        "emission_point": {
+          "name": "emission_point",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'001'"
+        },
+        "last_value": {
+          "name": "last_value",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "invoice_sequence_single_row": {
+          "name": "invoice_sequence_single_row",
+          "value": "\"invoice_sequence\".\"id\" = 1"
+        },
+        "invoice_sequence_establishment_format": {
+          "name": "invoice_sequence_establishment_format",
+          "value": "\"invoice_sequence\".\"establishment\" GLOB '[0-9][0-9][0-9]'"
+        },
+        "invoice_sequence_emission_point_format": {
+          "name": "invoice_sequence_emission_point_format",
+          "value": "\"invoice_sequence\".\"emission_point\" GLOB '[0-9][0-9][0-9]'"
+        },
+        "invoice_sequence_last_value_range": {
+          "name": "invoice_sequence_last_value_range",
+          "value": "\"invoice_sequence\".\"last_value\" BETWEEN 0 AND 999999999"
+        }
+      }
+    },
+    "invoices": {
+      "name": "invoices",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "number": {
+          "name": "number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sequence_value": {
+          "name": "sequence_value",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sale_id": {
+          "name": "sale_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "is_final_consumer": {
+          "name": "is_final_consumer",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "customer_id_type": {
+          "name": "customer_id_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "customer_id_number": {
+          "name": "customer_id_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "customer_name": {
+          "name": "customer_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "subtotal_cents": {
+          "name": "subtotal_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "discount_cents": {
+          "name": "discount_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "iva_cents": {
+          "name": "iva_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "total_cents": {
+          "name": "total_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "iva_rate_bp": {
+          "name": "iva_rate_bp",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "payment_method": {
+          "name": "payment_method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'ISSUED'"
+        },
+        "void_reason": {
+          "name": "void_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "voided_at": {
+          "name": "voided_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "voided_by": {
+          "name": "voided_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "issued_at": {
+          "name": "issued_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(unixepoch('subsec') * 1000 AS INTEGER))"
+        }
+      },
+      "indexes": {
+        "invoices_number_unique": {
+          "name": "invoices_number_unique",
+          "columns": [
+            "number"
+          ],
+          "isUnique": true
+        },
+        "invoices_sequence_value_unique": {
+          "name": "invoices_sequence_value_unique",
+          "columns": [
+            "sequence_value"
+          ],
+          "isUnique": true
+        },
+        "invoices_sale_id_unique": {
+          "name": "invoices_sale_id_unique",
+          "columns": [
+            "sale_id"
+          ],
+          "isUnique": true
+        },
+        "invoices_issued_at_idx": {
+          "name": "invoices_issued_at_idx",
+          "columns": [
+            "issued_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "invoices_sale_id_sales_id_fk": {
+          "name": "invoices_sale_id_sales_id_fk",
+          "tableFrom": "invoices",
+          "tableTo": "sales",
+          "columnsFrom": [
+            "sale_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "invoices_voided_by_users_id_fk": {
+          "name": "invoices_voided_by_users_id_fk",
+          "tableFrom": "invoices",
+          "tableTo": "users",
+          "columnsFrom": [
+            "voided_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "invoices_status_check": {
+          "name": "invoices_status_check",
+          "value": "\"invoices\".\"status\" IN ('ISSUED', 'VOIDED')"
+        },
+        "invoices_payment_method_check": {
+          "name": "invoices_payment_method_check",
+          "value": "\"invoices\".\"payment_method\" IN ('CASH', 'TEST_CARD', 'TRANSFER')"
+        },
+        "invoices_number_format": {
+          "name": "invoices_number_format",
+          "value": "\"invoices\".\"number\" GLOB '[0-9][0-9][0-9]-[0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]'"
+        },
+        "invoices_sequence_positive": {
+          "name": "invoices_sequence_positive",
+          "value": "\"invoices\".\"sequence_value\" >= 1"
+        },
+        "invoices_final_consumer_bool": {
+          "name": "invoices_final_consumer_bool",
+          "value": "\"invoices\".\"is_final_consumer\" IN (0, 1)"
+        },
+        "invoices_customer_snapshot": {
+          "name": "invoices_customer_snapshot",
+          "value": "(\"invoices\".\"is_final_consumer\" = 1 AND \"invoices\".\"customer_id_type\" IS NULL AND \"invoices\".\"customer_id_number\" IS NULL) OR (\"invoices\".\"is_final_consumer\" = 0 AND \"invoices\".\"customer_id_type\" IN ('CEDULA', 'RUC') AND \"invoices\".\"customer_id_number\" IS NOT NULL)"
+        },
+        "invoices_amounts_non_negative": {
+          "name": "invoices_amounts_non_negative",
+          "value": "\"invoices\".\"subtotal_cents\" >= 0 AND \"invoices\".\"discount_cents\" >= 0 AND \"invoices\".\"iva_cents\" >= 0 AND \"invoices\".\"total_cents\" >= 0"
+        },
+        "invoices_total_identity": {
+          "name": "invoices_total_identity",
+          "value": "\"invoices\".\"total_cents\" = \"invoices\".\"subtotal_cents\" - \"invoices\".\"discount_cents\" + \"invoices\".\"iva_cents\""
+        },
+        "invoices_iva_rate_range": {
+          "name": "invoices_iva_rate_range",
+          "value": "\"invoices\".\"iva_rate_bp\" BETWEEN 0 AND 10000"
+        },
+        "invoices_void_requires_reason": {
+          "name": "invoices_void_requires_reason",
+          "value": "\"invoices\".\"status\" <> 'VOIDED' OR (\"invoices\".\"void_reason\" IS NOT NULL AND length(trim(\"invoices\".\"void_reason\")) > 0 AND \"invoices\".\"voided_at\" IS NOT NULL AND \"invoices\".\"voided_by\" IS NOT NULL)"
+        },
+        "invoices_issued_has_no_void_fields": {
+          "name": "invoices_issued_has_no_void_fields",
+          "value": "\"invoices\".\"status\" = 'VOIDED' OR (\"invoices\".\"void_reason\" IS NULL AND \"invoices\".\"voided_at\" IS NULL AND \"invoices\".\"voided_by\" IS NULL)"
+        }
+      }
+    },
+    "payment_attempts": {
+      "name": "payment_attempts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "operation_id": {
+          "name": "operation_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "operation_generation": {
+          "name": "operation_generation",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "method": {
+          "name": "method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount_cents": {
+          "name": "amount_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "simulated_decision": {
+          "name": "simulated_decision",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "decline_code": {
+          "name": "decline_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'PENDING'"
+        },
+        "failure_code": {
+          "name": "failure_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sale_id": {
+          "name": "sale_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "tendered_cents": {
+          "name": "tendered_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "change_cents": {
+          "name": "change_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "test_card_id": {
+          "name": "test_card_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "transfer_reference": {
+          "name": "transfer_reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(unixepoch('subsec') * 1000 AS INTEGER))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(unixepoch('subsec') * 1000 AS INTEGER))"
+        }
+      },
+      "indexes": {
+        "payment_attempts_sale_id_unique": {
+          "name": "payment_attempts_sale_id_unique",
+          "columns": [
+            "sale_id"
+          ],
+          "isUnique": true
+        },
+        "payment_attempts_operation_idx": {
+          "name": "payment_attempts_operation_idx",
+          "columns": [
+            "operation_id"
+          ],
+          "isUnique": false
+        },
+        "payment_attempts_status_idx": {
+          "name": "payment_attempts_status_idx",
+          "columns": [
+            "status"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "payment_attempts_operation_id_checkout_operations_id_fk": {
+          "name": "payment_attempts_operation_id_checkout_operations_id_fk",
+          "tableFrom": "payment_attempts",
+          "tableTo": "checkout_operations",
+          "columnsFrom": [
+            "operation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "payment_attempts_sale_id_sales_id_fk": {
+          "name": "payment_attempts_sale_id_sales_id_fk",
+          "tableFrom": "payment_attempts",
+          "tableTo": "sales",
+          "columnsFrom": [
+            "sale_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "payment_attempts_method_check": {
+          "name": "payment_attempts_method_check",
+          "value": "\"payment_attempts\".\"method\" IN ('CASH', 'TEST_CARD', 'TRANSFER')"
+        },
+        "payment_attempts_status_check": {
+          "name": "payment_attempts_status_check",
+          "value": "\"payment_attempts\".\"status\" IN ('PENDING', 'APPROVED', 'REJECTED', 'CHECKOUT_FAILED')"
+        },
+        "payment_attempts_decision_check": {
+          "name": "payment_attempts_decision_check",
+          "value": "\"payment_attempts\".\"simulated_decision\" IS NULL OR \"payment_attempts\".\"simulated_decision\" IN ('APPROVED', 'DECLINED')"
+        },
+        "payment_attempts_failure_code_check": {
+          "name": "payment_attempts_failure_code_check",
+          "value": "\"payment_attempts\".\"failure_code\" IS NULL OR \"payment_attempts\".\"failure_code\" IN ('INSUFFICIENT_STOCK', 'CATALOG_CHANGED', 'DB_ERROR', 'TIME_BUDGET_EXCEEDED', 'INTERRUPTED')"
+        },
+        "payment_attempts_test_card_check": {
+          "name": "payment_attempts_test_card_check",
+          "value": "\"payment_attempts\".\"test_card_id\" IS NULL OR \"payment_attempts\".\"test_card_id\" IN ('DEMO_APPROVED', 'DEMO_DECLINED_FUNDS', 'DEMO_DECLINED_BLOCKED')"
+        },
+        "payment_attempts_generation_positive": {
+          "name": "payment_attempts_generation_positive",
+          "value": "\"payment_attempts\".\"operation_generation\" >= 1"
+        },
+        "payment_attempts_amount_non_negative": {
+          "name": "payment_attempts_amount_non_negative",
+          "value": "\"payment_attempts\".\"amount_cents\" >= 0"
+        },
+        "payment_attempts_approved_has_sale": {
+          "name": "payment_attempts_approved_has_sale",
+          "value": "\"payment_attempts\".\"status\" <> 'APPROVED' OR (\"payment_attempts\".\"sale_id\" IS NOT NULL AND \"payment_attempts\".\"simulated_decision\" = 'APPROVED')"
+        },
+        "payment_attempts_sale_only_if_approved": {
+          "name": "payment_attempts_sale_only_if_approved",
+          "value": "\"payment_attempts\".\"sale_id\" IS NULL OR \"payment_attempts\".\"status\" = 'APPROVED'"
+        },
+        "payment_attempts_rejected_is_declined": {
+          "name": "payment_attempts_rejected_is_declined",
+          "value": "\"payment_attempts\".\"status\" <> 'REJECTED' OR \"payment_attempts\".\"simulated_decision\" = 'DECLINED'"
+        },
+        "payment_attempts_failure_iff_checkout_failed": {
+          "name": "payment_attempts_failure_iff_checkout_failed",
+          "value": "(\"payment_attempts\".\"status\" = 'CHECKOUT_FAILED') = (\"payment_attempts\".\"failure_code\" IS NOT NULL)"
+        },
+        "payment_attempts_test_card_iff_method": {
+          "name": "payment_attempts_test_card_iff_method",
+          "value": "(\"payment_attempts\".\"method\" = 'TEST_CARD') = (\"payment_attempts\".\"test_card_id\" IS NOT NULL)"
+        },
+        "payment_attempts_transfer_iff_method": {
+          "name": "payment_attempts_transfer_iff_method",
+          "value": "(\"payment_attempts\".\"method\" = 'TRANSFER') = (\"payment_attempts\".\"transfer_reference\" IS NOT NULL)"
+        },
+        "payment_attempts_cash_fields": {
+          "name": "payment_attempts_cash_fields",
+          "value": "(\"payment_attempts\".\"method\" = 'CASH') = (\"payment_attempts\".\"tendered_cents\" IS NOT NULL AND \"payment_attempts\".\"change_cents\" IS NOT NULL)"
+        },
+        "payment_attempts_cash_change_identity": {
+          "name": "payment_attempts_cash_change_identity",
+          "value": "\"payment_attempts\".\"method\" <> 'CASH' OR (\"payment_attempts\".\"tendered_cents\" >= \"payment_attempts\".\"amount_cents\" AND \"payment_attempts\".\"change_cents\" = \"payment_attempts\".\"tendered_cents\" - \"payment_attempts\".\"amount_cents\")"
+        }
+      }
+    },
+    "sale_items": {
+      "name": "sale_items",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "sale_id": {
+          "name": "sale_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "product_name": {
+          "name": "product_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "category_name": {
+          "name": "category_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "product_version": {
+          "name": "product_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "unit_price_cents": {
+          "name": "unit_price_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "line_subtotal_cents": {
+          "name": "line_subtotal_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "line_discount_cents": {
+          "name": "line_discount_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "line_total_cents": {
+          "name": "line_total_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "sale_items_product_idx": {
+          "name": "sale_items_product_idx",
+          "columns": [
+            "product_id"
+          ],
+          "isUnique": false
+        },
+        "sale_items_sale_product_unique": {
+          "name": "sale_items_sale_product_unique",
+          "columns": [
+            "sale_id",
+            "product_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "sale_items_sale_id_sales_id_fk": {
+          "name": "sale_items_sale_id_sales_id_fk",
+          "tableFrom": "sale_items",
+          "tableTo": "sales",
+          "columnsFrom": [
+            "sale_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sale_items_product_id_products_id_fk": {
+          "name": "sale_items_product_id_products_id_fk",
+          "tableFrom": "sale_items",
+          "tableTo": "products",
+          "columnsFrom": [
+            "product_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "sale_items_quantity_range": {
+          "name": "sale_items_quantity_range",
+          "value": "\"sale_items\".\"quantity\" BETWEEN 1 AND 99"
+        },
+        "sale_items_unit_price_non_negative": {
+          "name": "sale_items_unit_price_non_negative",
+          "value": "\"sale_items\".\"unit_price_cents\" >= 0"
+        },
+        "sale_items_product_version_positive": {
+          "name": "sale_items_product_version_positive",
+          "value": "\"sale_items\".\"product_version\" >= 1"
+        },
+        "sale_items_subtotal_identity": {
+          "name": "sale_items_subtotal_identity",
+          "value": "\"sale_items\".\"line_subtotal_cents\" = \"sale_items\".\"unit_price_cents\" * \"sale_items\".\"quantity\""
+        },
+        "sale_items_discount_range": {
+          "name": "sale_items_discount_range",
+          "value": "\"sale_items\".\"line_discount_cents\" >= 0 AND \"sale_items\".\"line_discount_cents\" <= \"sale_items\".\"line_subtotal_cents\""
+        },
+        "sale_items_total_identity": {
+          "name": "sale_items_total_identity",
+          "value": "\"sale_items\".\"line_total_cents\" = \"sale_items\".\"line_subtotal_cents\" - \"sale_items\".\"line_discount_cents\""
+        }
+      }
+    },
+    "sales": {
+      "name": "sales",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "checkout_operation_id": {
+          "name": "checkout_operation_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cashier_id": {
+          "name": "cashier_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "discount_type": {
+          "name": "discount_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'NONE'"
+        },
+        "discount_value": {
+          "name": "discount_value",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "subtotal_cents": {
+          "name": "subtotal_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "discount_cents": {
+          "name": "discount_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "iva_cents": {
+          "name": "iva_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "total_cents": {
+          "name": "total_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "iva_rate_bp": {
+          "name": "iva_rate_bp",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "settings_version": {
+          "name": "settings_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'COMPLETED'"
+        },
+        "voided_at": {
+          "name": "voided_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "voided_by": {
+          "name": "voided_by",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(unixepoch('subsec') * 1000 AS INTEGER))"
+        }
+      },
+      "indexes": {
+        "sales_checkout_operation_id_unique": {
+          "name": "sales_checkout_operation_id_unique",
+          "columns": [
+            "checkout_operation_id"
+          ],
+          "isUnique": true
+        },
+        "sales_created_at_idx": {
+          "name": "sales_created_at_idx",
+          "columns": [
+            "created_at"
+          ],
+          "isUnique": false
+        },
+        "sales_cashier_idx": {
+          "name": "sales_cashier_idx",
+          "columns": [
+            "cashier_id"
+          ],
+          "isUnique": false
+        },
+        "sales_status_created_idx": {
+          "name": "sales_status_created_idx",
+          "columns": [
+            "status",
+            "created_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "sales_checkout_operation_id_checkout_operations_id_fk": {
+          "name": "sales_checkout_operation_id_checkout_operations_id_fk",
+          "tableFrom": "sales",
+          "tableTo": "checkout_operations",
+          "columnsFrom": [
+            "checkout_operation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_cashier_id_users_id_fk": {
+          "name": "sales_cashier_id_users_id_fk",
+          "tableFrom": "sales",
+          "tableTo": "users",
+          "columnsFrom": [
+            "cashier_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_customer_id_customers_id_fk": {
+          "name": "sales_customer_id_customers_id_fk",
+          "tableFrom": "sales",
+          "tableTo": "customers",
+          "columnsFrom": [
+            "customer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "sales_voided_by_users_id_fk": {
+          "name": "sales_voided_by_users_id_fk",
+          "tableFrom": "sales",
+          "tableTo": "users",
+          "columnsFrom": [
+            "voided_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "sales_status_check": {
+          "name": "sales_status_check",
+          "value": "\"sales\".\"status\" IN ('COMPLETED', 'VOIDED')"
+        },
+        "sales_discount_type_check": {
+          "name": "sales_discount_type_check",
+          "value": "\"sales\".\"discount_type\" IN ('NONE', 'PERCENT', 'AMOUNT')"
+        },
+        "sales_discount_value_range": {
+          "name": "sales_discount_value_range",
+          "value": "(\"sales\".\"discount_type\" = 'NONE' AND \"sales\".\"discount_value\" = 0) OR (\"sales\".\"discount_type\" = 'PERCENT' AND \"sales\".\"discount_value\" BETWEEN 1 AND 10000) OR (\"sales\".\"discount_type\" = 'AMOUNT' AND \"sales\".\"discount_value\" >= 1)"
+        },
+        "sales_amounts_non_negative": {
+          "name": "sales_amounts_non_negative",
+          "value": "\"sales\".\"subtotal_cents\" >= 0 AND \"sales\".\"discount_cents\" >= 0 AND \"sales\".\"iva_cents\" >= 0 AND \"sales\".\"total_cents\" >= 0"
+        },
+        "sales_discount_within_subtotal": {
+          "name": "sales_discount_within_subtotal",
+          "value": "\"sales\".\"discount_cents\" <= \"sales\".\"subtotal_cents\""
+        },
+        "sales_total_identity": {
+          "name": "sales_total_identity",
+          "value": "\"sales\".\"total_cents\" = \"sales\".\"subtotal_cents\" - \"sales\".\"discount_cents\" + \"sales\".\"iva_cents\""
+        },
+        "sales_iva_rate_range": {
+          "name": "sales_iva_rate_range",
+          "value": "\"sales\".\"iva_rate_bp\" BETWEEN 0 AND 10000"
+        },
+        "sales_settings_version_positive": {
+          "name": "sales_settings_version_positive",
+          "value": "\"sales\".\"settings_version\" >= 1"
+        },
+        "sales_void_fields": {
+          "name": "sales_void_fields",
+          "value": "(\"sales\".\"status\" = 'VOIDED') = (\"sales\".\"voided_at\" IS NOT NULL AND \"sales\".\"voided_by\" IS NOT NULL)"
+        }
+      }
+    },
+    "inventory_movements": {
+      "name": "inventory_movements",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "supply_id": {
+          "name": "supply_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "supply_seq": {
+          "name": "supply_seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "direction": {
+          "name": "direction",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "balance_after": {
+          "name": "balance_after",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sale_id": {
+          "name": "sale_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sale_item_id": {
+          "name": "sale_item_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "reverses_movement_id": {
+          "name": "reverses_movement_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(unixepoch('subsec') * 1000 AS INTEGER))"
+        }
+      },
+      "indexes": {
+        "inventory_movements_reverses_movement_id_unique": {
+          "name": "inventory_movements_reverses_movement_id_unique",
+          "columns": [
+            "reverses_movement_id"
+          ],
+          "isUnique": true
+        },
+        "inventory_movements_sale_idx": {
+          "name": "inventory_movements_sale_idx",
+          "columns": [
+            "sale_id"
+          ],
+          "isUnique": false
+        },
+        "inventory_movements_supply_seq_unique": {
+          "name": "inventory_movements_supply_seq_unique",
+          "columns": [
+            "supply_id",
+            "supply_seq"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "inventory_movements_supply_id_supplies_id_fk": {
+          "name": "inventory_movements_supply_id_supplies_id_fk",
+          "tableFrom": "inventory_movements",
+          "tableTo": "supplies",
+          "columnsFrom": [
+            "supply_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "inventory_movements_sale_id_sales_id_fk": {
+          "name": "inventory_movements_sale_id_sales_id_fk",
+          "tableFrom": "inventory_movements",
+          "tableTo": "sales",
+          "columnsFrom": [
+            "sale_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "inventory_movements_sale_item_id_sale_items_id_fk": {
+          "name": "inventory_movements_sale_item_id_sale_items_id_fk",
+          "tableFrom": "inventory_movements",
+          "tableTo": "sale_items",
+          "columnsFrom": [
+            "sale_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "inventory_movements_reverses_movement_id_inventory_movements_id_fk": {
+          "name": "inventory_movements_reverses_movement_id_inventory_movements_id_fk",
+          "tableFrom": "inventory_movements",
+          "tableTo": "inventory_movements",
+          "columnsFrom": [
+            "reverses_movement_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "inventory_movements_user_id_users_id_fk": {
+          "name": "inventory_movements_user_id_users_id_fk",
+          "tableFrom": "inventory_movements",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "inventory_movements_type_check": {
+          "name": "inventory_movements_type_check",
+          "value": "\"inventory_movements\".\"type\" IN ('INITIAL', 'IN', 'ADJUST', 'SALE_OUT', 'VOID_RETURN')"
+        },
+        "inventory_movements_direction_check": {
+          "name": "inventory_movements_direction_check",
+          "value": "\"inventory_movements\".\"direction\" IN (1, -1)"
+        },
+        "inventory_movements_quantity_positive": {
+          "name": "inventory_movements_quantity_positive",
+          "value": "\"inventory_movements\".\"quantity\" > 0"
+        },
+        "inventory_movements_balance_non_negative": {
+          "name": "inventory_movements_balance_non_negative",
+          "value": "\"inventory_movements\".\"balance_after\" >= 0"
+        },
+        "inventory_movements_supply_seq_positive": {
+          "name": "inventory_movements_supply_seq_positive",
+          "value": "\"inventory_movements\".\"supply_seq\" >= 1"
+        },
+        "inventory_movements_sale_out_shape": {
+          "name": "inventory_movements_sale_out_shape",
+          "value": "\"inventory_movements\".\"type\" <> 'SALE_OUT' OR (\"inventory_movements\".\"sale_id\" IS NOT NULL AND \"inventory_movements\".\"sale_item_id\" IS NOT NULL AND \"inventory_movements\".\"direction\" = -1)"
+        },
+        "inventory_movements_void_return_shape": {
+          "name": "inventory_movements_void_return_shape",
+          "value": "\"inventory_movements\".\"type\" <> 'VOID_RETURN' OR (\"inventory_movements\".\"reverses_movement_id\" IS NOT NULL AND \"inventory_movements\".\"sale_id\" IS NOT NULL AND \"inventory_movements\".\"direction\" = 1)"
+        },
+        "inventory_movements_reverses_only_void_return": {
+          "name": "inventory_movements_reverses_only_void_return",
+          "value": "\"inventory_movements\".\"reverses_movement_id\" IS NULL OR \"inventory_movements\".\"type\" = 'VOID_RETURN'"
+        },
+        "inventory_movements_sale_link_only_sale_types": {
+          "name": "inventory_movements_sale_link_only_sale_types",
+          "value": "(\"inventory_movements\".\"sale_id\" IS NULL AND \"inventory_movements\".\"sale_item_id\" IS NULL) OR \"inventory_movements\".\"type\" IN ('SALE_OUT', 'VOID_RETURN')"
+        },
+        "inventory_movements_adjust_reason": {
+          "name": "inventory_movements_adjust_reason",
+          "value": "\"inventory_movements\".\"type\" <> 'ADJUST' OR (\"inventory_movements\".\"reason\" IS NOT NULL AND length(trim(\"inventory_movements\".\"reason\")) > 0)"
+        },
+        "inventory_movements_inbound_direction": {
+          "name": "inventory_movements_inbound_direction",
+          "value": "\"inventory_movements\".\"type\" NOT IN ('INITIAL', 'IN') OR \"inventory_movements\".\"direction\" = 1"
+        }
+      }
+    },
+    "supplies": {
+      "name": "supplies",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "unit": {
+          "name": "unit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "stock_qty": {
+          "name": "stock_qty",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "min_stock": {
+          "name": "min_stock",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "last_movement_seq": {
+          "name": "last_movement_seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "active": {
+          "name": "active",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(unixepoch('subsec') * 1000 AS INTEGER))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(CAST(unixepoch('subsec') * 1000 AS INTEGER))"
+        }
+      },
+      "indexes": {
+        "supplies_name_unique": {
+          "name": "supplies_name_unique",
+          "columns": [
+            "name"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "supplies_name_not_blank": {
+          "name": "supplies_name_not_blank",
+          "value": "length(trim(\"supplies\".\"name\")) > 0"
+        },
+        "supplies_unit_check": {
+          "name": "supplies_unit_check",
+          "value": "\"supplies\".\"unit\" IN ('g', 'ml', 'unit')"
+        },
+        "supplies_stock_non_negative": {
+          "name": "supplies_stock_non_negative",
+          "value": "\"supplies\".\"stock_qty\" >= 0"
+        },
+        "supplies_min_stock_non_negative": {
+          "name": "supplies_min_stock_non_negative",
+          "value": "\"supplies\".\"min_stock\" >= 0"
+        },
+        "supplies_last_movement_seq_non_negative": {
+          "name": "supplies_last_movement_seq_non_negative",
+          "value": "\"supplies\".\"last_movement_seq\" >= 0"
+        },
+        "supplies_active_bool": {
+          "name": "supplies_active_bool",
+          "value": "\"supplies\".\"active\" IN (0, 1)"
+        },
+        "supplies_version_positive": {
+          "name": "supplies_version_positive",
+          "value": "\"supplies\".\"version\" >= 1"
+        }
+      }
+    },
+    "recipe_items": {
+      "name": "recipe_items",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "supply_id": {
+          "name": "supply_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "recipe_items_supply_idx": {
+          "name": "recipe_items_supply_idx",
+          "columns": [
+            "supply_id"
+          ],
+          "isUnique": false
+        },
+        "recipe_items_product_supply_unique": {
+          "name": "recipe_items_product_supply_unique",
+          "columns": [
+            "product_id",
+            "supply_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "recipe_items_product_id_products_id_fk": {
+          "name": "recipe_items_product_id_products_id_fk",
+          "tableFrom": "recipe_items",
+          "tableTo": "products",
+          "columnsFrom": [
+            "product_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "recipe_items_supply_id_supplies_id_fk": {
+          "name": "recipe_items_supply_id_supplies_id_fk",
+          "tableFrom": "recipe_items",
+          "tableTo": "supplies",
+          "columnsFrom": [
+            "supply_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "recipe_items_quantity_positive": {
+          "name": "recipe_items_quantity_positive",
+          "value": "\"recipe_items\".\"quantity\" > 0"
+        }
+      }
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

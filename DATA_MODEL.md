@@ -9,6 +9,13 @@ La fase 2 (catálogo e IVA) usa este esquema **sin migraciones nuevas**. Reglas 
 sube con precio, nombre, categoría o estado (no con descripción ni imagen); `settings.version` con cada cambio de tasa;
 ambas ediciones exigen la versión esperada. `products.image_url` guarda solo URL del `ImageStorage` propio (o `NULL`).
 
+La fase 3 (inventario) añade **`drizzle/0002_supplies_version.sql`**: `supplies.version INTEGER NOT NULL DEFAULT 1`
+con `CHECK supplies_version_positive (version >= 1)`, escrita a mano como `ALTER TABLE … ADD COLUMN` (el SQL que generó
+drizzle-kit no servía sobre una base con datos; D-024). Reglas de escritura: `version` sube con nombre, mínimo o estado
+(no con el stock); `stock_qty` y `last_movement_seq` solo los cambia el `InventoryLedger`, y `last_movement_seq` es el
+token de concurrencia de los ingresos. Cambiar una receta reemplaza las filas de `recipe_items` del producto y sube
+`products.version`.
+
 ### Diferencias del esquema real respecto al diseño
 - `customers.id_type IN ('CEDULA','RUC')` con formato: cédula 10 dígitos, RUC 13 (ficticios).
 - `sales`: `discount_type`/`discount_value` (descuento de la venta). `invoices`: `sequence_value`,
@@ -52,7 +59,7 @@ ambas ediciones exigen la versión esperada. `products.image_url` guarda solo UR
 ### Inventario
 | Tabla | Columnas clave | Restricciones |
 |-------|----------------|---------------|
-| supplies | name, unit, stock_qty, min_stock, **last_movement_seq**, active | `CHECK(stock_qty >= 0)` |
+| supplies | name, unit, stock_qty, min_stock, **last_movement_seq**, active, **version** (0002) | `UNIQUE(name)`, `CHECK(stock_qty >= 0)`, `CHECK(version >= 1)`; la unidad no cambia tras crearse (D-024) |
 | inventory_movements | id `AUTOINCREMENT`, supply_id, **supply_seq**, type, direction, quantity, balance_after, sale_id, sale_item_id, reverses_movement_id, reason, user_id, created_at | ver abajo |
 
 `inventory_movements`:
