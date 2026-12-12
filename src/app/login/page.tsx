@@ -4,8 +4,9 @@ import { BrandLogo } from "@/components/brand/brand-logo";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LoginForm } from "./login-form";
+import { NOINDEX_ROBOTS } from "@/shared/seo";
 
-export const metadata = { title: "Ingreso del personal · La Rosinelda" };
+export const metadata = { title: "Ingreso del personal · La Rosinelda", robots: NOINDEX_ROBOTS };
 
 /** Staff login. Static shell; the form reads `?next=` so it renders behind <Suspense>. */
 export default function LoginPage() {
