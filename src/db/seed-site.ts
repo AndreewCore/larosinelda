@@ -21,7 +21,7 @@ export const SHOP_INFO_SEED: Omit<ShopInfoFields, "heroImageUrl"> = {
   tiktokUrl: null,
 };
 
-/** Cover picture of the client's photo session (assets/images/manifest.json) used as the site's hero. */
-export const HERO_IMAGE_ID = "sites/portada/principal";
+/** Product circles of the client's cover (assets/images/manifest.json, transparent) used as the site's hero. */
+export const HERO_IMAGE_ID = "sites/productos/principal";
 /** Stable pathname, so a re-run overwrites instead of duplicating. */
-export const HERO_IMAGE_PATHNAME = "site/seed/portada.webp";
+export const HERO_IMAGE_PATHNAME = "site/seed/productos.webp";

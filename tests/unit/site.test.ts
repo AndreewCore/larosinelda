@@ -33,14 +33,14 @@ describe("IceCreamShop JSON-LD (D-031)", () => {
   });
 
   it("with the seeded data: address, phone and Facebook; no opening hours (free text), no country or coordinates", () => {
-    const jsonLd = buildIceCreamShopJsonLd({ ...SHOP_INFO_SEED, heroImageUrl: "/uploads/site/seed/portada.webp" }, "https://larosinelda.vercel.app/");
+    const jsonLd = buildIceCreamShopJsonLd({ ...SHOP_INFO_SEED, heroImageUrl: "/uploads/site/seed/productos.webp" }, "https://larosinelda.vercel.app/");
     expect(jsonLd).toEqual({
       "@context": "https://schema.org",
       "@type": "IceCreamShop",
       name: "La Rosinelda",
       url: "https://larosinelda.vercel.app/",
       description: "Heladería, cafetería y frutería en Ibarra desde 1988",
-      image: "https://larosinelda.vercel.app/uploads/site/seed/portada.webp",
+      image: "https://larosinelda.vercel.app/uploads/site/seed/productos.webp",
       telephone: "(06) 264-0108",
       address: { "@type": "PostalAddress", streetAddress: "Bartolomé García 345 y Av. Teodoro Gómez, Ibarra", addressLocality: "Ibarra" },
       sameAs: ["https://www.facebook.com/rosineldaec/"],
@@ -70,7 +70,7 @@ describe("seeded shop information (D-031: only confirmed public data)", () => {
       facebookUrl: "https://www.facebook.com/rosineldaec/",
       tiktokUrl: null,
     });
-    expect(HERO_IMAGE_ID).toBe("sites/portada/principal");
+    expect(HERO_IMAGE_ID).toBe("sites/productos/principal");
   });
 });
 

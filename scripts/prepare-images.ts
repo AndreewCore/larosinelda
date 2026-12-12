@@ -11,7 +11,8 @@ import { IMAGE_WIDTHS, type ImageManifest, type ManifestImage } from "../src/db/
 /**
  * `pnpm prepare-images [zip]`: turns the selected photos of the client's
  * archive into WebP files (1600 and 480 px wide) in assets/images/** plus
- * manifest.json (D-014). The archive is only read; the selected entries are
+ * manifest.json (D-014), the template's decoration into public/brand/decor/
+ * and the app icons into src/app (D-031). The archive is only read; the selected entries are
  * extracted to a temporary folder outside the repository and removed after.
  * Needs the `unzip` command.
  */
@@ -19,6 +20,15 @@ import { IMAGE_WIDTHS, type ImageManifest, type ManifestImage } from "../src/db/
 const run = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, "assets/images");
+const DECOR_OUT = join(ROOT, "public/brand/decor");
+const APP_DIR = join(ROOT, "src/app");
+/** Width of decoration layers: they span the hero, which never renders wider than 1152 CSS px. */
+const DECOR_WIDTH = 1600;
+/** Next's file conventions: `icon.png` for browsers, `apple-icon.png` for the iOS home screen. */
+const ICONS = [
+  { file: "icon.png", size: 192 },
+  { file: "apple-icon.png", size: 180 },
+] as const;
 const DEFAULT_ZIP = "Rosinelda -20261211T054808Z-1-001.zip";
 // Visually tuned: product photos stay sharp on retina cards; the whole set stays near 5 MB.
 const QUALITY: Record<(typeof IMAGE_WIDTHS)[number], number> = { 1600: 70, 480: 72 };
@@ -48,7 +58,25 @@ async function convert(image: SelectedImage, source: string): Promise<ManifestIm
       .toFile(target);
     variants[width] = { path, width: info.width, height: info.height, bytes: info.size };
   }
-  return { id: `${image.kind}s/${image.group}/${image.name}`, kind: image.kind, group: image.group, source: image.entry, variants };
+  // main() sends decor and icons elsewhere, so only seeded kinds reach the manifest.
+  return { id: `${image.kind}s/${image.group}/${image.name}`, kind: image.kind as ManifestImage["kind"], group: image.group, source: image.entry, variants };
+}
+
+/** One WebP of a template layer, transparency kept (no manifest: it is not seeded). */
+async function convertDecor(image: SelectedImage, source: string): Promise<number> {
+  mkdirSync(DECOR_OUT, { recursive: true });
+  const info = await sharp(source).resize({ width: DECOR_WIDTH, withoutEnlargement: true }).webp({ quality: 80, alphaQuality: 90, effort: 6 }).toFile(join(DECOR_OUT, `${image.name}.webp`));
+  return info.size;
+}
+
+/** PNG app icons (browsers do not all accept WebP favicons), palette-compressed. */
+async function convertIcons(source: string): Promise<number> {
+  let bytes = 0;
+  for (const { file, size } of ICONS) {
+    const info = await sharp(source).resize(size, size, { fit: "cover" }).png({ palette: true, compressionLevel: 9 }).toFile(join(APP_DIR, file));
+    bytes += info.size;
+  }
+  return bytes;
 }
 
 /** Converts the archive, dropping byte-identical duplicates, and writes the manifest. */
@@ -59,7 +87,9 @@ async function main(): Promise<void> {
   try {
     const selected = await extract(zip, work);
     rmSync(OUT, { recursive: true, force: true }); // only generated files live here
+    rmSync(DECOR_OUT, { recursive: true, force: true }); // likewise
     mkdirSync(OUT, { recursive: true });
+    let templateBytes = 0;
 
     const seen = new Map<string, string>();
     const images: ManifestImage[] = [];
@@ -72,7 +102,9 @@ async function main(): Promise<void> {
         continue;
       }
       seen.set(digest, image.entry);
-      images.push(await convert(image, source));
+      if (image.kind === "decor") templateBytes += await convertDecor(image, source);
+      else if (image.kind === "icon") templateBytes += await convertIcons(source);
+      else images.push(await convert(image, source));
     }
 
     const manifest: ImageManifest = { widths: [...IMAGE_WIDTHS], images };
@@ -80,7 +112,7 @@ async function main(): Promise<void> {
     const bytes = images.flatMap((i) => Object.values(i.variants)).reduce((sum, v) => sum + v.bytes, 0);
     console.log(
       `${images.length} images × ${IMAGE_WIDTHS.length} widths = ${images.length * IMAGE_WIDTHS.length} WebP files, ` +
-        `${(bytes / 1024 / 1024).toFixed(2)} MB in ${relative(ROOT, OUT)}/`,
+        `${(bytes / 1024 / 1024).toFixed(2)} MB in ${relative(ROOT, OUT)}/; decoration and icons ${(templateBytes / 1024).toFixed(0)} KB`,
     );
   } finally {
     rmSync(work, { recursive: true, force: true });

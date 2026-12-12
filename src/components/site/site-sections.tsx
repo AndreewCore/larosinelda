@@ -14,7 +14,7 @@ const untilDay = new Intl.DateTimeFormat("es-EC", { day: "numeric", month: "long
 /** Opening block: name, tagline, the two facts a visitor looks for first, and the cover banner. */
 export function SiteHero({ shop }: { shop: ShopInfo }) {
   return (
-    <section aria-labelledby="site-title" className="mx-auto w-full max-w-6xl px-4 pt-8 pb-10 sm:px-6 sm:pt-12">
+    <section aria-labelledby="site-title" className="mx-auto w-full max-w-6xl px-4 pt-8 pb-2 sm:px-6 sm:pt-12">
       <h1 id="site-title" className="text-4xl font-extrabold tracking-tight text-balance sm:text-6xl">
         {shop.name}
       </h1>
@@ -47,9 +47,10 @@ export function SiteHero({ shop }: { shop: ShopInfo }) {
         ) : null}
       </div>
       {shop.heroImageUrl ? (
-        // The cover is a finished banner with its own lettering: shown whole, never cropped.
-        <div className="relative mt-10 aspect-[1600/609] w-full overflow-hidden rounded-2xl bg-muted">
-          <Image src={shop.heroImageUrl} alt="Copas, helados de palo, waffles y bebidas de La Rosinelda" fill priority sizes="(max-width: 1152px) 100vw, 1152px" unoptimized className="object-contain" />
+        <div className="relative mt-10 aspect-[1600/609] w-full">
+          <Image src={shop.heroImageUrl} alt={`Productos de ${shop.name}`} fill priority sizes="(max-width: 1152px) 100vw, 1152px" unoptimized className="object-contain" />
+          {/* The cover's loose fruits, drawn on the same canvas as the seeded hero; pure decoration. */}
+          <Image src="/brand/decor/frutas.webp" alt="" aria-hidden fill sizes="(max-width: 1152px) 100vw, 1152px" unoptimized className="pointer-events-none object-contain" />
         </div>
       ) : null}
     </section>

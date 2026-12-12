@@ -605,22 +605,22 @@
       }
     },
     {
-      "id": "sites/portada/principal",
+      "id": "sites/productos/principal",
       "kind": "site",
-      "group": "portada",
-      "source": "Rosinelda /Copia de foto portada ROSINELDA v2.0-07.jpg",
+      "group": "productos",
+      "source": "Rosinelda /Links/PRODUCTOS-03.png",
       "variants": {
         "480": {
-          "path": "sites/portada/principal-480.webp",
+          "path": "sites/productos/principal-480.webp",
           "width": 480,
           "height": 183,
-          "bytes": 13964
+          "bytes": 15180
         },
         "1600": {
-          "path": "sites/portada/principal-1600.webp",
+          "path": "sites/productos/principal-1600.webp",
           "width": 1600,
           "height": 609,
-          "bytes": 77276
+          "bytes": 67196
         }
       }
     }
