@@ -4,7 +4,7 @@ import { productionEnvProblems } from "../../scripts/lib/production-env";
 const SECRET_A = "prod-admin-Xy9-secreta";
 const SECRET_B = "prod-caja-Qw7-secreta";
 const complete = {
-  TURSO_DATABASE_URL: "libsql://larosinelda-prod.turso.io",
+  TURSO_DATABASE_URL: "libsql://example-db.example.turso.io",
   TURSO_AUTH_TOKEN: "token-value-never-printed",
   BLOB_READ_WRITE_TOKEN: "vercel_blob_rw_value-never-printed",
   BLOB_STORE_ID: "store_abc123",
