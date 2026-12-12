@@ -570,9 +570,12 @@ fallo inyectado, idempotencia y concurrencia en local).
   | Presentación | «Heladería, cafetería y frutería en Ibarra desde 1988» | página de Facebook del local |
   | Dirección | Bartolomé García 345 y Av. Teodoro Gómez, Ibarra | Visit Ibarra y Tripadvisor (coinciden) |
   | Ciudad | Ibarra | Google Business (y la dirección) |
-  | Teléfono | (06) 264-0108 | dato público entregado por el participante en la instrucción de la fase 7 |
+  | Teléfono | (06) 264-0108 | Visit Ibarra y Tripadvisor (coinciden) |
   | Facebook | https://www.facebook.com/rosineldaec/ | página oficial del local |
-  | Horario | Todos los días de 09:00 a 19:00 | cierre: Google Business (fuente que manda); apertura **provisional**: Tripadvisor |
+  | Horario | «Cierra a las 19:00» | cierre: Google Business (fuente que manda) |
+
+  Del horario solo se siembra el cierre confirmado. La apertura (09:00) y los días («todos los días») vienen de Tripadvisor,
+  **no están confirmados y no se publican**; el administrador los completa en `/admin/sitio` cuando los confirme el local.
 
   WhatsApp, correo, Instagram, TikTok, coordenadas y «Sobre el local»: `null`. No se siembran promociones: no hay ninguna
   real que publicar. Productos, precios, ventas, clientes y pagos siguen siendo simulados (bases, D-021).
@@ -627,6 +630,15 @@ fallo inyectado, idempotencia y concurrencia en local).
 - **Diseño.** Identidad de D-018: solo los 7 HEX y Open Sans; precio en marrón sobre amarillo, promociones sobre celeste
   con texto marrón, botones rojos con texto blanco (AA, `brand-usage.test.ts` recorre también los componentes nuevos).
   Responsive verificado en escritorio y Pixel 7 sin desplazamiento horizontal (e2e).
+- **Riesgos conocidos de imágenes** (se tratan en la fase 8, endurecimiento y pruebas; esta fase no los implementa):
+  - no se borra nada de Blob: quedan objetos huérfanos al abandonar el formulario después de subir, si falla el guardado,
+    al reemplazar una imagen y al quitarla. Es el mismo patrón del catálogo desde la fase 2;
+  - mitigación futura (fase 10): un script de limpieza con *dry-run* por defecto que liste `site/uploads/` y
+    `catalog/uploads/`, reste las URL referenciadas en `products`, `shop_info` y `promotions`, y borre solo los objetos no
+    referenciados con más de 24 h de antigüedad;
+  - `VercelBlobStorage.owns()` acepta cualquier `*.public.blob.vercel-storage.com`, no solo el almacén propio;
+  - la validación comprueba la firma y el límite de 4 MB, pero no decodifica: no detecta archivos corruptos ni dimensiones
+    excesivas.
 - **Borrados.** `src/app/sitemap.ts` (creado y retirado dentro de la fase al cambiar la política); `src/app/favicon.ico`
   (el ícono por defecto de create-next-app, sustituido por `icon.png`/`apple-icon.png` del logo);
   `assets/images/sites/portada/principal-{1600,480}.webp` (ver arriba).

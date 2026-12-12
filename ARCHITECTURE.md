@@ -16,7 +16,7 @@ src/
     domain/                 entidades, value objects, máquinas de estado, funciones puras
     application/            casos de uso, puertos, DTOs (zod), normalización
     infrastructure/         repositorios Drizzle, adaptadores
-  shared/                   money, Result/errores, db, uow, retry, auth (DAL), contenedor DI
+  shared/                   money, Result/errores, db, uow, retry, auth (DAL), contenedor DI, calendario del local (`domain/shop-calendar`)
   db/schema/                esquema Drizzle  ·  drizzle/ migraciones (incl. SQL propio)  ·  scripts/
 assets/images/              WebP optimizados (fuente para el seed → Blob)
 tests/unit, tests/integration, e2e/

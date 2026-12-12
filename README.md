@@ -49,7 +49,7 @@ las cantidades son de demostración (D-024) y el seed no cambia stock ni recetas
 **/** (sin login): presentación, promociones vigentes, carta y contacto, leídos de la base en cada visita; lo que está
 vacío no se muestra. La información del local se edita en **/admin/sitio** y las promociones en **/admin/promociones**
 (solo administración; activas y dentro de sus fechas, días de Ecuador incluidos). El seed carga solo datos públicos del
-local con su fuente en D-031 (horario de apertura provisional, editable). Los precios son de demostración.
+local con su fuente en D-031 (del horario solo se publica el cierre confirmado; apertura y días los completa el administrador). Los precios son de demostración.
 
 **SEO:** todo el sitio es `noindex` siempre (meta robots y encabezado `X-Robots-Tag`), sin sitemap; `robots.txt` solo
 bloquea `/admin`, `/pos`, `/login` y `/api`, para que los rastreadores lean el noindex de las páginas públicas (D-031).
