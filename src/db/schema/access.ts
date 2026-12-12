@@ -44,3 +44,22 @@ export const sessions = sqliteTable(
     check("sessions_expiry_after_creation", sql`${t.expiresAt} > ${t.createdAt}`),
   ],
 );
+
+/**
+ * Failed logins kept for the rate limit (D-034). `bucket` is the SHA-256 of
+ * `email:<address>` or `ip:<address>`, so neither the typed e-mail nor the
+ * visitor's IP is stored in clear (R7); rows older than the window are pruned.
+ */
+export const loginFailures = sqliteTable(
+  "login_failures",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    bucket: text("bucket").notNull(),
+    failedAt: integer("failed_at").notNull(),
+  },
+  (t) => [
+    index("login_failures_bucket_failed_at_idx").on(t.bucket, t.failedAt),
+    index("login_failures_failed_at_idx").on(t.failedAt),
+    check("login_failures_bucket_hex", sql`length(${t.bucket}) = 64 AND ${t.bucket} NOT GLOB '*[^0-9a-f]*'`),
+  ],
+);

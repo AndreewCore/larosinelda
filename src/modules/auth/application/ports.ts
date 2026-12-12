@@ -46,3 +46,13 @@ export interface Clock {
   /** Current time in epoch milliseconds. */
   now(): number;
 }
+
+/** Persistent record of failed logins for the rate limit (D-034); buckets are opaque digests. */
+export interface LoginFailureStore {
+  /** Failure timestamps of `bucket` after `sinceMs`, ascending. */
+  failuresSince(bucket: string, sinceMs: number): Promise<number[]>;
+  /** Records one failure in each bucket and drops rows at or before `pruneBeforeMs`. */
+  recordFailure(buckets: readonly string[], at: number, pruneBeforeMs: number): Promise<void>;
+  /** Forgets the failures of one bucket (after a successful login). */
+  clear(bucket: string): Promise<void>;
+}

@@ -1,6 +1,7 @@
-import { eq } from "drizzle-orm";
-import { sessions, users } from "@/db/schema";
+import { and, asc, eq, gt, lte } from "drizzle-orm";
+import { loginFailures, sessions, users } from "@/db/schema";
 import type {
+  LoginFailureStore,
   SessionRepository,
   StoredSession,
   UserCredentials,
@@ -52,5 +53,30 @@ export class DrizzleSessionRepository implements SessionRepository {
 
   async deleteByTokenHash(tokenHash: string): Promise<void> {
     await this.db.delete(sessions).where(eq(sessions.tokenHash, tokenHash));
+  }
+}
+
+/** Failed logins in `login_failures` (D-034). */
+export class DrizzleLoginFailureStore implements LoginFailureStore {
+  constructor(private readonly db: DbExecutor) {}
+
+  async failuresSince(bucket: string, sinceMs: number): Promise<number[]> {
+    const rows = await this.db
+      .select({ failedAt: loginFailures.failedAt })
+      .from(loginFailures)
+      .where(and(eq(loginFailures.bucket, bucket), gt(loginFailures.failedAt, sinceMs)))
+      .orderBy(asc(loginFailures.failedAt));
+    return rows.map((row) => row.failedAt);
+  }
+
+  async recordFailure(buckets: readonly string[], at: number, pruneBeforeMs: number): Promise<void> {
+    if (buckets.length === 0) return;
+    await this.db.insert(loginFailures).values(buckets.map((bucket) => ({ bucket, failedAt: at })));
+    // Pruning on write keeps the table at one window of rows without a scheduled job.
+    await this.db.delete(loginFailures).where(lte(loginFailures.failedAt, pruneBeforeMs));
+  }
+
+  async clear(bucket: string): Promise<void> {
+    await this.db.delete(loginFailures).where(eq(loginFailures.bucket, bucket));
   }
 }

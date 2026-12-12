@@ -10,7 +10,8 @@ export type ErrorKind =
   | "FORBIDDEN"
   | "NOT_FOUND"
   | "CONFLICT"
-  | "UNPROCESSABLE";
+  | "UNPROCESSABLE"
+  | "TOO_MANY_REQUESTS";
 
 export type ValidationIssue = { readonly path: string; readonly message: string };
 
@@ -101,5 +102,21 @@ export class UnprocessableError extends DomainError {
     message: string,
   ) {
     super(message);
+  }
+}
+
+/**
+ * Too many failed logins (D-034). `retryAfterS` becomes the `Retry-After`
+ * header; the message gives the wait in minutes so a person can act on it.
+ */
+export class TooManyLoginAttemptsError extends DomainError {
+  readonly kind = "TOO_MANY_REQUESTS";
+  readonly code = "TOO_MANY_LOGIN_ATTEMPTS";
+
+  constructor(readonly retryAfterS: number) {
+    const minutes = Math.max(1, Math.ceil(retryAfterS / 60));
+    super(
+      `Demasiados intentos fallidos. Por seguridad, espera ${minutes} ${minutes === 1 ? "minuto" : "minutos"} e intenta de nuevo.`,
+    );
   }
 }
