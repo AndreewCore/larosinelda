@@ -9,14 +9,15 @@ import { holdLockInChildProcess } from "./helpers/external-writer";
 import { createTestDatabase, type TestDatabase } from "./helpers/test-db";
 
 // Investigation for D-019: can a READER in another process block our COMMIT,
-// and does WAL prevent it? Observed behaviour is asserted, not a fix: the
-// journal mode of local databases is not changed by this phase.
+// and does WAL prevent it? Observed behaviour is asserted. Since D-026,
+// createDatabase switches local files to WAL; these tests keep libSQL's
+// default rollback journal on purpose (journalMode: "delete") to document why.
 
 let t: TestDatabase;
 const extra: Database[] = [];
 
 beforeEach(async () => {
-  t = await createTestDatabase();
+  t = await createTestDatabase({ journalMode: "delete" });
   await t.db.insert(settings).values({ id: 1 });
 });
 afterEach(() => {
@@ -38,7 +39,7 @@ async function journalMode(db: Database): Promise<string> {
 
 /** One unit of work on a client with a short busy timeout. */
 function writeOnce(busyTimeoutMs: number) {
-  const writer = createDatabase({ url: t.url, busyTimeoutMs });
+  const writer = createDatabase({ url: t.url, busyTimeoutMs, journalMode: "delete" });
   extra.push(writer);
   const outcome = new UnitOfWork(writer.db).write(async (tx) => {
     await tx.insert(categories).values({ name: "lectura", slug: "lectura" });

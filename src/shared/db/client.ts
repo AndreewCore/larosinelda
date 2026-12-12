@@ -22,6 +22,13 @@ export type DatabaseConfig = {
   busyTimeoutMs?: number;
   /** Longest wait for the process-wide write lock of a local file, in ms (D-019). */
   lockTimeoutMs?: number;
+  /**
+   * Journal mode of a local `file:` database (D-026): WAL by default, so a
+   * reader in another process never blocks our COMMIT. `"delete"` keeps
+   * libSQL's default rollback journal; only the test that documents why WAL
+   * was adopted uses it. Ignored for `:memory:` and remote databases.
+   */
+  journalMode?: "wal" | "delete";
 };
 
 export type Database = {
@@ -37,7 +44,7 @@ export type Database = {
  * `file:` clients are wrapped by the write guard, so all clients, repositories
  * and units of work on the same file in this process share one write mutex.
  */
-export function createDatabase({ url, authToken, busyTimeoutMs = 5_000, lockTimeoutMs }: DatabaseConfig): Database {
+export function createDatabase({ url, authToken, busyTimeoutMs = 5_000, lockTimeoutMs, journalMode = "wal" }: DatabaseConfig): Database {
   const raw = createClient({
     url,
     authToken: authToken || undefined,
@@ -45,7 +52,9 @@ export function createDatabase({ url, authToken, busyTimeoutMs = 5_000, lockTime
   });
   const key = localDatabaseKey(url);
   if (key === null) return { db: drizzle({ client: raw, schema }), client: raw, writeGuard: null };
-  const { client, guard } = guardLocalClient(raw, key, { lockTimeoutMs });
+  // WAL is a property of the file and persists: switching once per client is idempotent.
+  const init = journalMode === "wal" ? (c: Client) => c.execute("PRAGMA journal_mode = WAL") : undefined;
+  const { client, guard } = guardLocalClient(raw, key, { lockTimeoutMs, init });
   return { db: drizzle({ client, schema }), client, writeGuard: guard };
 }
 

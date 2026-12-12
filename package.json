@@ -14,6 +14,7 @@
     "test": "vitest run --project unit",
     "test:int": "vitest run --project integration --passWithNoTests",
     "test:all": "vitest run",
+    "test:turso-dev": "ROSINELDA_REMOTE=1 node --env-file-if-exists=.env.turso-dev ./node_modules/vitest/vitest.mjs run --project remote",
     "test:watch": "vitest",
     "e2e": "playwright test",
     "e2e:db": "tsx scripts/e2e-db.ts",

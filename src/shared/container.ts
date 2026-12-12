@@ -9,6 +9,8 @@ import { sessionTokens } from "@/modules/auth/infrastructure/session-tokens";
 import { CatalogService } from "@/modules/catalog/application/catalog-service";
 import { DrizzleCatalogRepository } from "@/modules/catalog/infrastructure/drizzle-catalog-repository";
 import { InventoryService } from "@/modules/inventory/application/inventory-service";
+import { CheckoutService, type CheckoutServiceDeps } from "@/modules/sales/application/checkout-service";
+import { DrizzleCheckoutStore } from "@/modules/sales/infrastructure/drizzle-checkout-store";
 import { DrizzleInventoryLedger } from "@/modules/inventory/infrastructure/drizzle-inventory-ledger";
 import { DrizzleInventoryRepository } from "@/modules/inventory/infrastructure/drizzle-inventory-repository";
 import { SettingsService } from "@/modules/settings/application/settings-service";
@@ -21,7 +23,7 @@ import type { ImageStorage } from "@/shared/images/image-storage";
 export const systemClock: Clock = { now: () => Date.now() };
 
 /** Adapters that are not tied to the database; tests swap them (e.g. FakeImageStorage). */
-export type ContainerAdapters = { images?: ImageStorage };
+export type ContainerAdapters = { images?: ImageStorage; checkoutHooks?: Partial<Pick<CheckoutServiceDeps, "onStep" | "clock">> };
 
 /** Manual dependency injection: wires use cases to their adapters. Tests pass overrides. */
 export function createContainer(
@@ -32,6 +34,7 @@ export function createContainer(
   const { db } = database;
   const uow = new UnitOfWork(db);
   const images = adapters.images ?? createImageStorage(process.env);
+  const checkoutHooks = adapters.checkoutHooks ?? {};
   return {
     db,
     uow,
@@ -43,6 +46,15 @@ export function createContainer(
       repository: (executor) => new DrizzleInventoryRepository(executor),
       ledger: (tx) => new DrizzleInventoryLedger(tx),
       catalog: (executor) => new DrizzleCatalogRepository(executor),
+    }),
+    checkout: new CheckoutService({
+      db,
+      uow,
+      store: (executor) => new DrizzleCheckoutStore(executor),
+      inventory: (executor) => new DrizzleInventoryRepository(executor),
+      ledger: (tx) => new DrizzleInventoryLedger(tx),
+      clock: systemClock,
+      ...checkoutHooks,
     }),
     settings: new SettingsService({ db, uow, repository: (executor) => new DrizzleSettingsRepository(executor) }),
     auth: new AuthService({

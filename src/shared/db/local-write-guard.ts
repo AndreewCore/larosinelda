@@ -200,6 +200,8 @@ function isLockContention(error: unknown): boolean {
 export type LocalWriteGuardOptions = {
   /** Longest wait for the write lock before WriteLockTimeoutError (default 30 s). */
   lockTimeoutMs?: number;
+  /** One-time setup run under the lock before the first operation (journal mode, D-026). */
+  init?: (client: Client) => Promise<unknown>;
 };
 
 /** State of a guarded local client, for health checks and tests. */
@@ -218,13 +220,36 @@ export type LocalWriteGuard = {
 export function guardLocalClient(
   client: Client,
   key: string,
-  { lockTimeoutMs = 30_000 }: LocalWriteGuardOptions = {},
+  { lockTimeoutMs = 30_000, init }: LocalWriteGuardOptions = {},
 ): { client: Client; guard: LocalWriteGuard } {
   const lock = getLocalWriteLock(key);
   let restartRequired: LocalDatabaseRestartRequiredError | null = null;
 
   const checkUsable = () => {
     if (restartRequired) throw restartRequired;
+  };
+
+  // `init` (e.g. switching the file to WAL, D-026) runs once, under the
+  // mutex, before the first operation of this client; a failure is retried on
+  // the next operation instead of being cached. Inside a write scope that
+  // already holds this file's lock it is postponed: waiting for the lock there
+  // would deadlock, and the journal mode is a property of the file that
+  // another client has normally set already.
+  let ready: Promise<void> | null = init ? null : Promise.resolve();
+  const ensureReady = (): Promise<void> => {
+    if (ready === null && ownedHere()) return Promise.resolve();
+    ready ??= (async () => {
+      const release = await lock.acquire(lockTimeoutMs, key);
+      try {
+        await init!(client);
+      } finally {
+        release();
+      }
+    })().catch((error: unknown) => {
+      ready = null;
+      throw error;
+    });
+    return ready;
   };
 
   /** Converts lock contention into the sticky restart-required state. */
@@ -243,6 +268,7 @@ export function guardLocalClient(
 
   /** Runs one autocommit write under the mutex. */
   const exclusive = async <T>(run: () => Promise<T>): Promise<T> => {
+    await ensureReady();
     checkUsable();
     if (ownedHere()) throw new WriteLockReentryError(key);
     const release = await lock.acquire(lockTimeoutMs, key);
@@ -256,11 +282,13 @@ export function guardLocalClient(
 
   /** Read paths only check the client is still usable. */
   const read = async <T>(run: () => Promise<T>): Promise<T> => {
+    await ensureReady();
     checkUsable();
     return run().catch(intercept);
   };
 
   const openTransaction = async (mode: TransactionMode | undefined): Promise<Transaction> => {
+    await ensureReady();
     checkUsable();
     // Read transactions too: a SHARED lock held across awaits would make an
     // in-process COMMIT wait in the blocking busy handler (rollback-journal mode).

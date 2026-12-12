@@ -90,6 +90,9 @@ describe("one mutex per database file", () => {
     const other = openAnother(t.url);
     const users = await insertRow(t.client, "users", validRow.users({} as Baseline));
     const sessionRepo = new DrizzleSessionRepository(other.db);
+    // A new client switches the file to WAL once, under the lock, on its first
+    // operation (D-026); do it before counting so each count is that write's own.
+    await other.client.execute("SELECT 1");
     const count = async (op: () => Promise<unknown>) => {
       const before = lock.acquisitions;
       await op();

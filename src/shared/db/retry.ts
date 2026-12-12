@@ -1,4 +1,5 @@
 import { LocalDatabaseRestartRequiredError, WriteLockReentryError, WriteLockTimeoutError } from "@/shared/db/local-write-guard";
+import { LeaseLostError, UnexpectedRowCountError } from "@/shared/db/guards";
 import { DomainError } from "@/shared/errors";
 
 /**
@@ -44,6 +45,8 @@ export function isRetryableWriteError(error: unknown): boolean {
     if (
       current instanceof DomainError ||
       current instanceof CommitAmbiguousError ||
+      current instanceof LeaseLostError ||
+      current instanceof UnexpectedRowCountError ||
       current instanceof LocalDatabaseRestartRequiredError ||
       current instanceof WriteLockReentryError ||
       current instanceof WriteLockTimeoutError
