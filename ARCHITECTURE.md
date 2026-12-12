@@ -32,7 +32,10 @@ y `/admin/catalogo/:id/receta`; alerta de stock bajo en `/admin`. `sales` (fase 
 dominio puro (`billing/domain/invoice.ts`: días de Ecuador, búsqueda por número; máquinas de estado de venta y factura en
 `sales/domain/state-machines.ts`), DTO Zod, `BillingService` (consulta y anulación con UoW) y `DrizzleInvoiceRepository`.
 Rutas `/api/invoices`, `/api/invoices/:id` y `/api/invoices/:id/void`; pantallas `/admin/facturas[/:id]` y
-`/pos/facturas[/:id]` con el ticket imprimible.
+`/pos/facturas[/:id]` con el ticket imprimible. `dashboard` (fase 6, D-030): dominio puro (`dashboard/domain/metrics.ts`:
+día de Ecuador, ventana del día, formas de pago), `DashboardService` y `DrizzleDashboardRepository` con agregados SQL sobre
+ventas `COMPLETED`; rutas `GET /api/dashboard?day=` y `POST /api/sales/operations/:id/interrupt`; panel `/admin` con
+selector de día.
 
 Módulos: `auth`, `settings`, `catalog`, `promotions`, `inventory`, `sales`, `payments`, `billing`,
 `dashboard`, `site`.
@@ -143,8 +146,10 @@ guardan y se repiten con `Idempotent-Replayed: true`. El descuento es por pedido
   confirmadas al cerrarse o expirar el stream); la operación queda `PROCESSING` hasta que venza el lease.
 - Cliente POS: ante timeout/red reenvía **la misma clave y payload** (hasta 5 veces, «Verificando venta…");
   clave nueva solo cuando el cajero inicia otro cobro.
-- Panel admin: lista de operaciones `PROCESSING` vencidas y acción «Cerrar como interrumpida» (misma toma de
-  control).
+- Panel admin (fase 6, D-030): lista de operaciones `PROCESSING` vencidas y acción «Cerrar como interrumpida» (misma toma de
+  control, vía `CheckoutService.recover()`), con confirmación, solo `operations.recover`: `POST /api/sales/operations/:id/
+  interrupt` → 200 `FAILED/INTERRUPTED` · 409 `LEASE_ACTIVE` (lease vigente, sin escribir) · 409 `OPERATION_ALREADY_CLOSED`
+  · 404.
 
 ## 7. Normalización para idempotencia
 Tras Zod estricto (campos ajenos al método se rechazan, no se ignoran):
@@ -168,7 +173,8 @@ Tras Zod estricto (campos ajenos al método se rechazan, no se ignoran):
   demo · aprobada», `DEMO_DECLINED_FUNDS` «Tarjeta demo · fondos insuficientes», `DEMO_DECLINED_BLOCKED`
   «Tarjeta demo · bloqueada»). Se guarda solo `test_card_id`; no se piden números ni últimos 4 dígitos.
 - Efectivo: `tendered ≥ total`, vuelto calculado. Transferencia: referencia con formato validado.
-- «Total por forma de pago» del panel = ventas `COMPLETED` unidas a su único intento `APPROVED`.
+- «Total por forma de pago» del panel = ventas `COMPLETED` unidas a su único intento `APPROVED` (D-030: agregado SQL por
+  método; la suma de los métodos es el total del día).
 
 ## 9. Ledger de inventario
 - Implementado en la fase 3: puerto `InventoryLedger` (`inventory/application/ports.ts`) y `DrizzleInventoryLedger`, que

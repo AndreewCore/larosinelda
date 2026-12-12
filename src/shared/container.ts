@@ -8,6 +8,8 @@ import { ScryptPasswordHasher } from "@/modules/auth/infrastructure/scrypt-passw
 import { sessionTokens } from "@/modules/auth/infrastructure/session-tokens";
 import { BillingService, type BillingServiceDeps } from "@/modules/billing/application/billing-service";
 import { DrizzleInvoiceRepository } from "@/modules/billing/infrastructure/drizzle-invoice-repository";
+import { DashboardService } from "@/modules/dashboard/application/dashboard-service";
+import { DrizzleDashboardRepository } from "@/modules/dashboard/infrastructure/drizzle-dashboard-repository";
 import { CatalogService } from "@/modules/catalog/application/catalog-service";
 import { DrizzleCatalogRepository } from "@/modules/catalog/infrastructure/drizzle-catalog-repository";
 import { InventoryService } from "@/modules/inventory/application/inventory-service";
@@ -41,26 +43,35 @@ export function createContainer(
   const uow = new UnitOfWork(db);
   const images = adapters.images ?? createImageStorage(process.env);
   const checkoutHooks = adapters.checkoutHooks ?? {};
+  const inventory = new InventoryService({
+    db,
+    uow,
+    repository: (executor) => new DrizzleInventoryRepository(executor),
+    ledger: (tx) => new DrizzleInventoryLedger(tx),
+    catalog: (executor) => new DrizzleCatalogRepository(executor),
+  });
+  const checkout = new CheckoutService({
+    db,
+    uow,
+    store: (executor) => new DrizzleCheckoutStore(executor),
+    inventory: (executor) => new DrizzleInventoryRepository(executor),
+    ledger: (tx) => new DrizzleInventoryLedger(tx),
+    clock: systemClock,
+    ...checkoutHooks,
+  });
   return {
     db,
     uow,
     images,
     catalog: new CatalogService({ db, uow, images, repository: (executor) => new DrizzleCatalogRepository(executor) }),
-    inventory: new InventoryService({
+    inventory,
+    checkout,
+    dashboard: new DashboardService({
       db,
-      uow,
-      repository: (executor) => new DrizzleInventoryRepository(executor),
-      ledger: (tx) => new DrizzleInventoryLedger(tx),
-      catalog: (executor) => new DrizzleCatalogRepository(executor),
-    }),
-    checkout: new CheckoutService({
-      db,
-      uow,
-      store: (executor) => new DrizzleCheckoutStore(executor),
-      inventory: (executor) => new DrizzleInventoryRepository(executor),
-      ledger: (tx) => new DrizzleInventoryLedger(tx),
-      clock: systemClock,
-      ...checkoutHooks,
+      repository: (executor) => new DrizzleDashboardRepository(executor),
+      lowStock: () => inventory.lowStock(),
+      recover: (operationId) => checkout.recover(operationId),
+      findOperation: (operationId) => new DrizzleCheckoutStore(db).findOperation(operationId),
     }),
     billing: new BillingService({
       db,
