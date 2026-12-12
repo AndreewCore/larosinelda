@@ -41,7 +41,8 @@ const config = seedConfigFromEnv({
   SEED_CASHIER_PASSWORD: "cajero-demo-123",
 });
 const assets = fileSeedAssets(fileURLToPath(new URL("../../assets/images", import.meta.url)));
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+// A real 1 × 1 PNG: uploads are decoded since phase 8 (D-032), so a bare signature no longer passes.
+const PNG = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
 const DAY = 24 * 60 * 60 * 1000;
 
 let t: TestDatabase;

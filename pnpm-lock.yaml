@@ -202,6 +202,9 @@ importers:
       shadcn:
         specifier: ^4.24.1
         version: 4.24.1
+      sharp:
+        specifier: 0.35.6
+        version: 0.35.6(@types/node@26.6.11)
       tw-animate-css:
         specifier: ^1.4.0
         version: 1.4.0
@@ -239,9 +242,6 @@ importers:
       eslint-config-next:
         specifier: 16.5.1
         version: 16.5.1(@typescript-eslint/parser@8.75.0(eslint@10.16.0(jiti@2.7.0))(typescript@5.9.3))(eslint@10.16.0(jiti@2.7.0))(typescript@5.9.3)
-      sharp:
-        specifier: 0.35.6
-        version: 0.35.6(@types/node@26.6.11)
       tailwindcss:
         specifier: 4.3.3
         version: 4.3.3
