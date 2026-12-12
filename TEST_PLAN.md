@@ -340,3 +340,10 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-12 | 8 | `pnpm test:int` | ✅ 322/322 (17 archivos; nuevo: rbva; catalog y site con un PNG real) |
 | 2026-12-12 | 8 | `pnpm build` | ✅ exit 0, sin errores registrados |
 | 2026-12-12 | 8 | `pnpm e2e` | ✅ 89/89 + 3 omitidas por diseño (46 pruebas × escritorio y Pixel 7; el drawer solo existe en celular y una prueba es solo de escritorio; nuevos: vibe, responsive, uploads). Las primeras ejecuciones encontraron: el drawer animado con movimiento reducido, `/admin/catalogo` desbordando 9 px en Pixel 7, la `<dl>` de contacto y el nombre de las tarjetas de la caja (axe); corregidos |
+| 2026-12-12 | 9 | `pnpm lint` | ✅ exit 0 |
+| 2026-12-12 | 9 | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-12 | 9 | `pnpm test` | ✅ 600/600 (26 archivos; nuevos: login-throttle, production-env) |
+| 2026-12-12 | 9 | `pnpm test:int` | ✅ 334/334 (18 archivos; nuevo: login-throttle; schema-constraints cubre `login_failures`). La primera ejecución falló 3 pruebas de la meta-prueba del esquema (faltaban la fila válida y los casos del `CHECK` de la tabla nueva); corregido |
+| 2026-12-12 | 9 | `pnpm build` | ✅ exit 0 |
+| 2026-12-12 | 9 | `pnpm e2e` | ✅ 89/89 + 3 omitidas por diseño (46 pruebas × escritorio y Pixel 7) |
+| 2026-12-12 | 9 | `pnpm smoke` contra `next start` local (`data/e2e.db`, `SMOKE_SALE=1`) | ✅ 6/7: noindex, robots.txt, /login, login de administrador y cajero, venta y anulación; ✘ la foto desde Blob, esperado en local (las imágenes salen de `/uploads`). Prueba del propio smoke, no de producción |
