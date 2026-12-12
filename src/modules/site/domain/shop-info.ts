@@ -73,7 +73,8 @@ export function buildIceCreamShopJsonLd(info: ShopInfoFields, siteUrl: string): 
   const jsonLd: JsonLd = { "@context": "https://schema.org", "@type": "IceCreamShop", name: info.name, url: siteUrl };
   const description = info.about ?? info.tagline;
   if (description) jsonLd.description = description;
-  if (info.heroImageUrl) jsonLd.image = info.heroImageUrl;
+  // Local storage gives a root-relative URL; JSON-LD needs it absolute.
+  if (info.heroImageUrl) jsonLd.image = new URL(info.heroImageUrl, siteUrl).href;
   if (info.phone) jsonLd.telephone = info.phone;
   if (info.email) jsonLd.email = info.email;
   if (Object.keys(address).length > 0) jsonLd.address = { "@type": "PostalAddress", ...address };

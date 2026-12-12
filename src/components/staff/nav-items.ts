@@ -6,6 +6,8 @@ export const ADMIN_NAV: readonly NavItem[] = [
   { href: "/admin/catalogo", label: "Catálogo" },
   { href: "/admin/inventario", label: "Inventario" },
   { href: "/admin/facturas", label: "Facturas" },
+  { href: "/admin/sitio", label: "Sitio" },
+  { href: "/admin/promociones", label: "Promociones" },
   { href: "/admin/ajustes", label: "Ajustes" },
   { href: "/pos", label: "Caja" },
 ];
