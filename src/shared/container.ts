@@ -1,6 +1,7 @@
 import { AuthService, type AuthServiceDeps } from "@/modules/auth/application/auth-service";
 import type { Clock } from "@/modules/auth/application/ports";
 import {
+  DrizzleLoginFailureStore,
   DrizzleSessionRepository,
   DrizzleUserRepository,
 } from "@/modules/auth/infrastructure/drizzle-auth-repositories";
@@ -102,6 +103,7 @@ export function createContainer(
       hasher: new ScryptPasswordHasher(),
       tokens: sessionTokens,
       clock: systemClock,
+      failures: new DrizzleLoginFailureStore(db),
       ...overrides,
     }),
   };

@@ -218,6 +218,8 @@ rollback. `COMMIT` ambiguo → se relee la factura, sin reintento a ciegas. El n
   página admin/POS (detrás de `<Suspense>`). Antes de resolver la sesión el DAL hace `await io()` (D-025).
   `handleRoute` devuelve a Next sus errores de control con `unstable_rethrow` (D-025). Sin Server Actions de
   mutación. Las comprobaciones viven en `shared/auth/guard.ts`, sin Next, para probarlas en integración.
+- Límite de intentos de login (fase 9, D-034): 5 fallos por correo y 20 por IP en 15 minutos → 429 con `Retry-After`,
+  persistido en `login_failures` (solo digests SHA-256), sin verificar la contraseña mientras dura el bloqueo.
 - Política pura `can(role, action)`: el cajero vende y consulta; anular es solo de administrador.
 
 ## 12. Imágenes y Vibe Pack

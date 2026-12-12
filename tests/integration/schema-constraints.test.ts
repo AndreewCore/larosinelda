@@ -119,6 +119,9 @@ const CHECK_CASES: CheckCase[] = [
   { constraint: "sessions_token_hash_hex", table: "sessions", insert: { token_hash: "abc" } },
   { constraint: "sessions_token_hash_hex", table: "sessions", insert: { token_hash: "A".repeat(64) } },
   { constraint: "sessions_expiry_after_creation", table: "sessions", insert: { created_at: 2_000, expires_at: 2_000 } },
+  // login_failures (D-034): only SHA-256 digests, never an e-mail or an IP in clear
+  { constraint: "login_failures_bucket_hex", table: "login_failures", insert: { bucket: "admin@rosinelda.test" } },
+  { constraint: "login_failures_bucket_hex", table: "login_failures", insert: { bucket: "B".repeat(64) } },
   // settings / shop_info / promotions
   { constraint: "settings_single_row", table: "settings", insert: { id: 2 } },
   { constraint: "settings_iva_rate_range", table: "settings", update: { id: () => 1, set: { iva_rate_bp: 10_001 } } },
