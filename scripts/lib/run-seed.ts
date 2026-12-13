@@ -8,7 +8,8 @@ type Env = Record<string, string | undefined>;
 /**
  * Lines about the public site's data (D-031, D-035, D-037): whether the
  * shop_info row was created, filled or got the new hero, and how many
- * descriptions and demo promotions the run added. Every field is printed,
+ * descriptions, demo promotions and product illustrations (D-038) the run
+ * added. Every field is printed,
  * so a run against production shows what it changed even when it is "nothing".
  */
 export function seedSiteReport(result: SeedResult): string[] {
@@ -18,6 +19,7 @@ export function seedSiteReport(result: SeedResult): string[] {
     `heroImageReplaced: ${result.heroImageReplaced ? "yes (pre-redesign hero swapped)" : "no"}`,
     `descriptionsFilled: ${result.descriptionsFilled}`,
     `promotionsCreated: ${result.promotionsCreated}`,
+    `imagesFilled: ${result.imagesFilled}`,
   ];
 }
 
