@@ -50,6 +50,13 @@
       "when": 1797177236374,
       "tag": "0006_shop_info_links_video",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797179174452,
+      "tag": "0007_shop_info_drop_whatsapp",
+      "breakpoints": true
     }
   ]
 }
