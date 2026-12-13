@@ -142,7 +142,8 @@ un botón flotante. **/carta**: todos los productos a la venta con filtro por ca
 `/arma-tu-helado` redirige (308) a `/#arma-tu-helado`. Los enlaces con ancla (`/#arma-tu-helado`, `/#promociones`,
 `/#contacto`) dejan la sección arriba de la pantalla aunque la página termine de cargar después, e «Inicio» deja la
 página arriba (D-040). Fondo «Tarde de cielo» (degradado diluido de celeste a amarillo
-con los tokens). Las 26 ilustraciones del constructor están generadas con IA (Gemini y ChatGPT) y lo declara
+con los tokens) con cabecera blanca, hero bajo un velo marrón, promociones sobre amarillo diluido, «La carta en cuatro
+bocados» sobre celeste diluido y pie marrón con texto blanco (D-041). Las 26 ilustraciones del constructor están generadas con IA (Gemini y ChatGPT) y lo declara
 [AI_USAGE.md](AI_USAGE.md). Todo se lee de la base en cada visita y lo que está vacío no se muestra. Diseño «Audaz
 cálido» con los 7 colores oficiales (D-035). La información del local se edita en **/admin/sitio** y las promociones en **/admin/promociones**
 (solo administración; activas y dentro de sus fechas, días de Ecuador incluidos). El seed carga solo datos públicos del

@@ -1545,3 +1545,82 @@ No cambian la geometría ni las máscaras de D-039.
 - Los localizadores de la prueba filtran por visibles: el router mantiene oculta en el DOM la página que se dejó.
 - **Pruebas existentes modificadas: ninguna.** El test de `home.spec` que localiza la línea del nombre
   (`h1 > span`) sigue valiendo con `PillTitle`.
+
+## D-041 · Distribución de colores: propuesta B «Cielo con acentos amarillo y celeste» (fase 11.3) (2026-12-13)
+**Contexto.** La fase 11.2 dejó para después la distribución de colores de las secciones (D-040). El participante eligió
+el 13 de diciembre la propuesta B: el fondo «Tarde de cielo» de D-039 sigue como fondo general y las secciones se
+alternan con acentos amarillos y celestes diluidos. No cambian el contenido, los textos, la navegación, el constructor
+(geometría, máscaras, pasos y precios), el panel ni la caja.
+
+**Distribución:**
+1. **Franja superior** («Hecho cada día en Ibarra…»): amarilla, sin cambios.
+2. **Cabecera:** blanca (`--brand-white`) a todo el ancho, con un borde inferior marrón de 3 px. El `<header>` pasa a
+   ocupar todo el ancho y su rejilla `1fr auto 1fr` (D-039) va en un `div` interior con el mismo `containerClass`, así que
+   la cápsula sigue centrada. Lo heredan `/` y `/carta`.
+3. **Hero de vídeo:** el velo pasa de `bg-brand-brown/75` a la variable `--hero-veil`, con la misma opacidad (75 %).
+   El texto sigue blanco.
+4. **«Arma tu helado»:** sin banda propia, sobre el cielo, con el escenario y el panel del paso blancos. Su borde marrón
+   inferior (de D-039) separa la sección de las promociones.
+5. **Promociones** (`#promociones`, antes `bg-brand-beige`): banda de amarillo diluido (`bg-band-yellow`) con su borde
+   inferior marrón de 3 px. Las tarjetas son blancas y todas llevan sombra marrón: antes alternaban marrón y roja. La
+   tarjeta del producto destacado (sin promociones vigentes) pasa de `shadow.redLarge` a `shadow.brownLarge`, igual que el
+   resto de la banda.
+6. **«La carta en cuatro bocados»:** banda de celeste diluido (`bg-band-sky`, `data-testid="menu-teaser"`) a todo el
+   ancho. El contenido va en un `div` interior con `containerClass`. Las tarjetas son blancas y todas llevan sombra roja:
+   antes alternaban. La banda llega hasta el pie. Arriba la separa el borde de las promociones y abajo el pie marrón.
+7. **Pie:** sigue marrón. El texto pasa de beige a blanco (`text-brand-white`) y los antetítulos («Heladería · Frutería
+   · Cafetería», «Visítanos») de celeste a amarillo. Enlaces blancos (amarillo al pasar el puntero), «Cómo llegar»
+   amarillo y «Llamar» blanco, ambos con texto marrón, y redes con borde y texto blancos.
+
+**Bordes.** Las bandas conservan los bordes marrones de 3 px que ya tenían. No se añade un borde superior a las
+promociones porque el borde inferior del constructor ya ocupa ese lugar: un `border-y` lo habría duplicado (6 px).
+
+**Mezclas exactas** (en `:root` de `globals.css`, solo `color-mix` sobre `var(--brand-*)`; registradas en `@theme` como
+`--color-band-yellow`, `--color-band-sky` y `--color-hero-veil`):
+- `--band-yellow: color-mix(in srgb, var(--brand-yellow) 45%, var(--brand-white))` → `#FDEBB3`;
+- `--band-sky: color-mix(in srgb, var(--brand-sky) 35%, var(--brand-white))` → `#D2EDF5`;
+- `--hero-veil: color-mix(in srgb, var(--brand-brown) 75%, transparent)`: marrón con alfa 0,75.
+
+No hay HEX, `rgb()`, `hsl()` ni `oklch()` nuevos. `:root` sigue con los 7 HEX oficiales, y la prueba comprueba que no
+contiene ninguna función de color literal.
+
+**Opacidad del velo: 75 %.** El peor caso es un fotograma blanco puro: el velo compuesto sobre blanco es la mezcla de 75 %
+marrón y 25 % blanco (`#89674A`), y el texto blanco queda en **5,12:1**. Con 70 % (`#907156`) quedaría en 4,48:1, por
+debajo de AA, así que 75 % es la opacidad mínima que pasa con margen entre los múltiplos de 5. El póster es un fotograma
+del vídeo, más oscuro que el blanco puro, así que también pasa.
+
+**Contrastes medidos** (`tests/unit/brand-contrast.test.ts`, mezclas calculadas como `color-mix` en sRGB):
+
+| Pareja (texto o borde / fondo) | Ratio | Umbral |
+|---|---|---|
+| Marrón / amarillo diluido `#FDEBB3` | 8,83 | 4,5 |
+| Marrón claro / amarillo diluido | 4,89 | 4,5 |
+| Marrón / celeste diluido `#D2EDF5` | 8,56 | 4,5 |
+| Marrón claro / celeste diluido | 4,75 | 4,5 |
+| Rojo (puntero en «Ver la carta completa») / celeste diluido | 5,11 | 4,5 |
+| Blanco / marrón (pie y botón de WhatsApp) | 10,47 | 4,5 |
+| Amarillo / marrón (antetítulos y puntero del pie) | 7,26 | 4,5 |
+| Marrón / amarillo («Cómo llegar») | 7,26 | 4,5 |
+| Marrón / blanco («Llamar», cabecera, tarjetas) | 10,47 | 4,5 |
+| Marrón claro / blanco (categoría en las tarjetas) | 5,80 | 4,5 |
+| Blanco / velo del hero sobre blanco puro `#89674A` | 5,12 | 4,5 |
+| Borde marrón / amarillo diluido, celeste diluido y blanco | 8,83 / 8,56 / 10,47 | 3 |
+
+**Pruebas:**
+- Unitaria (`brand-contrast.test.ts`): las dos bandas y el velo son exactamente esas mezclas, `:root` no contiene
+  funciones de color literales, cada pareja de la tabla cumple su umbral y las cifras medidas, y el velo se comprueba
+  sobre blanco puro (5,12:1; al 70 % fallaría).
+- E2E nuevo (`home.spec.ts`, escritorio y Pixel 7):
+  - en `/` y `/carta`, la cabecera es blanca, a todo el ancho y con el borde marrón de 3 px, la franja sigue amarilla, y
+    el pie es marrón con texto blanco y antetítulo amarillo;
+  - en `/`, el velo es marrón con alfa 0,75 y el constructor no tiene fondo propio (el paso sigue blanco);
+  - las promociones van sobre `#FDEBB3` con tarjetas blancas y sombra marrón, y el teaser sobre `#D2EDF5` con tarjetas
+    blancas y sombra roja;
+  - el teaser llega al pie.
+  - Los colores calculados se leen como `rgb()` o `color(srgb …)` (la forma en que Chrome da un `color-mix`), con
+    ±1 de tolerancia por canal.
+- axe (con `color-contrast`) sigue limpio en `responsive.spec.ts`: `/`, `/carta` y `/#arma-tu-helado`, en escritorio y
+  Pixel 7.
+
+**Pruebas existentes modificadas: ninguna.** Ninguna prueba miraba `bg-brand-beige` ni la sombra alterna.
+`navigation.spec.ts` (F11.2) pasa sin cambios.
