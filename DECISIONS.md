@@ -148,17 +148,29 @@ de **3** HEX + una micro-interacción, revelado en el stream de inauguración.
   beige (3.29 y 3.54); los botones rojos llevan texto blanco (6.25). Bordes de input y anillos de foco ≥ 3:1.
 - Sin modo oscuro: la guía no define colores oscuros y no se inventan. Si el Vibe Pack lo pide como
   micro-interacción, se diseña en la fase 8 con estos mismos tokens.
-- Tipografía: **Myriad Pro es obligatoria** (Guía visual y bases) y es la fuente principal del tema: token de familia
-  `--font-brand: "Myriad Pro", "myriad-pro"` (nombre de escritorio y nombre del kit de Adobe Fonts) al frente de
-  `--font-sans` y `--font-heading`. Open Sans (`next/font/google`, coherente con D-005) queda **solo como respaldo
-  técnico** en la pila CSS, no como sustituta. «Rosinelda» solo aparece como parte del logo, nunca como fuente.
-- **Pendiente de licencia (Myriad Pro).** Es comercial (Adobe) y el repositorio es público: el `.otf` **no se versiona
-  ni se copia a `public/`** (queda en `assets-source/`, ignorado; `brand-font.test.ts` falla si git rastrea un archivo
-  de Myriad). La vía la decide el participante: un kit de Adobe Fonts o la licencia web del cliente. Activarla es **un
-  cambio de una línea**: `MYRIAD_PRO_STYLESHEET` en `src/components/brand/brand-font.ts` con la URL de la hoja que la
-  sirve (`https://use.typekit.net/<kit>.css` o un `@font-face` propio llamado `Myriad Pro`); el layout raíz la carga.
-  Hasta entonces el navegador usa Open Sans (o Myriad Pro si el equipo la tiene instalada). La imagen Open Graph sigue
-  con Open Sans porque `next/og` necesita los bytes de la fuente.
+- Tipografía: **Myriad Pro es obligatoria** (Guía visual y bases). Se usa en **títulos y elementos destacados**
+  (menús, botones, precios, etiquetas y antetítulos) mediante el token `--font-brand: "Myriad Pro"`, al frente de
+  `--font-heading` y con Open Sans de respaldo en la pila. El texto corrido sigue en **Open Sans** (`next/font/google`,
+  D-005) porque el cliente solo entregó el peso **Bold**; por lo mismo, las palabras finas de un título quedan en Open Sans
+  y las negritas en Myriad. «Rosinelda» solo aparece como parte del logo, nunca como fuente.
+- **Myriad Pro se sirve desde Blob, no desde el repositorio** (decisión del participante, 2026-12-12). Es comercial y el
+  repositorio es público: ni el `.otf` ni el `.woff2` entran en git ni en `public/` (`brand-font.test.ts` falla si git
+  rastrea un archivo de Myriad). `MyriadPro-Bold.otf` (en `assets-source/`, ignorado) se convierte a WOFF2 (51 KB) fuera
+  del repositorio y se sube al almacén público propio con ruta fija y sin sufijo aleatorio:
+  `https://e7y17tw6neuks65z.public.blob.vercel-storage.com/brand/fonts/myriad-pro-bold.woff2` (`BRAND_FONT_URL`, no es
+  secreta; `content-type: font/woff2`, CORS `*`). La carga es un `@font-face` en `globals.css` (`font-weight: 700`,
+  `font-display: swap`) más un `preconnect` al host desde el layout raíz. Con `swap` el texto aparece al instante en Open
+  Sans y cambia al llegar la fuente, así que ni el CI ni el e2e dependen de la red. La imagen Open Graph sigue con Open
+  Sans porque `next/og` necesita los bytes de la fuente en el repositorio.
+- **Volver a subirla:** convertir con fontTools (`TTFont(otf).flavor = "woff2"`, fuera del repositorio) y ejecutar
+  `pnpm upload:brand-font <ruta/myriad-pro-bold.woff2>`. El script lee `BLOB_READ_WRITE_TOKEN` y `BLOB_STORE_ID` de
+  `.env.production.local` sin imprimirlos, comprueba la firma `wOF2`, falla si el token es de otro almacén y sobrescribe
+  la misma ruta, así que la URL no cambia. El smoke comprueba que responde 200 con `font/woff2` y CORS `*`.
+- **Protección de bots de Vercel (2026-12-13).** El almacén de Blob responde 403 «Vercel Security Checkpoint»
+  (`x-vercel-mitigated: challenge`) a Chrome headless, y durante un rato a toda petición desde una IP que hizo muchas
+  peticiones automáticas. Por eso las capturas y el e2e headless muestran Open Sans (el respaldo por `swap`, sin fallar).
+  Con `curl` la fuente responde 200, `font/woff2` y CORS `*` también con `Origin`. Falta confirmar en un navegador real
+  que se carga.
 - Logo: `public/brand/rosinelda-logo.svg`, copia byte a byte del SVG entregado (sin optimizar: conserva su
   manifiesto de procedencia C2PA, que cualquier reescritura invalidaría; 98 KB). `<BrandLogo/>` es el único
   componente que lo muestra, con texto alternativo accesible.
@@ -168,7 +180,7 @@ de **3** HEX + una micro-interacción, revelado en el stream de inauguración.
 `rosinelda_logo_Color.zip` (el logo SVG, idéntico a `public/brand/rosinelda-logo.svg`; «Guía visual · La Rosinelda»
 con los 7 HEX; `MyriadPro-Bold.otf`) y el zip de Drive `Rosinelda -20261211T054808Z-1-001.zip` (fotos de producto,
 artes, vídeos, recortes y «DOCUMENTO BRANDING ROSINELDA ORIGINAL con mockups.pdf»). No hay otro paquete pendiente. La
-mención de las bases a «3 HEX» no aplica: la paleta oficial son los **7 HEX** de la guía; la fuente, Myriad Pro (pendiente de licencia web, arriba). Los **5 HEX** que lista el PDF de branding original **se descartan**: no coinciden con sus
+mención de las bases a «3 HEX» no aplica: la paleta oficial son los **7 HEX** de la guía; la fuente, Myriad Pro (servida desde Blob, arriba). Los **5 HEX** que lista el PDF de branding original **se descartan**: no coinciden con sus
 propias muestras ni con el logo SVG. Ese PDF sigue siendo fuente de lenguaje visual (frutas flotantes, productos
 recortados, chorreado de chocolate, «100 % natural · artesanal · calidad · nutritivos»), que usa el rediseño (D-035).
 Ninguno de los dos zips define la micro-interacción: la eligió el participante (D-032).
@@ -651,8 +663,8 @@ fallo inyectado, idempotencia y concurrencia en local).
   D-032: `owns()` y la decodificación quedan resueltos, los huérfanos siguen en la fase 10):
   - no se borra nada de Blob: quedan objetos huérfanos al abandonar el formulario después de subir, si falla el guardado,
     al reemplazar una imagen y al quitarla. Es el mismo patrón del catálogo desde la fase 2;
-  - mitigación futura (fase 10): un script de limpieza con *dry-run* por defecto que liste `site/uploads/` y
-    `catalog/uploads/`, reste las URL referenciadas en `products`, `shop_info` y `promotions`, y borre solo los objetos no
+  - mitigación futura (fase 13): un script de limpieza con *dry-run* por defecto que liste `site/uploads/` y
+    `catalog/uploads/` (nunca `brand/fonts/`, la fuente de D-018, que ninguna tabla referencia; D-035), reste las URL referenciadas en `products`, `shop_info` y `promotions`, y borre solo los objetos no
     referenciados con más de 24 h de antigüedad;
   - `VercelBlobStorage.owns()` acepta cualquier `*.public.blob.vercel-storage.com`, no solo el almacén propio;
   - la validación comprueba la firma y el límite de 4 MB, pero no decodifica: no detecta archivos corruptos ni dimensiones
@@ -890,7 +902,10 @@ en el recorrido sin scroll horizontal y en axe.
 **Borrados.** `src/components/site/site-sections.tsx` (sustituido por `site-chrome.tsx`, `home-sections.tsx`,
 `carta-browser.tsx` y `decor.tsx`). El derivado `assets/images/sites/productos/*` ya no lo usa el seed; queda en el
 manifiesto hasta que `prepare-images` deje de generarlo.
-- **Fuente y medios (revisión del PR #12).** Myriad Pro pasa a fuente principal con Open Sans de respaldo y queda
-  pendiente de licencia (D-018). Imágenes y vídeos del sitio solo salen de los zips del cliente, guardados por
-  `ImageStorage` en el almacén propio, nunca de enlaces de Facebook ni de otros sitios: el e2e lo comprueba en `/` y
-  `/carta` (todas las imágenes y fondos del origen propio, sin `<video>` ni `<iframe>`). El vídeo llega en la fase 10.1.
+- **Fuente y medios (revisión del PR #12).** Myriad Pro Bold se sirve desde el almacén propio de Blob
+  (`brand/fonts/`) en títulos y elementos destacados, con Open Sans en el texto corrido y de respaldo (D-018). Imágenes y
+  vídeos del sitio solo salen de los zips del cliente, guardados por `ImageStorage` en el almacén propio, nunca de enlaces
+  de Facebook ni de otros sitios: el e2e lo comprueba en `/` y `/carta` (todas las imágenes y fondos del origen propio,
+  sin `<video>` ni `<iframe>`). El vídeo llega en la fase 10.1.
+- **Limpieza de huérfanos (fase 13, D-031).** El prefijo `brand/fonts/` no lo referencia ninguna tabla, así que el script
+  de limpieza debe **excluirlo** explícitamente (junto con `catalog/seed/` y `site/seed/`, sembrados), o borraría la fuente.

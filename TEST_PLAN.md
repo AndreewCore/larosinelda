@@ -273,10 +273,13 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
   búsqueda sin tildes y mensaje vacío, sin scroll horizontal; producto de la portada cambiado en `/admin/sitio` visible en
   `/` con su precio y restaurado en un `finally` (M8). `responsive.spec.ts` y axe incluyen `/carta`; `vibe.spec.ts` sin
   cambios sobre la nueva cabecera.
-- Revisión del PR #12: `brand-font.test.ts` (token `--font-brand` con Myriad Pro; `--font-sans` y `--font-heading`
-  empiezan por él con Open Sans de respaldo; la hoja de la fuente, si se define, es https; git no rastrea ningún archivo
-  de Myriad). `site.spec.ts`: en `/` y `/carta` toda imagen y fondo es del origen propio, ninguno de Facebook, y no hay
-  `<video>` ni `<iframe>`.
+- Revisión del PR #12: `brand-font.test.ts` (token `--font-brand` = Myriad Pro al frente de `--font-heading` con Open
+  Sans detrás; `--font-sans` es Open Sans; `@font-face` con la URL de `BRAND_FONT_URL`, WOFF2, peso 700 y `swap`; la URL
+  es https en un host de Blob público con la ruta fija y, si se conoce `BLOB_STORE_ID`, en el almacén propio; las recetas
+  de etiquetas, precios, botones y menús usan `font-heading`; git no rastrea ningún archivo de Myriad). `site.spec.ts`:
+  el `h1` declara Myriad Pro y el texto corrido Open Sans (sin esperar la descarga: el e2e no depende de la red); en `/` y
+  `/carta` toda imagen y fondo es del origen propio, ninguno de Facebook, y no hay `<video>` ni `<iframe>`. Smoke (fuera
+  del CI): la fuente responde 200 con `font/woff2` y CORS `*` desde el almacén propio; comprobado a mano con `curl`.
 
 ## E2E críticos
 1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).

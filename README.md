@@ -143,6 +143,11 @@ local con su fuente en D-031 (del horario solo se publica el cierre confirmado; 
 cierran); la espiral del cono del logo se sirve al cargar y se balancea al pasar el cursor o tocarla. Con «reducir
 movimiento» del sistema nada se anima.
 
+**Tipografía (D-018):** Myriad Pro Bold en títulos, menús, botones, precios y etiquetas, servida desde el Blob propio
+(es comercial y nunca entra al repositorio); Open Sans en el texto corrido y de respaldo. Para volver a subirla:
+convertir `MyriadPro-Bold.otf` a WOFF2 fuera del repositorio y ejecutar `pnpm upload:brand-font <archivo.woff2>` (lee el
+token de `.env.production.local` sin mostrarlo y sobrescribe la misma ruta, `brand/fonts/myriad-pro-bold.woff2`).
+
 **Imágenes:** JPEG, PNG o WebP de hasta 4 MB, 8000 px por lado y 40 MP; el servidor las decodifica y rechaza las dañadas.
 
 **SEO:** todo el sitio es `noindex` siempre (meta robots y encabezado `X-Robots-Tag`), sin sitemap; `robots.txt` solo
