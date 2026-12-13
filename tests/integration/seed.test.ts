@@ -63,6 +63,7 @@ describe("seed", () => {
       initialMovements: SUPPLY_SEED.filter((s) => s.stock > 0).length,
       recipesCreated: PRODUCT_COUNT,
       shopInfoCreated: true,
+      heroImageReplaced: false,
     });
     const rows = await t.db.select().from(users);
     expect(rows.map((u) => [u.email, u.role, u.active])).toEqual([
@@ -102,6 +103,7 @@ describe("seed", () => {
       initialMovements: 0,
       recipesCreated: 0,
       shopInfoCreated: false,
+      heroImageReplaced: false,
     });
     expect(await snapshot()).toEqual(before); // same rows, same password hashes, same catalogue
     expect(images.files.size).toBe(uploadsBefore);

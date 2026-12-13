@@ -19,6 +19,7 @@ const columns = {
   facebookUrl: shopInfo.facebookUrl,
   tiktokUrl: shopInfo.tiktokUrl,
   heroImageUrl: shopInfo.heroImageUrl,
+  featuredProductId: shopInfo.featuredProductId,
   updatedAt: shopInfo.updatedAt,
 };
 

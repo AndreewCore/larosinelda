@@ -19,6 +19,8 @@ export type ShopInfoFields = {
   facebookUrl: string | null;
   tiktokUrl: string | null;
   heroImageUrl: string | null;
+  /** Product named on the hero photo with its current price (D-035). */
+  featuredProductId: number | null;
 };
 
 export type ShopInfo = ShopInfoFields & { updatedAt: number };

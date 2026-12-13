@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { HERO_IMAGE_ID, SHOP_INFO_SEED } from "@/db/seed-site";
+import { FEATURED_PRODUCT_SEED, HERO_IMAGE_ID, SHOP_INFO_SEED } from "@/db/seed-site";
 import { CreatePromotionSchema, UpdatePromotionSchema } from "@/modules/promotions/application/promotions.dto";
 import { boundToDay, promotionStatus, windowEndMs, windowStartMs } from "@/modules/promotions/domain/promotion";
 import { UpdateShopInfoSchema } from "@/modules/site/application/site.dto";
-import { groupMenu } from "@/modules/site/domain/menu";
+import { groupMenu, pickFeatured, pickHighlights } from "@/modules/site/domain/menu";
 import { buildIceCreamShopJsonLd, hasContact, isUrlOnHost, serializeJsonLd, telHref, whatsappHref, type ShopInfoFields } from "@/modules/site/domain/shop-info";
 
 const EMPTY: ShopInfoFields = {
@@ -20,6 +20,7 @@ const EMPTY: ShopInfoFields = {
   facebookUrl: null,
   tiktokUrl: null,
   heroImageUrl: null,
+  featuredProductId: null,
 };
 
 describe("IceCreamShop JSON-LD (D-031)", () => {
@@ -33,14 +34,14 @@ describe("IceCreamShop JSON-LD (D-031)", () => {
   });
 
   it("with the seeded data: address, phone and Facebook; no opening hours (free text), no country or coordinates", () => {
-    const jsonLd = buildIceCreamShopJsonLd({ ...SHOP_INFO_SEED, heroImageUrl: "/uploads/site/seed/productos.webp" }, "https://larosinelda.vercel.app/");
+    const jsonLd = buildIceCreamShopJsonLd({ ...SHOP_INFO_SEED, heroImageUrl: "/uploads/site/seed/copa-frisky.webp", featuredProductId: 7 }, "https://larosinelda.vercel.app/");
     expect(jsonLd).toEqual({
       "@context": "https://schema.org",
       "@type": "IceCreamShop",
       name: "La Rosinelda",
       url: "https://larosinelda.vercel.app/",
       description: "Heladería, cafetería y frutería en Ibarra desde 1988",
-      image: "https://larosinelda.vercel.app/uploads/site/seed/productos.webp",
+      image: "https://larosinelda.vercel.app/uploads/site/seed/copa-frisky.webp",
       telephone: "(06) 264-0108",
       address: { "@type": "PostalAddress", streetAddress: "Bartolomé García 345 y Av. Teodoro Gómez, Ibarra", addressLocality: "Ibarra" },
       sameAs: ["https://www.facebook.com/rosineldaec/"],
@@ -70,7 +71,9 @@ describe("seeded shop information (D-031: only confirmed public data)", () => {
       facebookUrl: "https://www.facebook.com/rosineldaec/",
       tiktokUrl: null,
     });
-    expect(HERO_IMAGE_ID).toBe("sites/productos/principal");
+    // D-035: the hero is the clean Copa Frisky photo, named with its live price from the catalogue.
+    expect(HERO_IMAGE_ID).toBe("products/copa-frisky/p1145865");
+    expect(FEATURED_PRODUCT_SEED).toEqual({ categorySlug: "copas", name: "Copa Frisky" });
   });
 });
 
@@ -159,7 +162,7 @@ describe("promotion DTOs (T3)", () => {
 });
 
 describe("shop information DTO (T3)", () => {
-  const valid = { expectedUpdatedAt: 1, ...SHOP_INFO_SEED, heroImageUrl: null };
+  const valid = { expectedUpdatedAt: 1, ...SHOP_INFO_SEED, heroImageUrl: null, featuredProductId: null };
 
   it("accepts the seeded data and turns blank fields into null", () => {
     expect(UpdateShopInfoSchema.parse({ ...valid, tagline: "   ", phone: "" })).toMatchObject({ tagline: null, phone: null });
@@ -173,7 +176,37 @@ describe("shop information DTO (T3)", () => {
     ["Instagram over http", { instagramUrl: "http://instagram.com/x" }],
     ["an unknown field", { website: "https://x.test" }],
     ["a missing field", { tagline: undefined }],
+    ["a featured product id that is not a positive integer", { featuredProductId: 1.5 }],
+    ["a featured product id of zero", { featuredProductId: 0 }],
+    ["a missing featured product", { featuredProductId: undefined }],
   ])("rejects %s", (_label, patch) => {
     expect(UpdateShopInfoSchema.safeParse({ ...valid, ...patch }).success).toBe(false);
+  });
+});
+
+describe("featured product and highlights of the home page (D-035)", () => {
+  const product = (id: number, categoryId: number, categoryName: string, imageUrl: string | null = `/p/${id}.webp`) => ({
+    id,
+    name: `P${id}`,
+    description: null,
+    priceCents: 100 * id,
+    imageUrl,
+    categoryId,
+    categoryName,
+  });
+  const sellable = [product(1, 10, "Copas"), product(2, 10, "Copas"), product(3, 10, "Copas", null), product(4, 20, "Bebidas"), product(5, 30, "Café")];
+
+  it("names the featured product only while it is on sale", () => {
+    expect(pickFeatured(sellable, 2)).toEqual({ id: 2, name: "P2", description: null, priceCents: 200, imageUrl: "/p/2.webp", categoryName: "Copas" });
+    expect(pickFeatured(sellable, 99)).toBeNull(); // deactivated or in an inactive category
+    expect(pickFeatured(sellable, null)).toBeNull();
+  });
+
+  it("takes products with a photo one category at a time, skipping the hero's", () => {
+    const menu = groupMenu(sellable);
+    expect(pickHighlights(menu, 3, 1).map((p) => p.id)).toEqual([2, 4, 5]);
+    expect(pickHighlights(menu, 10, null).map((p) => p.id)).toEqual([1, 4, 5, 2]); // never one without a photo
+    expect(pickHighlights(menu, 2, null).map((p) => p.categoryName)).toEqual(["Copas", "Bebidas"]);
+    expect(pickHighlights([], 4, null)).toEqual([]);
   });
 });

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { blobStoreHost } from "@/shared/images/adapters";
+import { BRAND_FONT_URL } from "@/components/brand/brand-font";
 
 // Smoke of a deployment (D-033). Credentials come from the environment
 // (SMOKE_* or the SEED_* of .env.production.local), never from the repo.
@@ -54,6 +55,16 @@ test("/login loads", async ({ page }) => {
   const res = await page.goto("/login");
   expect(res?.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1, name: "Ingreso del personal" })).toBeVisible();
+});
+
+test("the Myriad Pro font is served as WOFF2 with CORS from the project's own Blob store (D-018)", async ({ request, baseURL }) => {
+  const ownHost = blobStoreHost(process.env.BLOB_STORE_ID);
+  if (ownHost) expect(new URL(BRAND_FONT_URL).hostname).toBe(ownHost);
+  // Browsers fetch fonts in CORS mode, with the site as Origin.
+  const res = await request.get(BRAND_FONT_URL, { headers: { origin: new URL(baseURL!).origin } });
+  expect(res.status()).toBe(200);
+  expect(res.headers()["content-type"]).toBe("font/woff2");
+  expect(res.headers()["access-control-allow-origin"]).toBe("*");
 });
 
 test("a catalogue picture is served from the project's own Blob store", async ({ page, request }) => {

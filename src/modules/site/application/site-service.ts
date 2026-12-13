@@ -1,5 +1,5 @@
 import type { UpdateShopInfoInput } from "@/modules/site/application/site.dto";
-import { groupMenu, type MenuSection } from "@/modules/site/domain/menu";
+import { groupMenu, pickFeatured, type FeaturedProduct, type MenuSection } from "@/modules/site/domain/menu";
 import type { ShopInfo, ShopInfoFields } from "@/modules/site/domain/shop-info";
 import type { PublicPromotion } from "@/modules/promotions/domain/promotion";
 import type { Product } from "@/modules/catalog/application/ports";
@@ -26,7 +26,13 @@ export type SiteServiceDeps = {
 };
 
 /** Everything the public page shows, read fresh from the database on every request. */
-export type PublicSite = { shop: ShopInfo; menu: MenuSection[]; promotions: PublicPromotion[] };
+export type PublicSite = {
+  shop: ShopInfo;
+  menu: MenuSection[];
+  promotions: PublicPromotion[];
+  /** The hero's product, or null when none is chosen or it is no longer on sale. */
+  featured: FeaturedProduct | null;
+};
 
 /** The promotional site (M8): the shop's public information and the read model of the public page. */
 export class SiteService {
@@ -42,7 +48,7 @@ export class SiteService {
   /** The public page's data: shop, menu and live promotions, read in parallel. */
   async publicSite(): Promise<PublicSite> {
     const [shop, products, promotions] = await Promise.all([this.getShopInfo(), this.deps.sellableProducts(), this.deps.livePromotions()]);
-    return { shop, menu: groupMenu(products), promotions };
+    return { shop, menu: groupMenu(products), promotions, featured: pickFeatured(products, shop.featuredProductId) };
   }
 
   /** Saves the whole form in one unit of work; SHOP_INFO_CHANGED if someone saved meanwhile. */
@@ -50,6 +56,10 @@ export class SiteService {
     const { expectedUpdatedAt, ...fields } = input;
     if (fields.heroImageUrl !== null && !this.deps.images.owns(fields.heroImageUrl)) {
       throw new ValidationError([{ path: "heroImageUrl", message: "La imagen debe subirse desde el panel." }]);
+    }
+    // Only a product the site can show: an inactive one would leave the hero without its label.
+    if (fields.featuredProductId !== null && !(await this.deps.sellableProducts()).some((p) => p.id === fields.featuredProductId)) {
+      throw new ValidationError([{ path: "featuredProductId", message: "Elige un producto activo de la carta." }]);
     }
     return this.deps.uow.write(async (tx: Tx) => {
       const repo = this.deps.repository(tx);

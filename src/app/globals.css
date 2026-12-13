@@ -4,12 +4,30 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * Myriad Pro Bold (D-018): commercial, so never in this public repository;
+ * uploaded to the project's own Blob store by `pnpm upload:brand-font`.
+ * swap: text shows in Open Sans at once and switches when the font arrives,
+ * so nothing depends on the network to render (CI and e2e included).
+ */
+@font-face {
+  font-family: "Myriad Pro";
+  src: url("https://e7y17tw6neuks65z.public.blob.vercel-storage.com/brand/fonts/myriad-pro-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  /* Open Sans (next/font) for headings, menus, buttons and text: Myriad Pro has no web licence (D-018). */
+  /*
+   * Myriad Pro (D-018) for headings, menus, buttons, prices and labels; Open
+   * Sans (next/font) for running text, since only the Bold weight exists, and
+   * as the fallback while Myriad loads or if its host is unreachable.
+   */
   --font-sans: var(--font-open-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-heading: var(--font-open-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-brand), var(--font-open-sans), ui-sans-serif, system-ui, sans-serif;
   --color-brand-brown: var(--brand-brown);
   --color-brand-brown-light: var(--brand-brown-light);
   --color-brand-beige: var(--brand-beige);
@@ -70,6 +88,8 @@
   --brand-yellow: #FBD356;
   --brand-sky: #7DCBE3;
   --brand-white: #FFFFFF;
+  /* Brand typeface (Guía visual): the @font-face below, served from our own Blob store. */
+  --font-brand: "Myriad Pro";
 
   --background: var(--brand-white);
   --foreground: var(--brand-brown);
@@ -118,6 +138,17 @@
   }
   html {
     @apply font-sans;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-heading);
+  }
+  /* Myriad Pro has only Bold: light words in a heading stay in Open Sans, bold ones keep the brand font. */
+  :is(h1, h2, h3, h4, h5, h6).font-light,
+  :is(h1, h2, h3, h4, h5, h6) .font-light {
+    font-family: var(--font-sans);
+  }
+  :is(h1, h2, h3, h4, h5, h6) :is(b, strong, .font-bold, .font-extrabold) {
+    font-family: var(--font-heading);
   }
 }
 /*

@@ -241,7 +241,7 @@ rollback. `COMMIT` ambiguo → se relee la factura, sin reintento a ciegas. El n
   (o el que devuelva el primer `put()`), sin leer el token. En Vercel producción el arranque exige `BLOB_STORE_ID` (D-032).
 - Tema (D-018): los 7 colores oficiales de la guía como `--brand-*` en `src/app/globals.css` (espejo en
   `src/components/brand/tokens.ts`) mapeados a los tokens de shadcn; contraste AA comprobado por
-  `tests/unit/brand-contrast.test.ts`. Tipografía Open Sans (`next/font/google`); Myriad Pro no se publica.
+  `tests/unit/brand-contrast.test.ts`. Tipografía: Myriad Pro Bold (`--font-brand`, `@font-face` desde el Blob propio, `BRAND_FONT_URL` en `src/components/brand/brand-font.ts`) en títulos y destacados; Open Sans (`next/font/google`) en el texto corrido y de respaldo. El archivo de Myriad nunca entra al repositorio (`pnpm upload:brand-font`).
 - Logo: `public/brand/rosinelda-logo.svg`, intacto, mostrado solo por `<BrandLogo/>` (estático, `src/components/brand/brand-logo.tsx`;
   el ticket impreso) y `<AnimatedBrandLogo/>` (cabeceras y login, fase 8).
 - Sitio público (fase 7, D-031): la portada sembrada son los círculos de productos de la portada del cliente
