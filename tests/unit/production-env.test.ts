@@ -6,7 +6,8 @@ const SECRET_B = "prod-caja-Qw7-secreta";
 const complete = {
   TURSO_DATABASE_URL: "libsql://example-db.example.turso.io",
   TURSO_AUTH_TOKEN: "token-value-never-printed",
-  BLOB_READ_WRITE_TOKEN: "vercel_blob_rw_value-never-printed",
+  // Deliberately not shaped like a real Blob token, so secret scanners never flag the fixture.
+  BLOB_READ_WRITE_TOKEN: "fake-blob-token-for-tests",
   BLOB_STORE_ID: "store_abc123",
   SEED_ADMIN_EMAIL: "admin@rosinelda.test",
   SEED_ADMIN_PASSWORD: SECRET_A,
