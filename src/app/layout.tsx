@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Open_Sans } from "next/font/google";
-import { MYRIAD_PRO_STYLESHEET } from "@/components/brand/brand-font";
+import { preconnect } from "react-dom";
+import { BRAND_FONT_URL } from "@/components/brand/brand-font";
 import { buildRootMetadata } from "@/shared/seo";
 import "./globals.css";
 
@@ -16,13 +17,11 @@ export const metadata: Metadata = buildRootMetadata(process.env);
 
 /** Root document: Ecuadorian Spanish locale and the brand typeface for the whole app. */
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  // Myriad Pro comes from our Blob store (D-018): open the connection before the CSS asks for it.
+  preconnect(new URL(BRAND_FONT_URL).origin, { crossOrigin: "anonymous" });
   return (
     <html lang="es-EC" className={`${openSans.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col">
-        {/* React hoists it into <head>; absent until Myriad Pro has a web licence. */}
-        {MYRIAD_PRO_STYLESHEET ? <link rel="stylesheet" href={MYRIAD_PRO_STYLESHEET} precedence="default" /> : null}
-        {children}
-      </body>
+      <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );
 }

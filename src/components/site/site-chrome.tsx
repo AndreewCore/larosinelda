@@ -73,7 +73,7 @@ export function SiteHeader({ current }: { current: SitePage }) {
         </Link>
       </div>
       <nav aria-label="Secciones" className="hidden lg:block">
-        <ul className="flex gap-1 rounded-full border-3 border-brand-brown p-1 text-[15px] font-extrabold">
+        <ul className="flex gap-1 rounded-full border-3 border-brand-brown p-1 font-heading text-[15px] font-extrabold">
           {SITE_LINKS.map((link) => {
             const active = link.page === current;
             return (
@@ -115,7 +115,7 @@ export function SiteFooter() {
       <div className={cn(containerClass, "flex flex-col gap-4 py-9 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between")}>
         <span className={cn(eyebrowClass, "text-brand-sky")}>Heladería · Frutería · Cafetería</span>
         <nav aria-label="Pie de página">
-          <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-bold">
+          <ul className="flex flex-wrap gap-x-5 gap-y-2 font-heading text-sm font-bold">
             {SITE_LINKS.map((link) => (
               <li key={link.href}>
                 <Link href={link.href} className="rounded-sm text-brand-white underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-brand-yellow">

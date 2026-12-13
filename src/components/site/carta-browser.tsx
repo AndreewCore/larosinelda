@@ -85,7 +85,7 @@ export function CartaBrowser({ menu, aside }: { menu: MenuSection[]; aside?: Rea
                   onClick={() => setCategory(f.id)}
                   className={cn(
                     // relative: keeps the sr-only counts inside the scrolling row on phones, or they widen the page.
-                    "relative flex min-h-11 shrink-0 items-center justify-between gap-3 rounded-full border-3 px-4 text-left text-base font-extrabold outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                    "relative flex min-h-11 shrink-0 items-center justify-between gap-3 rounded-full border-3 px-4 text-left font-heading text-base font-extrabold outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                     active ? "border-brand-brown bg-brand-red text-brand-white" : "border-brand-white bg-brand-white text-brand-brown hover:border-brand-brown",
                   )}
                 >

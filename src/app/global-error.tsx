@@ -15,7 +15,7 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
   }, [error]);
   return (
     <html lang="es-EC">
-      <body style={{ margin: 0, background: WHITE, color: BROWN, fontFamily: "'Myriad Pro', 'myriad-pro', 'Open Sans', system-ui, sans-serif" }}>
+      <body style={{ margin: 0, background: WHITE, color: BROWN, fontFamily: "'Open Sans', system-ui, sans-serif" }}>
         <title>Error · La Rosinelda</title>
         <main role="alert" style={{ maxWidth: "32rem", margin: "0 auto", padding: "4rem 1rem" }}>
           <h1 style={{ fontSize: "1.875rem", margin: "0 0 1rem" }}>No pudimos cargar La Rosinelda</h1>

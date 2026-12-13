@@ -18,16 +18,16 @@ export const shadow = {
 export const cardClass = "rounded-[30px] border-3 border-brand-brown";
 
 /** Small uppercase label above a title. */
-export const eyebrowClass = "text-xs font-extrabold tracking-[0.2em] uppercase";
+export const eyebrowClass = "font-heading text-xs font-extrabold tracking-[0.2em] uppercase";
 
 /** Price on a yellow pill: brown text, the only legible colour on yellow (D-018). */
 export const pricePillClass =
-  "shrink-0 rounded-full border-3 border-brand-brown bg-brand-yellow px-3 py-0.5 font-extrabold text-brand-brown tabular-nums";
+  "shrink-0 rounded-full border-3 border-brand-brown bg-brand-yellow px-3 py-0.5 font-heading font-extrabold text-brand-brown tabular-nums";
 
 /** Outlined label pill (tags, category chips) on a light background with brown text. */
 export function tagClass(tone: "white" | "yellow" | "beige" = "white"): string {
   const bg = { white: "bg-brand-white", yellow: "bg-brand-yellow", beige: "bg-brand-beige" }[tone];
-  return cn("inline-flex items-center rounded-full border-3 border-brand-brown px-4 py-1.5 text-xs font-extrabold tracking-[0.15em] text-brand-brown uppercase", bg);
+  return cn("inline-flex items-center rounded-full border-3 border-brand-brown px-4 py-1.5 font-heading text-xs font-extrabold tracking-[0.15em] text-brand-brown uppercase", bg);
 }
 
 type ButtonTone = "red" | "yellow" | "white" | "brown";
@@ -45,7 +45,7 @@ export function pillButtonClass(tone: ButtonTone, shadowTone?: "brown" | "red"):
   }[tone];
   const offset = shadowTone === "brown" ? "shadow-[4px_4px_0_var(--brand-brown)]" : shadowTone === "red" ? "shadow-[4px_4px_0_var(--brand-red)]" : "";
   return cn(
-    "inline-flex min-h-12 items-center justify-center gap-2 rounded-full border-3 border-brand-brown px-6 text-base font-extrabold outline-none",
+    "inline-flex min-h-12 items-center justify-center gap-2 rounded-full border-3 border-brand-brown px-6 font-heading text-base font-extrabold outline-none",
     "transition-transform focus-visible:ring-3 focus-visible:ring-ring/50 active:translate-x-0.5 active:translate-y-0.5 motion-reduce:transition-none",
     colours,
     offset,
