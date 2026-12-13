@@ -26,6 +26,7 @@ import {
   type BuilderMenu,
 } from "@/modules/site/domain/ice-cream-builder";
 import { quoteOrder } from "@/modules/sales/domain/pricing";
+import { ILLUSTRATION_PREFIX, isIllustrationUrl } from "@/modules/catalog/domain/product-image";
 
 // D-038: the builder's composition lives in code, its products and prices in
 // the catalogue. These tests run it over the seeded catalogue.
@@ -230,6 +231,40 @@ describe("picture layout", () => {
   });
 });
 
+describe("illustrations as product pictures (D-038)", () => {
+  const files = new Set(readdirSync(fileURLToPath(new URL("../../public/brand/builder", import.meta.url))));
+  const seeded = CATALOG_SEED.flatMap((c) => c.products.map((p) => ({ ...p, key: `${c.slug}/${p.name}` })));
+
+  it("every illustration given to a product is a piece of public/brand/builder/, and no product has a photo and an illustration", () => {
+    const illustrated = seeded.filter((p) => p.illustration);
+    expect(illustrated).toHaveLength(25);
+    for (const p of illustrated) {
+      expect(files.has(`${p.illustration}.webp`), p.key).toBe(true);
+      expect(p.image, p.key).toBeUndefined();
+    }
+  });
+
+  it("flavours, bases and toppings take the builder's own piece; only «Fruta picada» keeps the placeholder", () => {
+    const byKey = new Map(seeded.map((p) => [p.key, p.illustration]));
+    for (const f of menu.flavours) expect(byKey.get(`sabores/${f.name}`), f.name).toBe(f.piece);
+    for (const b of BUILDER_BASES) {
+      expect(byKey.get(`${b.ref.categorySlug}/${b.ref.name}`), b.ref.name).toBe(b.thumb);
+    }
+    for (const e of [...BUILDER_SAUCES, ...BUILDER_TOPPINGS, ...BUILDER_CROWNS, BUILDER_CHERRY]) {
+      expect(byKey.get(`${e.ref.categorySlug}/${e.ref.name}`), e.ref.name).toBe(e.piece);
+    }
+    expect(seeded.filter((p) => !p.image && !p.illustration).map((p) => p.key)).toEqual(["toppings/Fruta picada"]);
+  });
+
+  it("recognises a seeded illustration's URL on Blob and on the local fallback, and nothing else", () => {
+    expect(isIllustrationUrl(`https://x.public.blob.vercel-storage.com/${ILLUSTRATION_PREFIX}sabores/mora.webp`)).toBe(true);
+    expect(isIllustrationUrl(`/uploads/${ILLUSTRATION_PREFIX}toppings/cereza.webp`)).toBe(true);
+    expect(isIllustrationUrl("https://x.public.blob.vercel-storage.com/catalog/seed/copas/copa-frisky.webp")).toBe(false);
+    expect(isIllustrationUrl("/uploads/catalog/uploads/abc.webp")).toBe(false);
+    expect(isIllustrationUrl(null)).toBe(false);
+  });
+});
+
 describe("seed report (pnpm seed and seed:prod)", () => {
   const result = (over: Partial<SeedResult>): SeedResult => ({
     usersCreated: [],
@@ -246,6 +281,7 @@ describe("seed report (pnpm seed and seed:prod)", () => {
     shopInfoFilled: false,
     descriptionsFilled: 0,
     promotionsCreated: 0,
+    imagesFilled: 0,
     ...over,
   });
 
@@ -256,13 +292,15 @@ describe("seed report (pnpm seed and seed:prod)", () => {
       "heroImageReplaced: no",
       "descriptionsFilled: 0",
       "promotionsCreated: 0",
+      "imagesFilled: 0",
     ]);
-    expect(seedSiteReport(result({ shopInfoFilled: true, heroImageReplaced: true, descriptionsFilled: 12, promotionsCreated: 2 }))).toEqual([
+    expect(seedSiteReport(result({ shopInfoFilled: true, heroImageReplaced: true, descriptionsFilled: 12, promotionsCreated: 2, imagesFilled: 25 }))).toEqual([
       "shop info: already present",
       "shopInfoFilled: yes (empty public fields or the video filled)",
       "heroImageReplaced: yes (pre-redesign hero swapped)",
       "descriptionsFilled: 12",
       "promotionsCreated: 2",
+      "imagesFilled: 25",
     ]);
   });
 });

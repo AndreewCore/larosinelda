@@ -219,3 +219,27 @@ test("with motion allowed, a new piece drops in", async ({ page }) => {
   const names = await page.getByTestId("builder-stage").locator("img").evaluateAll((imgs) => imgs.map((img) => getComputedStyle(img).animationName));
   expect(names.every((n) => n !== "none")).toBe(true);
 });
+
+test("the menu, the POS and the panel show the builder's illustrations as product pictures, whole and from our own origin", async ({ page }) => {
+  const card = (name: string) => page.locator(`[data-testid="site-product"][data-product="${name}"]`);
+  await page.goto("/carta");
+  for (const name of ["Mora", "Cereza", "Cono triple"]) {
+    const img = card(name).locator("img[data-illustration]");
+    await expect(img, name).toBeVisible();
+    await expect(img).toHaveCSS("object-fit", "contain");
+    const src = await img.evaluate((i) => (i as HTMLImageElement).src); // resolved URL, even before a lazy image loads
+    expect(new URL(src).origin).toBe(new URL(page.url()).origin);
+    expect(src).toContain("/catalog/seed/illustrations/");
+  }
+  await expect(card("Fruta picada").getByTestId("image-placeholder")).toBeVisible(); // no piece yet (D-038)
+  await expect(card("Copa Frisky").locator("img")).toHaveCSS("object-fit", "cover"); // the client's photos do not change
+  await expectOwnImages(page);
+  await expectNoOverflow(page, "/carta");
+
+  await login(page);
+  await page.goto("/admin/catalogo");
+  await expect(page.locator("img[data-illustration]").first()).toBeVisible();
+  await page.goto("/pos");
+  await expect(page.locator('[data-testid="pos-product"][data-product="Mora"] img[data-illustration]').filter({ visible: true })).toBeVisible();
+  await expectNoOverflow(page, "/pos");
+});
