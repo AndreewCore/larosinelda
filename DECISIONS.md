@@ -1228,3 +1228,116 @@ otro producto.
   existe. Se quita la comprobación de que un guardado no la escribe: ahora la cubre la prueba de 0007, que verifica que
   la columna no existe. Las pruebas de 0006 siguen aplicando 0000–0006 y comprueban que la columna existía en ese punto.
 - `tests/unit/seed-inventory.test.ts`: 47 productos en vez de 37, cada uno con su receta.
+
+## D-039 · Pulido visual: constructor fiel al prototipo y como sección del inicio (fase 11.1) (2026-12-13)
+**Contexto.** El participante pidió el 13 de diciembre una fase adicional antes de la 12, con decisiones cerradas: un
+constructor fiel al prototipo (`prototypes/constructor-helados/`, sin versionar), el constructor como sección del
+inicio, una portada nueva con hero de vídeo, una cabecera y un pie nuevos, y el fondo «Tarde de cielo». Se entrega en
+tres pasos (A: constructor; B: portada, cabecera y pie; C: fondo), cada uno aprobado por el revisor. Esta decisión recoge
+las desviaciones de D-035, D-037 y D-038.
+
+### Entrega A · Constructor (puntos 1 y 2)
+**Geometría del prototipo** (`builder-layout.ts`, puro; sustituye la pila de D-038 y la copia del recipiente al 40 %).
+Se portan `layout()`, `rimClip()` y `sheenMask()` del prototipo, reescritos (no copiados) en TypeScript, en unidades
+desde el suelo y escalados al escenario 4:5 como antes:
+- **Canasta y copa:** 3 bolas. Las dos de abajo van dentro, lado a lado (`cx − sw + 6` y `cx − 6`), delante del
+  recipiente y recortadas por su borde. La 3.ª va arriba, al centro (`low + sw × 0,45`), y recibe la salsa, los
+  toppings, la corona y la cereza. Las medidas son las del prototipo: recipiente de 190 (canasta) o 196 (copa) unidades,
+  bolas de 104 o 100, y la fila de abajo a 0,36 o 0,58 de la altura del recipiente.
+- **Vaso:** 2 bolas. La 1.ª en el fondo (`0,05` de su altura), vista a través del cristal; la 2.ª sube `sw × 0,55` y
+  asoma por el borde.
+- **Cono:** proporciones de `Helados.png`: la bola mide 1,1 veces el ancho del cono, se hunde un tercio y cada bola
+  sube 0,6 anchos de bola.
+- Salsa, toppings, corona y cereza: los tamaños y desplazamientos del prototipo (salsa 1,12 veces la bola; toppings
+  1,02 + 0,04 por cada uno; corona 0,92 y hundida un 32 %; cereza de 36 unidades).
+
+**Máscaras CSS** (`mask` y `-webkit-mask` en línea, calculadas por funciones puras):
+- `rimClipMask` (bolas de abajo): se suman tres capas. La primera es la zona por encima de la línea central del borde,
+  con un borde suave de 6 unidades. La segunda es la elipse de la boca (`RIM`, medida por el prototipo para canasta,
+  vaso y copa). La tercera, solo en cristal, es la silueta del recipiente (`url(/brand/builder/copa.webp)` o `vaso`),
+  que deja ver la bola a través de la pared. La canasta es opaca y no lleva esa capa.
+- `sheenMask` (pared delantera del vaso y de la copa, opacidad 0,35 como en el prototipo): todo lo que queda bajo la
+  línea del borde menos la boca, con `mask-composite: subtract` (en WebKit, `-webkit-mask-composite: source-out`).
+- **Unidades:** las capas se miden en `cqw`. El escenario es un contenedor (`container-type: inline-size`), así que las
+  máscaras escalan con él igual que los porcentajes de las piezas y no hace falta JavaScript de medidas, como en D-038.
+- `black` en las capas no es un color visible: una máscara solo lee el alfa.
+
+**Sin colores nuevos.** Los fondos HEX del prototipo se cambian por tokens (`builder-styles.ts`):
+- foco radial de `--brand-white` a `--brand-beige`, pasando por `color-mix` de ambos;
+- mostrador de `--brand-brown-light` a `--brand-brown`, con su canto en `color-mix` de beige;
+- sombra del suelo, una elipse de `color-mix(--brand-brown 45 %, transparent)` bajo la base que sigue su ancho. Es un
+  `div`, no una imagen, así que no cambia el número de piezas dibujadas.
+
+**Canasta de 3 bolas en el dominio y el seed** (la receta cambia, así que la versión sube por D-011):
+- `BUILDER_BASES`: canasta con 3 bolas.
+- Seed: descripción «Canasta crocante con tres bolas.» y receta con 3 bolas de 80 g (frutilla, vainilla y chocolate).
+  El precio no cambia.
+- En una base ya sembrada, `upgradeBasket` actúa solo si la descripción y la receta siguen **exactamente** como se
+  sembraron («Canasta crocante con dos bolas.»; canasta 1, frutilla 80 y vainilla 80). Entonces:
+  - cambia la descripción con un `UPDATE` condicionado a la descripción antigua;
+  - añade la línea de chocolate;
+  - sube `version` y avanza `updated_at`.
+- Si el administrador editó la descripción o la receta, no se toca nada; un precio editado no impide el cambio y se
+  conserva. Una canasta creada en esa misma ejecución ya es la nueva. Otra ejecución no hace nada.
+- `pnpm seed` y `seed:prod` imprimen `basketUpgraded`.
+
+**Etiquetas de cada bola** (`scoopPosition`, el `where()` del prototipo): en canasta y copa, «Bola 1 · izquierda»,
+«Bola 2 · derecha» y «Bola 3 · arriba, al centro»; en cono y vaso, «abajo», «medio» y «arriba» (sin etiqueta si hay
+una sola bola). Antes eran «Bola 1 (abajo)».
+
+**El constructor es una sección del inicio** (desviación de D-038, que lo tenía en su propia página):
+- `<section id="arma-tu-helado">` (`BuilderSection`) va justo después del hero. La portada lee el menú del constructor
+  junto con el resto, en paralelo (`Promise.all`) y en cada petición.
+- `src/app/arma-tu-helado/page.tsx` se borra. En `next.config.ts`, `redirects()` envía `/arma-tu-helado` a
+  `/#arma-tu-helado` con un **308** permanente.
+- Su título es un `h2` («Arma tu helado») bajo el `h1` de la portada, así que el título de cada paso y «Así queda tu
+  helado» pasan de `h2` a `h3`.
+- **Desplazamiento al ancla** (`ScrollToHash`, cliente): la sección llega en streaming después de que el navegador o el
+  router intenten saltar al ancla, y antes la visita se quedaba arriba (lo encontró el e2e). Al montarse la sección, si
+  el hash la nombra, se desplaza a ella de forma instantánea (nunca animada).
+- Enlaces a `/#arma-tu-helado`: botón rojo de la cabecera, menú lateral, pie (`SITE_LINKS`), botón del hero y tarjeta
+  del bento. `SitePage` pierde `"arma"`, y la cabecera ya no cambia su botón por «Ver la carta».
+- Sin sitemap ni canonical propios: la sección hereda los de `/` (noindex, D-031).
+
+**Pruebas** (entrega A):
+- Unitarias (`ice-cream-builder.test.ts`):
+  - la canasta tiene 3 bolas;
+  - todas las bases caben en el escenario, y la sombra también;
+  - geometría del prototipo: proporciones del cono (1,1 y 0,6), dos bolas lado a lado a la misma altura y una arriba
+    entre ambas en canasta y copa, y la subida de 0,55 en el vaso;
+  - las bolas de abajo llevan máscara de borde y la de arriba ninguna; solo el cristal lleva la silueta; pared
+    delantera con `subtract` y opacidad 0,35 en vaso y copa, y ninguna en la canasta; orden de capas de la copa;
+  - `rimClipMask` y `sheenMask` capa por capa, con valores calculados a mano, incluida una bola entera bajo el borde de
+    la canasta, que solo conserva la boca;
+  - `scoopPosition`;
+  - `basketUpgraded` en el informe;
+  - la búsqueda de constantes de precio incluye `builder-section.tsx` y `builder-styles.ts`.
+- Integración (`seed.test.ts`):
+  - una canasta sembrada con 2 bolas pasa a 3: descripción, receta, versión 2, precio intacto y `updated_at` mayor; otra
+    ejecución no cambia nada;
+  - con la descripción o la receta editadas en el panel no se toca nada.
+- E2E (`builder.spec.ts`):
+  - la sección es la segunda de `main`, justo tras el hero;
+  - hero y bento enlazan a `/#arma-tu-helado`; la cabecera (o el menú lateral en Pixel 7) lleva desde `/carta` a la
+    sección, que queda en pantalla;
+  - `/arma-tu-helado` responde 308 con `Location: /#arma-tu-helado`;
+  - etiquetas de las tres bolas de la copa; 2 piezas con máscara de borde, 1 con la pared, ambas con un `mask-image`
+    calculado, y la sombra del suelo.
+- Smoke (`production.spec.ts`, solo lectura): comprueba el 308 y el constructor dentro de `/`, con su total y
+  `cono-0.webp` del origen propio.
+
+**Pruebas existentes modificadas** (ninguna se debilita):
+- `builder.spec.ts`:
+  - las visitas a `/arma-tu-helado` pasan a `/#arma-tu-helado`, recargando si ya se estaba en `/`, porque cambiar solo
+    el hash no recarga la página;
+  - el título del paso y el del resumen se buscan como `h3` (la sección tiene su `h2`);
+  - «Bola 1 (abajo)» pasa a «Bola 1 · izquierda»;
+  - la prueba de navegación comprueba además el orden de las secciones, el 308 y que la sección quede en pantalla.
+- `responsive.spec.ts` (sin scroll horizontal y axe): `/arma-tu-helado` pasa a `/#arma-tu-helado`, que es la portada
+  con el constructor dentro.
+- `ice-cream-builder.test.ts`: la prueba de capas («detrás de la pared de waffle» y la «copia tenue» al 40 %) se
+  sustituye por la geometría y las máscaras del prototipo, más estrictas; `GLASS_FRONT_OPACITY` pasa a ser
+  `SHEEN_OPACITY` (0,35).
+- `seed.test.ts`: la prueba del catálogo v1.1.0 siembra la canasta como era entonces (2 bolas) y comprueba que se
+  actualiza con su precio editado intacto; las dos pruebas que comparan el resultado completo del seed incluyen
+  `basketUpgraded: false`.

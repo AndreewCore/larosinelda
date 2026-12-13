@@ -13,17 +13,17 @@ import { externalLinkProps, NEW_TAB, socialNetworks, WhatsAppButton } from "./so
 /** Notice required on every public page: the site and its prices are a demo (D-021, D-031). */
 export const DEMO_NOTICE = "Sitio de demostración (VibeThon 2026). Precios ilustrativos";
 
-export type SitePage = "inicio" | "carta" | "arma";
+export type SitePage = "inicio" | "carta";
 
 /**
- * Links of the public site; the two sections live on the home page. The
- * builder is in the drawer and the footer but not in the desktop capsule,
- * where the header's red button already leads to it (D-038).
+ * Links of the public site; the builder and the two sections live on the
+ * home page (D-039). The builder is in the drawer and the footer but not in
+ * the desktop capsule, where the header's red button already leads to it.
  */
 const SITE_LINKS = [
   { href: "/", label: "Inicio", page: "inicio", bar: true },
   { href: "/carta", label: "Carta", page: "carta", bar: true },
-  { href: "/arma-tu-helado", label: "Arma tu helado", page: "arma", bar: false },
+  { href: "/#arma-tu-helado", label: "Arma tu helado", page: null, bar: false },
   { href: "/#promociones", label: "Promociones", page: null, bar: true },
   { href: "/#contacto", label: "Contacto", page: null, bar: true },
 ] as const;
@@ -61,7 +61,7 @@ export function SiteBandFrame({ children }: { children?: ReactNode }) {
  * Header of the public site: the animated logo, the section links in a
  * capsule (desktop) or the sky-blue menu button that opens the side drawer
  * (phones and tablets, Vibe Pack D-032), and the red call to the ice cream
- * builder (D-038; to the menu on the builder itself).
+ * builder on the home page (D-038, D-039).
  */
 export function SiteHeader({ current }: { current: SitePage }) {
   return (
@@ -112,17 +112,10 @@ export function SiteHeader({ current }: { current: SitePage }) {
         <Suspense fallback={null}>
           <HeaderWhatsApp />
         </Suspense>
-        {current === "arma" ? (
-          <Link href="/carta" className={cn(pillButtonClass("red", "brown"), "hidden sm:inline-flex")}>
-            Ver la carta
-            <ArrowRight className="size-5" strokeWidth={3} aria-hidden />
-          </Link>
-        ) : (
-          <Link href="/arma-tu-helado" data-testid="header-builder" className={cn(pillButtonClass("red", "brown"), "hidden sm:inline-flex")}>
-            Arma tu helado
-            <ArrowRight className="size-5" strokeWidth={3} aria-hidden />
-          </Link>
-        )}
+        <Link href="/#arma-tu-helado" data-testid="header-builder" className={cn(pillButtonClass("red", "brown"), "hidden sm:inline-flex")}>
+          Arma tu helado
+          <ArrowRight className="size-5" strokeWidth={3} aria-hidden />
+        </Link>
       </div>
     </header>
   );

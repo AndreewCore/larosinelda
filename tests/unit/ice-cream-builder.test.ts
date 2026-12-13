@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { seedSiteReport } from "../../scripts/lib/run-seed";
-import { GLASS_FRONT_OPACITY, layoutIceCream, PIECE_SIZES } from "@/components/site/builder/builder-layout";
+import { heightOf, layoutIceCream, PIECE_SIZES, RIM, rimClipMask, scoopPosition, SHEEN_OPACITY, sheenMask, type Vessel } from "@/components/site/builder/builder-layout";
 import type { SeedResult } from "@/db/seed";
 import { CATALOG_SEED } from "@/db/seed-catalog";
 import {
@@ -53,7 +53,7 @@ describe("builder menu from the catalogue", () => {
       ["Cono simple", "cone", 1],
       ["Cono doble", "cone", 2],
       ["Cono triple", "cone", 3],
-      ["Canasta de waffle", "basket", 2],
+      ["Canasta de waffle", "basket", 3],
       ["Vaso de helado", "cup", 2],
       ["Copa de cristal", "glass", 3],
     ]);
@@ -187,7 +187,9 @@ describe("picture layout", () => {
       crownId: menu.crowns[0].productId,
       cherry: true,
     });
-    const pieces = layoutIceCream(built);
+    const { pieces, shadow } = layoutIceCream(built);
+    expect(shadow.left).toBeGreaterThanOrEqual(0);
+    expect(shadow.left + shadow.width).toBeLessThanOrEqual(100.01);
     for (const p of pieces) {
       const heightPct = (p.width * (PIECE_SIZES[p.piece][1] / PIECE_SIZES[p.piece][0]) * 400) / 500;
       expect(p.left, p.key).toBeGreaterThanOrEqual(0);
@@ -199,31 +201,84 @@ describe("picture layout", () => {
     expect(pieces.at(-1)!.key).toBe("cherry");
   });
 
-  it("scoops sit on a cone, behind a waffle basket's wall and behind a faint copy of a glass", () => {
-    const layout = (name: string) => layoutIceCream(buildIceCream(menu, withBase(menu, initialSelection(menu), id(menu.bases, name))));
-    const z = (pieces: ReturnType<typeof layoutIceCream>, key: string) => pieces.find((p) => p.key === key)!.z;
+  it("follows the prototype: cone stack, two scoops side by side in a basket or glass with one on top, two in a cup", () => {
+    const layout = (name: string) => layoutIceCream(buildIceCream(menu, withBase(menu, initialSelection(menu), id(menu.bases, name)))).pieces;
+    const get = (pieces: ReturnType<typeof layout>, key: string) => pieces.find((p) => p.key === key)!;
 
-    const cone = layout("Cono doble");
-    expect(z(cone, "scoop-0")).toBeGreaterThan(z(cone, "base"));
-    expect(cone.some((p) => p.opacity !== undefined)).toBe(false);
+    const cone = layout("Cono triple");
+    expect(get(cone, "scoop-0").z).toBeGreaterThan(get(cone, "base").z);
+    expect(cone.some((p) => p.opacity !== undefined || p.mask)).toBe(false);
+    // Each scoop is 1.1× the cone's width and rises 0.6 scoop-widths (Helados.png), all centred.
+    expect(get(cone, "scoop-0").width / get(cone, "base").width).toBeCloseTo(1.1, 2);
+    const rise = (get(cone, "scoop-1").bottom - get(cone, "scoop-0").bottom) * 500;
+    expect(rise / (get(cone, "scoop-0").width * 400)).toBeCloseTo(0.6, 2);
 
-    const basket = layout("Canasta de waffle");
-    expect(z(basket, "scoop-0")).toBeLessThan(z(basket, "base"));
-    expect(z(basket, "scoop-1")).toBeGreaterThan(z(basket, "base"));
-
-    for (const name of ["Vaso de helado", "Copa de cristal"]) {
-      const glass = layout(name);
-      const front = glass.find((p) => p.key === "base-front")!;
-      expect(front.opacity).toBe(GLASS_FRONT_OPACITY);
-      for (const p of glass.filter((q) => q.key.startsWith("scoop-"))) {
-        expect(p.z).toBeGreaterThan(z(glass, "base"));
-        expect(p.z).toBeLessThan(front.z);
-      }
+    for (const name of ["Canasta de waffle", "Copa de cristal"]) {
+      const pieces = layout(name);
+      const [left, right, upper] = [0, 1, 2].map((i) => get(pieces, `scoop-${i}`));
+      expect(left.bottom, name).toBeCloseTo(right.bottom, 3);
+      expect(left.left, name).toBeLessThan(right.left);
+      expect(upper.left, name).toBeGreaterThan(left.left);
+      expect(upper.left, name).toBeLessThan(right.left);
+      expect(upper.bottom, name).toBeGreaterThan(left.bottom);
+      // The lower two are clipped at the rim; the one on top is whole and above the glass's front wall.
+      expect(left.mask?.layers, name).toContain("radial-gradient");
+      expect(right.mask?.layers, name).toContain("radial-gradient");
+      expect(upper.mask, name).toBeUndefined();
+      expect(left.z).toBeGreaterThan(get(pieces, "base").z);
     }
+    // Only the glass is see-through: its silhouette is a mask layer, and it has a front wall with the rim cut out.
+    expect(get(layout("Canasta de waffle"), "scoop-0").mask!.layers).not.toContain("url(");
+    expect(layout("Canasta de waffle").some((p) => p.key === "base-front")).toBe(false);
+    const glass = layout("Copa de cristal");
+    expect(get(glass, "scoop-0").mask!.layers).toContain("url(/brand/builder/copa.webp)");
+    const front = get(glass, "base-front");
+    expect(front).toMatchObject({ opacity: SHEEN_OPACITY, mask: { composite: "subtract" } });
+    expect(get(glass, "scoop-1").z).toBeLessThan(front.z);
+    expect(get(glass, "scoop-2").z).toBeGreaterThan(front.z);
+
+    const cup = layout("Vaso de helado");
+    const [bottom, peek] = [get(cup, "scoop-0"), get(cup, "scoop-1")];
+    expect(bottom.left).toBeCloseTo(peek.left, 3);
+    // The second scoop rises 0.55 scoop-widths and peeks over the rim; both are seen through the glass.
+    expect(((peek.bottom - bottom.bottom) * 500) / (bottom.width * 400)).toBeCloseTo(0.55, 2);
+    for (const p of [bottom, peek]) expect(p.mask!.layers).toContain("url(/brand/builder/vaso.webp)");
+    expect(get(cup, "base-front")).toMatchObject({ opacity: SHEEN_OPACITY, mask: { composite: "subtract" } });
+  });
+
+  it("rim and sheen masks: the prototype's layers, in the coordinates of the masked piece", () => {
+    const len = (u: number) => `${u}u`;
+    const copa: Vessel = { piece: "copa", x: 100, y: 26, w: 200, h: heightOf("copa", 200), seeThrough: true };
+    const scoop = { piece: "bola-mora" as const, x: 110, y: 200, w: 100 };
+    const top = scoop.y + heightOf("bola-mora", 100);
+    const dy = top - (copa.y + copa.h);
+    const line = dy + copa.h * RIM.copa.cy;
+    const [above, rim, through] = rimClipMask(scoop, copa, len).layers.split(/,\s(?=linear|radial|url)/);
+    expect(above).toBe(`linear-gradient(black calc(100% - 6u), transparent) 0 0 / 100u ${line}u no-repeat`);
+    expect(rim).toBe(
+      `radial-gradient(closest-side, black 97%, transparent 100%) ${-10 + 200 * (0.5 - RIM.copa.rx)}u ${dy + copa.h * (RIM.copa.cy - RIM.copa.ry)}u / ${200 * RIM.copa.rx * 2}u ${copa.h * RIM.copa.ry * 2}u no-repeat`,
+    );
+    expect(through).toBe(`url(/brand/builder/copa.webp) -10u ${dy}u / 200u ${copa.h}u no-repeat`);
+    // An opaque basket hides what is below the rim except its opening; a scoop wholly below the line keeps only the opening.
+    const basket: Vessel = { ...copa, piece: "canasta", h: heightOf("canasta", 200), seeThrough: false };
+    expect(rimClipMask({ ...scoop, y: -500 }, basket, len).layers).toMatch(/^linear-gradient\(black calc\(100% - 6u\), transparent\) 0 0 \/ 100u 0u no-repeat, radial-gradient/);
+    expect(rimClipMask(scoop, basket, len).layers).not.toContain("url(");
+
+    const sheen = sheenMask(copa, len);
+    expect(sheen.composite).toBe("subtract");
+    expect(sheen.layers.startsWith(`linear-gradient(transparent ${copa.h * RIM.copa.cy}u, black ${copa.h * RIM.copa.cy}u), radial-gradient`)).toBe(true);
+  });
+
+  it("names each scoop by where it sits, as the prototype's where()", () => {
+    expect([0, 1, 2].map((i) => scoopPosition("basket", i, 3))).toEqual(["izquierda", "derecha", "arriba, al centro"]);
+    expect([0, 1, 2].map((i) => scoopPosition("glass", i, 3))).toEqual(["izquierda", "derecha", "arriba, al centro"]);
+    expect([0, 1].map((i) => scoopPosition("cup", i, 2))).toEqual(["abajo", "arriba"]);
+    expect([0, 1, 2].map((i) => scoopPosition("cone", i, 3))).toEqual(["abajo", "medio", "arriba"]);
+    expect(scoopPosition("cone", 0, 1)).toBe("");
   });
 
   it("the builder's code holds no price: amounts come only from the menu", () => {
-    for (const file of ["src/components/site/builder/ice-cream-builder.tsx", "src/components/site/builder/builder-layout.ts", "src/modules/site/domain/ice-cream-builder.ts", "src/app/arma-tu-helado/page.tsx"]) {
+    for (const file of ["src/components/site/builder/ice-cream-builder.tsx", "src/components/site/builder/builder-layout.ts", "src/modules/site/domain/ice-cream-builder.ts", "src/components/site/builder/builder-section.tsx", "src/components/site/builder/builder-styles.ts"]) {
       const source = readFileSync(fileURLToPath(new URL(`../../${file}`, import.meta.url)), "utf8");
       expect(source, file).not.toMatch(/priceCents\s*:\s*\d/);
       expect(source, file).not.toMatch(/\$\s?\d/);
@@ -282,6 +337,7 @@ describe("seed report (pnpm seed and seed:prod)", () => {
     descriptionsFilled: 0,
     promotionsCreated: 0,
     imagesFilled: 0,
+    basketUpgraded: false,
     ...over,
   });
 
@@ -293,14 +349,16 @@ describe("seed report (pnpm seed and seed:prod)", () => {
       "descriptionsFilled: 0",
       "promotionsCreated: 0",
       "imagesFilled: 0",
+      "basketUpgraded: no",
     ]);
-    expect(seedSiteReport(result({ shopInfoFilled: true, heroImageReplaced: true, descriptionsFilled: 12, promotionsCreated: 2, imagesFilled: 25 }))).toEqual([
+    expect(seedSiteReport(result({ shopInfoFilled: true, heroImageReplaced: true, descriptionsFilled: 12, promotionsCreated: 2, imagesFilled: 25, basketUpgraded: true }))).toEqual([
       "shop info: already present",
       "shopInfoFilled: yes (empty public fields or the video filled)",
       "heroImageReplaced: yes (pre-redesign hero swapped)",
       "descriptionsFilled: 12",
       "promotionsCreated: 2",
       "imagesFilled: 25",
+      "basketUpgraded: yes (three scoops, version bumped)",
     ]);
   });
 });

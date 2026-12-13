@@ -3,8 +3,8 @@ import { asc, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { categories, inventoryMovements, invoiceSequence, products, recipeItems, settings, shopInfo, supplies, users } from "@/db/schema";
 import { fileSeedAssets, runSeed, seedConfigFromEnv, seedIllustrationPathname, type SeedConfig, type SeedOptions } from "@/db/seed";
-import { CATALOG_SEED, type CatalogSeed } from "@/db/seed-catalog";
-import { RECIPE_SEED, SUPPLY_SEED } from "@/db/seed-inventory";
+import { BASKET_DESCRIPTION, CATALOG_SEED, LEGACY_BASKET, type CatalogSeed } from "@/db/seed-catalog";
+import { LEGACY_BASKET_RECIPE, RECIPE_SEED, SUPPLY_SEED, type RecipeSeed } from "@/db/seed-inventory";
 import { ScryptPasswordHasher } from "@/modules/auth/infrastructure/scrypt-password-hasher";
 import { FakeImageStorage } from "@/shared/images/adapters";
 import { assertLedgerConsistent } from "./helpers/ledger";
@@ -26,6 +26,13 @@ const ILLUSTRATION_COUNT = CATALOG_SEED.reduce((n, c) => n + c.products.filter((
 const withoutIllustrations = (catalog: CatalogSeed): CatalogSeed =>
   catalog.map((c) => ({ ...c, products: c.products.map((p) => ({ ...p, illustration: undefined })) }));
 
+const BASKET_KEY = `${LEGACY_BASKET.categorySlug}/${LEGACY_BASKET.name}`;
+/** The catalogue and recipes as seeded before D-039: a waffle basket with two scoops. */
+const withTwoScoopBasket = (catalog: CatalogSeed, recipes: RecipeSeed = RECIPE_SEED) => ({
+  catalog: catalog.map((c) => ({ ...c, products: c.products.map((p) => (`${c.slug}/${p.name}` === BASKET_KEY ? { ...p, description: LEGACY_BASKET.description } : p)) })),
+  recipes: { ...recipes, [BASKET_KEY]: LEGACY_BASKET_RECIPE },
+});
+
 let t: TestDatabase;
 let images: FakeImageStorage;
 let options: SeedOptions;
@@ -39,6 +46,18 @@ afterEach(() => t.close());
 const EMPTY = { users: 0, settings: 0, sequence: 0, categories: 0, products: 0, supplies: 0, movements: 0, recipeItems: 0 };
 
 /** Row counts of every table the seed writes. */
+/** The basket's recipe as sorted "supply:quantity" lines. */
+async function basketRecipe() {
+  const rows = await t.db
+    .select({ name: supplies.name, quantity: recipeItems.quantity })
+    .from(recipeItems)
+    .innerJoin(products, eq(products.id, recipeItems.productId))
+    .innerJoin(supplies, eq(supplies.id, recipeItems.supplyId))
+    .where(eq(products.name, LEGACY_BASKET.name));
+  return rows.map((r) => `${r.name}:${r.quantity}`).sort();
+}
+const asLines = (lines: readonly (readonly [string, number])[]) => lines.map(([n, q]) => `${n}:${q}`).sort();
+
 async function counts() {
   const [u, s, q, c, p, sup, mov, rec] = await Promise.all([
     t.db.$count(users),
@@ -72,6 +91,7 @@ describe("seed", () => {
       shopInfoFilled: false,
       descriptionsFilled: 0,
       promotionsCreated: 2,
+      basketUpgraded: false,
     });
     const rows = await t.db.select().from(users);
     expect(rows.map((u) => [u.email, u.role, u.active])).toEqual([
@@ -116,6 +136,7 @@ describe("seed", () => {
       shopInfoFilled: false,
       descriptionsFilled: 0,
       promotionsCreated: 0,
+      basketUpgraded: false,
     });
     expect(await snapshot()).toEqual(before); // same rows, same password hashes, same catalogue
     expect(images.files.size).toBe(uploadsBefore);
@@ -178,9 +199,11 @@ describe("seed: catalogue (R9)", () => {
       ...["Salsa de frutilla", "Barquillo", "Fresa picada", "Kiwi picado", "Frambuesa", "Crema con chocolate", "Cereza"].map((n) => `toppings/${n}`),
     ]);
     const NEW_SUPPLIES = new Set(["Barquillo", "Kiwi", "Frambuesa", "Cereza en almíbar"]);
-    const before: CatalogSeed = CATALOG_SEED.filter((c) => c.slug !== "vasos-y-copas").map((c) => ({ ...c, products: c.products.filter((p) => !BUILDER_PRODUCTS.has(`${c.slug}/${p.name}`)) }));
-    const oldRecipes = Object.fromEntries(Object.entries(RECIPE_SEED).filter(([key]) => !BUILDER_PRODUCTS.has(key)));
-    await runSeed(t, config, hasher, { ...options, catalog: before, inventory: { supplies: SUPPLY_SEED.filter((s) => !NEW_SUPPLIES.has(s.name)), recipes: oldRecipes } });
+    const v110 = withTwoScoopBasket(
+      CATALOG_SEED.filter((c) => c.slug !== "vasos-y-copas").map((c) => ({ ...c, products: c.products.filter((p) => !BUILDER_PRODUCTS.has(`${c.slug}/${p.name}`)) })),
+      Object.fromEntries(Object.entries(RECIPE_SEED).filter(([key]) => !BUILDER_PRODUCTS.has(key))),
+    );
+    await runSeed(t, config, hasher, { ...options, catalog: v110.catalog, inventory: { supplies: SUPPLY_SEED.filter((s) => !NEW_SUPPLIES.has(s.name)), recipes: v110.recipes } });
     expect((await counts()).products).toBe(PRODUCT_COUNT - BUILDER_PRODUCTS.size);
     // The administrator edits an existing base and an existing topping in the panel.
     await t.db.update(products).set({ priceCents: 260, version: 2 }).where(eq(products.name, "Canasta de waffle"));
@@ -199,10 +222,13 @@ describe("seed: catalogue (R9)", () => {
     });
     expect(await counts()).toMatchObject({ categories: CATALOG_SEED.length, products: PRODUCT_COUNT, supplies: SUPPLY_SEED.length });
     // Every product that existed is as it was (prices, activation and versions edited in the panel included); only a
-    // NULL picture may have received its illustration, with its updated_at moved.
+    // NULL picture may have received its illustration, with its updated_at moved. The basket, still with its seeded
+    // description and recipe, became the three-scoop one (D-039): its edited price is kept, its version moves on.
     const after = await t.db.select().from(products).orderBy(asc(products.id));
-    const strip = (p: (typeof after)[number]) => ({ ...p, imageUrl: null, updatedAt: 0 });
+    const strip = (p: (typeof after)[number]) => ({ ...p, imageUrl: null, updatedAt: 0, ...(p.name === LEGACY_BASKET.name ? { description: null, version: 0 } : {}) });
     expect(after.slice(0, untouched.length).map(strip)).toEqual(untouched.map(strip));
+    expect(result.basketUpgraded).toBe(true);
+    expect(after.find((p) => p.name === LEGACY_BASKET.name)).toMatchObject({ priceCents: 260, version: 3, description: BASKET_DESCRIPTION });
     after.slice(0, untouched.length).forEach((p, i) => {
       if (untouched[i].imageUrl !== null) expect(p.imageUrl, p.name).toBe(untouched[i].imageUrl);
     });
@@ -215,7 +241,7 @@ describe("seed: catalogue (R9)", () => {
     expect(added.every((p) => p.version === 1 && p.active)).toBe(true);
     await assertLedgerConsistent(t.db);
     // A further run changes nothing.
-    expect(await runSeed(t, config, hasher, options)).toMatchObject({ productsCreated: 0, suppliesCreated: 0, recipesCreated: 0 });
+    expect(await runSeed(t, config, hasher, options)).toMatchObject({ productsCreated: 0, suppliesCreated: 0, recipesCreated: 0, basketUpgraded: false });
   });
 
   it("on a v1.1.0 catalogue, fills only the NULL pictures with their illustration, keeps a panel picture and the version (D-038)", async () => {
@@ -343,6 +369,46 @@ describe("seed: supplies and recipes (R9, D-024)", () => {
     expect(third).toMatchObject({ suppliesCreated: SUPPLY_SEED.length, recipesCreated: PRODUCT_COUNT });
     expect((await t.db.select({ version: products.version }).from(products)).every((p) => p.version === 2)).toBe(true);
     await assertLedgerConsistent(t.db);
+  });
+
+  it("a seeded two-scoop basket becomes the three-scoop one: description, third scoop and version, price kept; once (D-039)", async () => {
+    const old = withTwoScoopBasket(CATALOG_SEED);
+    await runSeed(t, config, hasher, { ...options, catalog: old.catalog, inventory: { supplies: SUPPLY_SEED, recipes: old.recipes } });
+    const [before] = await t.db.select().from(products).where(eq(products.name, LEGACY_BASKET.name));
+    expect(before).toMatchObject({ description: LEGACY_BASKET.description, version: 1 });
+    expect(await basketRecipe()).toEqual(asLines(LEGACY_BASKET_RECIPE));
+
+    const result = await runSeed(t, config, hasher, options);
+    expect(result).toMatchObject({ basketUpgraded: true, productsCreated: 0, recipesCreated: 0 });
+    const [after] = await t.db.select().from(products).where(eq(products.name, LEGACY_BASKET.name));
+    expect(after).toMatchObject({ description: BASKET_DESCRIPTION, version: 2, priceCents: before.priceCents, active: true });
+    expect(after.updatedAt).toBeGreaterThan(before.updatedAt);
+    expect(await basketRecipe()).toEqual(asLines(RECIPE_SEED[BASKET_KEY]));
+
+    const snapshot = await t.db.select().from(products).orderBy(asc(products.id));
+    expect(await runSeed(t, config, hasher, options)).toMatchObject({ basketUpgraded: false });
+    expect(await t.db.select().from(products).orderBy(asc(products.id))).toEqual(snapshot);
+  });
+
+  it.each([
+    ["its description was edited in the panel", "description"],
+    ["its recipe was edited in the panel", "recipe"],
+  ] as const)("the basket is left as it is when %s", async (_label, edited) => {
+    const old = withTwoScoopBasket(CATALOG_SEED);
+    await runSeed(t, config, hasher, { ...options, catalog: old.catalog, inventory: { supplies: SUPPLY_SEED, recipes: old.recipes } });
+    const [basket] = await t.db.select().from(products).where(eq(products.name, LEGACY_BASKET.name));
+    if (edited === "description") {
+      await t.db.update(products).set({ description: "Canasta de la casa.", version: 2 }).where(eq(products.id, basket.id));
+    } else {
+      await t.db.update(recipeItems).set({ quantity: 90 }).where(eq(recipeItems.productId, basket.id));
+      await t.db.update(products).set({ version: 2 }).where(eq(products.id, basket.id));
+    }
+    const [before] = await t.db.select().from(products).where(eq(products.id, basket.id));
+    const recipe = await basketRecipe();
+
+    expect(await runSeed(t, config, hasher, options)).toMatchObject({ basketUpgraded: false });
+    expect((await t.db.select().from(products).where(eq(products.id, basket.id)))[0]).toEqual(before);
+    expect(await basketRecipe()).toEqual(recipe);
   });
 
   it("a recipe naming an unknown supply rolls back the whole seed, catalogue and users included", async () => {

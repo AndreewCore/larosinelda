@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { ImageManifest } from "@/db/image-manifest";
 import { DB_NOW_MS } from "@/db/schema/_columns";
 import { categories, invoiceSequence, products, promotions, recipeItems, settings, shopInfo, supplies, users } from "@/db/schema";
-import { CATALOG_SEED, type CatalogSeed } from "@/db/seed-catalog";
+import { BASKET_DESCRIPTION, CATALOG_SEED, LEGACY_BASKET, type CatalogSeed } from "@/db/seed-catalog";
 import {
   DEMO_PROMOTIONS,
   FEATURED_PRODUCT_SEED,
@@ -19,7 +19,7 @@ import {
   SHOP_LINKS,
   SITE_VIDEO_SEED,
 } from "@/db/seed-site";
-import { RECIPE_SEED, SUPPLY_SEED, type RecipeSeed, type SupplySeed } from "@/db/seed-inventory";
+import { BASKET_THIRD_SCOOP, LEGACY_BASKET_RECIPE, RECIPE_SEED, SUPPLY_SEED, type RecipeSeed, type SupplySeed } from "@/db/seed-inventory";
 import { ILLUSTRATION_PREFIX } from "@/modules/catalog/domain/product-image";
 import type { PieceId } from "@/modules/site/domain/ice-cream-builder";
 import { LoginSchema } from "@/modules/auth/application/login.dto";
@@ -92,6 +92,8 @@ export type SeedResult = {
   descriptionsFilled: number;
   /** Demo promotions created (D-037); none when a promotion with the same title exists. */
   promotionsCreated: number;
+  /** The seeded two-scoop waffle basket became the three-scoop one (D-039): description, recipe and version. */
+  basketUpgraded: boolean;
 };
 
 /** Where the seed finds the catalogue pictures prepared by scripts/prepare-images.ts. */
@@ -286,6 +288,40 @@ async function fillDescriptions(tx: Tx, catalog: CatalogSeed, categoryIds: Map<s
   return filled;
 }
 
+/**
+ * Turns the seeded two-scoop waffle basket into the three-scoop one (D-039):
+ * new description, a third scoop in its recipe and the version bumped, as a
+ * recipe change (D-011); the price stays. Only while both its description and
+ * its recipe are still exactly the seeded ones, so anything edited in the
+ * panel is kept; a second run finds nothing to do. A basket created by this
+ * very run already is the current seed's.
+ */
+async function upgradeBasket(tx: Tx, createdProductIds: ReadonlySet<number>): Promise<boolean> {
+  const [basket] = await tx
+    .select({ id: products.id, description: products.description })
+    .from(products)
+    .innerJoin(categories, eq(categories.id, products.categoryId))
+    .where(and(eq(categories.slug, LEGACY_BASKET.categorySlug), eq(products.name, LEGACY_BASKET.name)));
+  if (!basket || createdProductIds.has(basket.id) || basket.description !== LEGACY_BASKET.description) return false;
+  const recipe = await tx
+    .select({ name: supplies.name, quantity: recipeItems.quantity })
+    .from(recipeItems)
+    .innerJoin(supplies, eq(supplies.id, recipeItems.supplyId))
+    .where(eq(recipeItems.productId, basket.id));
+  const asText = (lines: readonly (readonly [string, number])[]) => lines.map(([name, quantity]) => `${name}=${quantity}`).sort().join("|");
+  if (asText(recipe.map((r) => [r.name, r.quantity] as const)) !== asText(LEGACY_BASKET_RECIPE)) return false;
+  const [third] = await tx.select({ id: supplies.id }).from(supplies).where(eq(supplies.name, BASKET_THIRD_SCOOP[0]));
+  if (!third) return false;
+  const updated = await tx
+    .update(products)
+    .set({ description: BASKET_DESCRIPTION, version: sql`${products.version} + 1`, updatedAt: sql`MAX(${DB_NOW_MS}, ${products.updatedAt} + 1)` })
+    .where(and(eq(products.id, basket.id), eq(products.description, LEGACY_BASKET.description)))
+    .run();
+  if (updated.rowsAffected !== 1) return false;
+  await tx.insert(recipeItems).values({ productId: basket.id, supplyId: third.id, quantity: BASKET_THIRD_SCOOP[1] });
+  return true;
+}
+
 /** Creates the demo promotions whose title does not exist yet (D-037), active and with no window. */
 async function seedDemoPromotions(tx: Tx): Promise<number> {
   const titles: string[] = DEMO_PROMOTIONS.map((p) => p.title);
@@ -367,6 +403,7 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
     const promotionsCreated = await seedDemoPromotions(tx);
 
     const inventory = await seedInventory(tx, options.inventory ?? { supplies: SUPPLY_SEED, recipes: RECIPE_SEED }, new Set(newProducts.map((p) => p.id)));
+    const basketUpgraded = await upgradeBasket(tx, new Set(newProducts.map((p) => p.id)));
 
     return {
       ...inventory,
@@ -378,6 +415,7 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
       shopInfoFilled: filled,
       descriptionsFilled,
       promotionsCreated,
+      basketUpgraded,
       categoriesCreated: newCategories.length,
       productsCreated: newProducts.length,
       imagesUploaded: imageUrls.created.size + imageUrls.fill.size,

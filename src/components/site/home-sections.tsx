@@ -93,7 +93,7 @@ export function HomeHero({ shop, featured }: { shop: ShopInfo; featured: Feature
             ))}
           </ul>
           <div className="flex flex-wrap gap-4">
-            <Link href="/arma-tu-helado" data-testid="hero-builder" className={pillButtonClass("red", "brown")}>
+            <Link href="/#arma-tu-helado" data-testid="hero-builder" className={pillButtonClass("red", "brown")}>
               Arma tu helado {arrow}
             </Link>
             <Link href="/carta" className={pillButtonClass("yellow", "brown")}>
@@ -147,7 +147,7 @@ export function TodayBento({ shop, menu, highlights }: { shop: ShopInfo; menu: M
         </h2>
         <div className="grid gap-6 sm:gap-7 lg:grid-cols-3 lg:grid-rows-[repeat(3,260px)]">
           <Link
-            href="/arma-tu-helado"
+            href="/#arma-tu-helado"
             data-testid="bento-builder"
             className={cn(
               cardClass,

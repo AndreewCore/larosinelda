@@ -35,6 +35,14 @@ export type CatalogSeed = readonly CategorySeed[];
  */
 const demo = (text: string): string => text;
 
+/**
+ * The waffle basket holds three scoops since D-039 (two inside, one on top,
+ * as the builder draws it). A catalogue seeded before still says two: the
+ * seed upgrades it only while its description and recipe are the seeded ones.
+ */
+export const BASKET_DESCRIPTION = "Canasta crocante con tres bolas.";
+export const LEGACY_BASKET = { categorySlug: "conos", name: "Canasta de waffle", description: "Canasta crocante con dos bolas." } as const;
+
 const flavour = (name: string): ProductSeed => ({
   name,
   priceCents: 100,
@@ -56,7 +64,7 @@ export const CATALOG_SEED: CatalogSeed = [
     products: [
       { name: "Cono simple", priceCents: 125, description: "Cono de galleta con una bola.", illustration: "cono-1" },
       { name: "Cono doble", priceCents: 200, description: "Cono de galleta con dos bolas.", illustration: "cono-2" },
-      { name: "Canasta de waffle", priceCents: 250, description: "Canasta crocante con dos bolas.", illustration: "canasta" },
+      { name: "Canasta de waffle", priceCents: 250, description: BASKET_DESCRIPTION, illustration: "canasta" },
       // The ice cream builder's bases (D-038): added by the seed to an existing catalogue too.
       { name: "Cono triple", priceCents: 275, description: demo("Cono de galleta con tres bolas."), illustration: "cono-3" },
     ],

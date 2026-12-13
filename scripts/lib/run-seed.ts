@@ -20,6 +20,7 @@ export function seedSiteReport(result: SeedResult): string[] {
     `descriptionsFilled: ${result.descriptionsFilled}`,
     `promotionsCreated: ${result.promotionsCreated}`,
     `imagesFilled: ${result.imagesFilled}`,
+    `basketUpgraded: ${result.basketUpgraded ? "yes (three scoops, version bumped)" : "no"}`,
   ];
 }
 
