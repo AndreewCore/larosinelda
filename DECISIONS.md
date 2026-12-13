@@ -1725,5 +1725,10 @@ El logo va sobre una pastilla blanca. No hay colores nuevos.
   - La distancia del teaser al pie se mide con `expect.poll`, con la misma cota de 1 px.
   - No se relaja ninguna aserción de color ni de posición. Con `--repeat-each=10` pasa 20 de 20 (escritorio y Pixel 7);
     antes fallaba 8 de 8 contra la misma base.
-- `pos-nav.spec.ts`, `vibe.spec.ts`, `navigation.spec.ts`, `responsive.spec.ts` y `e2e/support/nav.ts` pasan sin
+- `vibe.spec.ts`, la prueba del cajón del personal: tras el login como administrador, se añade
+  `await staffNavSettled(page)` antes de abrir el ☰, igual que ya hacía con el cajero en `/pos`. **Motivo:** con
+  `adminNavFor`, los enlaces del panel llegan por streaming con la sesión, como los de la caja. La prueba pulsaba el ☰
+  del fallback justo antes de que React lo sustituyera, y el cajón no llegaba a abrirse (falló una vez en Pixel 7).
+  Las aserciones no cambian.
+- `pos-nav.spec.ts`, `navigation.spec.ts`, `responsive.spec.ts` y `e2e/support/nav.ts` pasan sin
   cambios. El ☰ sigue siendo `nav-drawer-trigger`, y los enlaces siguen en una navegación «Secciones».
