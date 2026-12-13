@@ -156,12 +156,17 @@ de **3** HEX + una micro-interacción, revelado en el stream de inauguración.
   componente que lo muestra, con texto alternativo accesible.
 - Materiales fuente (PDF, `.otf`, vista previa JPEG, zips) en `assets-source/`; nunca se versionan.
 
-**Diferencia con las bases.** La guía oficial del cliente trae 7 colores, no 3. Se usa la guía porque es la
-fuente de la marca; si el Vibe Pack revelado en la inauguración trae 3 HEX distintos, se reconcilia en la fase 8 y
-se documenta aquí. La micro-interacción queda **pendiente** en `src/components/brand/interaction/` (fase 8): no
-se inventa antes de conocerla.
+**Vibe Pack (confirmado por el participante, 2026-12-12).** El Vibe Pack son los **dos zips del cliente**:
+`rosinelda_logo_Color.zip` (el logo SVG, idéntico a `public/brand/rosinelda-logo.svg`; «Guía visual · La Rosinelda»
+con los 7 HEX; `MyriadPro-Bold.otf`) y el zip de Drive `Rosinelda -20261211T054808Z-1-001.zip` (fotos de producto,
+artes, vídeos, recortes y «DOCUMENTO BRANDING ROSINELDA ORIGINAL con mockups.pdf»). No hay otro paquete pendiente. La
+mención de las bases a «3 HEX» no aplica: la paleta oficial son los **7 HEX** de la guía, con Open Sans como respaldo que
+la propia guía permite. Los **5 HEX** que lista el PDF de branding original **se descartan**: no coinciden con sus
+propias muestras ni con el logo SVG. Ese PDF sigue siendo fuente de lenguaje visual (frutas flotantes, productos
+recortados, chorreado de chocolate, «100 % natural · artesanal · calidad · nutritivos»), que usa el rediseño (D-035).
+Ninguno de los dos zips define la micro-interacción: la eligió el participante (D-032).
 
-**Consecuencias.** R11 pasa a «logo SVG + paleta oficial + micro-interacción». Cualquier color nuevo debe salir de
+**Consecuencias.** R11 pasa a «logo SVG + paleta oficial de 7 HEX + micro-interacción». Cualquier color nuevo debe salir de
 estos tokens; la prueba de contraste falla si aparece un HEX fuera de la paleta en `:root`.
 
 **Actualización (fase 8, D-032).** La micro-interacción elegida por el participante es el menú lateral animado y la espiral
@@ -795,3 +800,86 @@ inyectado: RBVA intento 5 (401) y 6 (429 con `Retry-After` exacto), la contrase�
 scrypt, apertura exacta a `T0 + 15 min` (−1 ms sigue en 429), reinicio tras éxito, aislamiento por correo, correos
 inexistentes, IP en 20 (401) y 21 (429) y sin reinicio por éxito, solo digests guardados y poda. `tests/unit/login-throttle.test.ts`:
 frontera de la ventana, valores documentados, 429 con `Retry-After` y `clientIp`.
+
+## D-035 · Rediseño «Audaz cálido» del sitio público y página `/carta` (fase 10) (2026-12-12)
+**Contexto.** Referencia visual: lienzo «La Rosinelda — diseño 8 (Audaz cálido)», pantallas `Main.dc.html` y
+`Catalogo.dc.html` (`Constructor.dc.html`, «Arma tu helado», es la fase 11). Se reimplementa en Next con los tokens de
+`globals.css`; no se copia código del lienzo. Se mantienen noindex (D-031), contraste (D-018), el drawer y su a11y
+(D-032) y M8: todo dato comercial sale de la BD.
+
+**Decisión.**
+- **Lenguaje visual** (`src/components/site/site-styles.ts`): bordes marrones de 3 px, sombras desplazadas marrón o rojo
+  (más cortas en celular), radios de 30–36 px, botones en cápsula; nada inclinado. Solo los 7 tokens, usados como
+  `var(--brand-*)` en valores arbitrarios de Tailwind: `:root` no gana colores.
+- **Cabecera común** (`site-chrome.tsx`): banda amarilla con «Hecho cada día en {ciudad} · {horario}» de `shop_info`
+  (en `<Suspense>` con la banda vacía como respaldo, así la cabecera no se mueve); navegación en cápsula (Inicio, Carta,
+  Promociones, Contacto, `aria-current` en la página actual); botón de menú celeste con borde marrón que abre el
+  `NavDrawer` de D-032 sin cambiar su comportamiento; botón rojo con texto blanco hacia la carta (en `/carta`, hacia el
+  contacto). Pie marrón con el aviso de demostración.
+- **Portada `/`**: foto limpia de la Copa Frisky con su etiqueta de **nombre y precio leídos del catálogo**; frutas
+  recortadas en los bordes de la foto, nunca sobre la etiqueta ni sobre texto; nombre del local (de la BD) con la última
+  palabra en la cápsula roja; frase de la BD como antetítulo; etiquetas «100 % natural · Artesanal · Calidad · Nutritivos»;
+  separador de chorreado de chocolate (SVG propio); bento beige «Hoy en la casa» (total de productos y categorías, tres
+  fotos con nombre y precio, tarjeta marrón hacia la carta, tarjeta celeste con horario, dirección y «Cómo llegar»);
+  «La carta en cuatro bocados»; tarjeta blanca de promociones junto a la tarjeta celeste de contacto (`shop_info`).
+- **`/carta`** (nueva): todos los productos vendibles, con categorías laterales y sus conteos (botones `aria-pressed` en
+  un `group`; en celular, una fila desplazable), búsqueda sin tildes y grid de tarjetas donde una de cada cuatro es
+  ancha. La descripción y la categoría van en marrón claro **solo sobre blanco**. El filtro y la búsqueda corren en el
+  navegador sobre la carta ya leída de la BD; sin JavaScript se listan todos. `noindex` heredado del layout raíz y
+  `X-Robots-Tag` global; canonical `/carta`; sin sitemap (D-031).
+- **Producto de la portada en la BD.** Migración **`0005_shop_info_featured_product`**: `shop_info.featured_product_id
+  INTEGER REFERENCES products(id)`, nullable (los productos no se borran, solo se desactivan). Se elige en
+  `/admin/sitio` («Producto de la portada»); la API rechaza con 422 un producto que no está a la venta. Si después se
+  desactiva, la portada muestra solo la foto y la elección se conserva. La migración rellena las filas existentes con la
+  Copa Frisky de «copas» si existe (no-op en una base nueva: ahí el seed la asigna al crear la fila).
+- **Imagen de portada.** El seed sube la variante de 1600 px de `products/copa-frisky/p1145865` (ya en `assets/`) a
+  `site/seed/copa-frisky.webp`. En una base existente solo sustituye la portada **si sigue siendo la sembrada antes del
+  rediseño** (`site/seed/productos.webp`), con un `UPDATE` condicionado al valor viejo que mueve el token de
+  concurrencia; una portada cambiada en el panel no se toca. Producción conserva los círculos de productos hasta que se
+  ejecute `pnpm seed:prod` o se suba la foto en el panel (no se despliega en esta fase).
+- **Sin assets nuevos.** Las frutas son recortes CSS de `public/brand/decor/frutas.webp` (D-031) con sus cajas medidas
+  sobre el canal alfa; la foto de portada y las de la carta ya estaban en `assets/` y en la BD.
+- **Destacados de la portada** (`pickHighlights`, dominio puro): productos con foto tomados por turnos de cada categoría
+  en el orden del catálogo, sin repetir el de la portada.
+
+**Desviaciones del lienzo.**
+- «Arma tu helado» (botón de cabecera, tarjeta del bento y texto de la portada) es la fase 11: se sustituye por «Ver la
+  carta» y «Cómo llegar».
+- El `h1` es el nombre del local de la BD, no «Cada copa, una fiestita», que queda como línea secundaria (sin cursiva:
+  no se carga Open Sans itálica).
+- «Helado del día: Mora · También Frutilla, Coco» no existe en la BD: en `/` se cambia por el total de la carta y en
+  `/carta` por la tarjeta amarilla «Visítanos» (horario y dirección).
+- Las fotos del bento no son fijas (Copa Tropical, Fresas, Affogato) sino las que elige `pickHighlights`.
+- «Precios con IVA» pasa a «Precios sin IVA»: la caja suma el IVA sobre el precio (D-028).
+- El botón de menú solo aparece por debajo de `lg` (1024 px); en escritorio está la cápsula (el e2e de D-032 exige
+  escritorio sin botón). En el sitio público el drawer pasa de `< 640 px` a `< 1024 px` porque los cuatro enlaces y el
+  botón no caben entre 640 y 1023 px; el personal sigue con `sm`.
+- Promociones lista todas las vigentes y, sin ninguna, dice que no hay: la sección siempre existe porque la cabecera
+  enlaza a ella (antes, D-031, desaparecía).
+- «Cómo llegar» abre una búsqueda de Google Maps con la dirección de `shop_info` (enlace externo, sin flecha); se
+  mantiene «Llamar». Las flechas solo van en enlaces a otra sección o página.
+- El pie no repite teléfono y Facebook (están en el contacto); lleva el aviso de demostración.
+- Las categorías no son `tablist`/`tab` (no hay paneles de pestaña) sino botones `aria-pressed`.
+- Cuatro frutas del pliego existente en vez de las tres imágenes sueltas del lienzo.
+
+**Pruebas.** Unitarias: `pickFeatured`/`pickHighlights`, DTO con `featuredProductId`, guardia estática «marrón claro o
+rojo nunca sobre beige» y recetas de botón en `brand-usage.test.ts`. Integración: elegir, limpiar y rechazar el producto
+de la portada (inactivo o inexistente → 422 sin escribir), producto desactivado después, sustitución de la portada
+heredada por el seed solo si sigue intacta, y la migración 0005 sobre datos (relleno, FK, no-op sin producto). E2E:
+filtros y búsqueda de `/carta`, producto de la portada cambiado en el panel visible en `/` con su precio (M8), `/carta`
+en el recorrido sin scroll horizontal y en axe.
+
+**Pruebas existentes modificadas** (ninguna se debilita):
+- `e2e/site.spec.ts`: la carta completa está en `/carta`, así que el precio editado se comprueba ahí y la primera prueba
+  verifica la portada (producto, precio, banda) en vez del `h2` «Carta»; `restoreShopInfo` restaura también el producto de
+  la portada.
+- `tests/integration/schema-constraints.test.ts`: 24 claves foráneas en vez de 23 (la nueva de 0005).
+- `tests/integration/seed.test.ts`: el resultado del seed incluye `heroImageReplaced`.
+- `tests/integration/site.test.ts` y `tests/unit/site.test.ts`: la portada sembrada es la Copa Frisky y la fila trae
+  `featured_product_id`.
+- `tests/unit/production-env.test.ts` (P3): el token de Blob de ejemplo ya no tiene la forma `vercel_blob_rw_…`, para
+  que ningún escáner de secretos lo marque.
+
+**Borrados.** `src/components/site/site-sections.tsx` (sustituido por `site-chrome.tsx`, `home-sections.tsx`,
+`carta-browser.tsx` y `decor.tsx`). El derivado `assets/images/sites/productos/*` ya no lo usa el seed; queda en el
+manifiesto hasta que `prepare-images` deje de generarlo.

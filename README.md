@@ -3,7 +3,7 @@
 Sistema de gestión (POS, pagos simulados, facturación interna, inventario, panel) y sitio promocional para
 la heladería **La Rosinelda** de Ibarra · VibeThon 2026 (IEEE Computer Society UTN SBC).
 
-**Producción:** _URL pendiente (se publica al terminar el despliegue)_ · Vercel + Turso + Vercel Blob.
+**Producción:** https://larosinelda.vercel.app · Vercel + Turso + Vercel Blob.
 
 > Datos de demostración: productos, precios, ventas, clientes y pagos son simulados. No hay pasarela de pago real ni
 > SRI; las tarjetas son ficticias y la factura es interna, sin validez tributaria. El sitio es `noindex`.
@@ -77,7 +77,8 @@ erDiagram
 | Ventas | `checkout_operations` (idempotencia), `payment_attempts`, `customers`, `sales`, `sale_items`, `invoices`, `invoice_sequence` |
 
 ## Cómo probarlo (sobre producción)
-1. **Sitio público** (`/`, sin login): presentación, carta con fotos y precios, promociones vigentes y contacto.
+1. **Sitio público** (`/`, sin login): portada con el producto destacado y su precio, «Hoy en la casa», promociones
+   vigentes y contacto; la carta completa en **`/carta`**, con categorías, conteos y búsqueda.
 2. **Administrador** (`/login` → `/admin`): el panel muestra ventas del día, total por forma de pago, más vendidos y
    stock bajo (hay un insumo bajo su mínimo desde el seed).
 3. **Catálogo** (`/admin/catalogo`): cambia el precio de un producto y ábrelo en `/pos` y en `/`: se ve al instante (M1, M8).
@@ -89,7 +90,8 @@ erDiagram
 6. **Inventario** (`/admin/inventario`): ingresa stock con motivo; cada venta descuenta los insumos de la receta y sin
    stock no se vende.
 7. **Roles**: el cajero ve «Acceso denegado» en `/admin` y la API le responde 403 (M7).
-8. **Sitio** (`/admin/sitio`, `/admin/promociones`): un cambio aparece en `/` al recargar.
+8. **Sitio** (`/admin/sitio`, `/admin/promociones`): un cambio (frase, contacto, producto de la portada, promoción)
+   aparece en `/` al recargar.
 
 En el celular la navegación es un menú lateral animado y la espiral del logo se «sirve» al cargar (Vibe Pack, D-032).
 
@@ -130,8 +132,10 @@ edita en **/admin/catalogo/:id/receta**. El seed crea 32 insumos con su stock in
 las cantidades son de demostración (D-024) y el seed no cambia stock ni recetas que ya existan.
 
 ### Sitio público
-**/** (sin login): presentación, promociones vigentes, carta y contacto, leídos de la base en cada visita; lo que está
-vacío no se muestra. La información del local se edita en **/admin/sitio** y las promociones en **/admin/promociones**
+**/** (sin login): portada con la foto y el producto elegido en el panel (nombre y precio del catálogo), «Hoy en la
+casa», una muestra de la carta, promociones vigentes y contacto; **/carta**: todos los productos a la venta con filtro
+por categoría y búsqueda. Todo se lee de la base en cada visita y lo que está vacío no se muestra. Diseño «Audaz
+cálido» con los 7 colores oficiales (D-035). La información del local se edita en **/admin/sitio** y las promociones en **/admin/promociones**
 (solo administración; activas y dentro de sus fechas, días de Ecuador incluidos). El seed carga solo datos públicos del
 local con su fuente en D-031 (del horario solo se publica el cierre confirmado; apertura y días los completa el administrador). Los precios son de demostración.
 

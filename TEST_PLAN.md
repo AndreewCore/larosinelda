@@ -257,6 +257,23 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
   `noindex` en meta y `X-Robots-Tag`, `robots.txt`, `/login`, login de administrador y cajero con cierre de sesión, foto de
   la carta servida desde el almacén propio de Blob. Venta de prueba con anulación solo con `SMOKE_SALE=1`.
 
+## Fase 10 (rediseño del sitio y `/carta`)
+- Unitarias: `site.test.ts` (`pickFeatured` solo con productos a la venta; `pickHighlights` por turnos de categoría, solo
+  con foto y sin repetir el de la portada; DTO con `featuredProductId` entero positivo o `null`, obligatorio);
+  `brand-usage.test.ts` (marrón claro, rojo o `muted-foreground` nunca como texto sobre beige sólido; botones rojos con
+  texto blanco y amarillos con marrón en `site-styles.ts`); `production-env.test.ts` con un token de ejemplo que no
+  parece real (P3).
+- Integración (`site.test.ts`, rutas reales): el seed crea la fila con la foto de la Copa Frisky y ese producto en la
+  portada; elegir otro producto lo muestra con su precio vivo; limpiarlo deja solo la foto; un producto inactivo o
+  inexistente da 422 sin escribir; desactivado después desaparece de la portada y la elección se conserva; el seed
+  sustituye solo la portada heredada (`site/seed/productos.webp`) moviendo el token, nunca una del panel; migración 0005
+  sobre datos (relleno con la Copa Frisky de «copas», FK activa, `NULL` sin producto). `schema-constraints` cuenta 24 FK.
+- E2E (`site.spec.ts`, escritorio y Pixel 7): portada con producto, precio y banda de la BD, sin «N.º», «Agregar» ni
+  carrito; `/carta` con `noindex` (meta y cabecera), conteos por categoría que coinciden con las tarjetas, filtro,
+  búsqueda sin tildes y mensaje vacío, sin scroll horizontal; producto de la portada cambiado en `/admin/sitio` visible en
+  `/` con su precio y restaurado en un `finally` (M8). `responsive.spec.ts` y axe incluyen `/carta`; `vibe.spec.ts` sin
+  cambios sobre la nueva cabecera.
+
 ## E2E críticos
 1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).
 2. Venta completa en efectivo → factura → stock descontado → panel actualizado.
@@ -347,3 +364,9 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-12 | 9 | `pnpm build` | ✅ exit 0 |
 | 2026-12-12 | 9 | `pnpm e2e` | ✅ 89/89 + 3 omitidas por diseño (46 pruebas × escritorio y Pixel 7) |
 | 2026-12-12 | 9 | `pnpm smoke` contra `next start` local (`data/e2e.db`, `SMOKE_SALE=1`) | ✅ 6/7: noindex, robots.txt, /login, login de administrador y cajero, venta y anulación; ✘ la foto desde Blob, esperado en local (las imágenes salen de `/uploads`). Prueba del propio smoke, no de producción |
+| 2026-12-12 | 10 | `pnpm lint` | ✅ exit 0 |
+| 2026-12-12 | 10 | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-12 | 10 | `pnpm test` | ✅ 698/698 (26 archivos; ampliados: site, brand-usage; production-env con fixture nuevo) |
+| 2026-12-12 | 10 | `pnpm test:int` | ✅ 341/341 (18 archivos; ampliados: site, seed, schema-constraints) |
+| 2026-12-12 | 10 | `pnpm build` | ✅ exit 0, sin errores registrados |
+| 2026-12-12 | 10 | `pnpm e2e` | ✅ 93/93 + 3 omitidas por diseño (48 pruebas × escritorio y Pixel 7; nuevas en site.spec: carta y producto de la portada). La primera ejecución falló en Pixel 7: `/carta` desbordaba 1149 px porque los conteos `sr-only` escapaban de la fila desplazable de categorías; corregido con `relative` en cada botón |
