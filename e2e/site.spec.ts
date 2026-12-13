@@ -37,6 +37,25 @@ const heroProduct = (page: Page) => page.getByTestId("hero-product");
 const sitePromotion = (page: Page, title: string) => page.locator(`[data-testid="site-promotion"][data-promotion="${title}"]`);
 const unique = (label: string, project: string) => `${label} ${project} ${Date.now().toString(36)}`;
 
+/**
+ * Media come only from the client's zips, stored by ImageStorage on our own
+ * origin (local) or Blob: no picture from Facebook or another site, no video
+ * yet (F10.1). Locally every image is same-origin.
+ */
+async function expectOwnMediaOnly(page: Page) {
+  const sources = await page.evaluate(() => [
+    ...[...document.images].map((img) => img.currentSrc || img.src),
+    ...[...document.querySelectorAll<HTMLElement>("[style*='background-image']")].map((el) => getComputedStyle(el).backgroundImage.replace(/^url\("?|"?\)$/g, "")),
+  ]);
+  expect(sources.length).toBeGreaterThan(0);
+  const origin = new URL(page.url()).origin;
+  for (const src of sources) {
+    expect(src, src).not.toMatch(/facebook|fbcdn|instagram/i);
+    expect(new URL(src, origin).origin, src).toBe(origin);
+  }
+  await expect(page.locator("video, iframe")).toHaveCount(0);
+}
+
 /** No horizontal scroll: the page fits the viewport (desktop and Pixel 7). */
 async function expectNoOverflow(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -79,6 +98,7 @@ test("the public site opens without login, shows the seeded shop data and hides 
 
   await expect(page.getByTestId("demo-notice")).toHaveText("Sitio de demostración (VibeThon 2026). Precios ilustrativos");
   await expect(page.locator("html")).toHaveAttribute("lang", "es-EC");
+  await expectOwnMediaOnly(page);
   await expectNoOverflow(page);
 });
 
@@ -164,6 +184,8 @@ test("the menu page lists the catalogue with category counts, filters and search
   await page.getByLabel("Buscar").fill("zzzz");
   await expect(total).toHaveCount(0);
   await expect(page.getByText("No encontramos productos con esa búsqueda.")).toBeVisible();
+  await page.getByLabel("Buscar").fill("");
+  await expectOwnMediaOnly(page);
   await expectNoOverflow(page);
 });
 
