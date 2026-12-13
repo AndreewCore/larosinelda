@@ -7,31 +7,20 @@ import type { PublicPromotion } from "@/modules/promotions/domain/promotion";
 import type { FeaturedProduct } from "@/modules/site/domain/menu";
 import type { ShopInfo, SiteVideo } from "@/modules/site/domain/shop-info";
 import { Money } from "@/shared/money";
+import { PillTitle } from "./pill-title";
 import { PresentationVideo } from "./presentation-video";
 import { cardClass, containerClass, eyebrowClass, pillButtonClass, pricePillClass, shadow } from "./site-styles";
 
 const untilDay = new Intl.DateTimeFormat("es-EC", { day: "numeric", month: "long", timeZone: "America/Guayaquil" });
 const price = (cents: number) => Money.fromCents(cents).format();
-const arrow = <ArrowRight className="size-5 shrink-0" strokeWidth={3} aria-hidden />;
-
-/**
- * The shop's name with its last word on the red pill of the design (D-039):
- * the words share one baseline and wrap centred, and the pill's padding
- * makes up for Myriad's descender space (no letter of «Rosinelda» uses
- * it), so the word sits in the middle of its pill and of its line.
- */
-function PillName({ name }: { name: string }) {
-  const words = name.split(" ");
-  const last = words.pop()!;
-  return (
-    <span className="flex flex-wrap items-baseline justify-center gap-x-[0.3em] gap-y-2">
-      {words.length > 0 ? <span className="font-light">{words.join(" ")}</span> : null}
-      <span data-testid="pill-name" className="inline-flex items-center justify-center rounded-full border-3 border-brand-white bg-brand-red px-[0.45em] pt-[0.2em] pb-[0.08em] leading-none font-extrabold text-brand-white">
-        {last}
-      </span>
-    </span>
-  );
+/** «La Rosinelda» → lead «La», pill «Rosinelda»: the shop's last word goes on the pill. */
+function splitName(name: string): { lead?: string; word: string } {
+  const words = name.trim().split(/\s+/);
+  const word = words.pop()!;
+  return { lead: words.length > 0 ? words.join(" ") : undefined, word };
 }
+
+const arrow = <ArrowRight className="size-5 shrink-0" strokeWidth={3} aria-hidden />;
 
 /**
  * Opening block (D-039): the presentation video across the whole width (its
@@ -53,7 +42,7 @@ export function HomeHero({ shop, video }: { shop: ShopInfo; video: SiteVideo | n
       <div className={cn(containerClass, "relative flex flex-col items-center gap-6 py-20 text-center text-brand-white sm:py-24")}>
         {shop.tagline ? <p className={eyebrowClass}>{shop.tagline}</p> : null}
         <h1 id="site-title" className="text-6xl leading-[1.05] tracking-tight sm:text-8xl">
-          <PillName name={shop.name} />
+          <PillTitle {...splitName(shop.name)} outline="white" align="center" testId="pill-name" />
         </h1>
         <p className="text-3xl leading-tight font-light tracking-tight sm:text-5xl">
           Cada copa, <b className="font-extrabold">una fiestita</b>.
