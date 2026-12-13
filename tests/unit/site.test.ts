@@ -257,4 +257,13 @@ describe("featured product and highlights of the home page (D-035)", () => {
     expect(pickHighlights(menu, 2, null).map((p) => p.categoryName)).toEqual(["Copas", "Bebidas"]);
     expect(pickHighlights([], 4, null)).toEqual([]);
   });
+
+  it("never picks an illustration (D-038): the full-bleed tiles are the client's photos", () => {
+    const withIllustrations = [
+      product(6, 5, "Sabores", "/uploads/catalog/seed/illustrations/sabores/mora.webp"),
+      product(7, 5, "Sabores", "https://x.public.blob.vercel-storage.com/catalog/seed/illustrations/sabores/coco.webp"),
+      ...sellable,
+    ];
+    expect(pickHighlights(groupMenu(withIllustrations), 10, null).map((p) => p.id)).toEqual([1, 4, 5, 2]);
+  });
 });

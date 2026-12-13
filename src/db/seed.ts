@@ -20,6 +20,8 @@ import {
   SITE_VIDEO_SEED,
 } from "@/db/seed-site";
 import { RECIPE_SEED, SUPPLY_SEED, type RecipeSeed, type SupplySeed } from "@/db/seed-inventory";
+import { ILLUSTRATION_PREFIX } from "@/modules/catalog/domain/product-image";
+import type { PieceId } from "@/modules/site/domain/ice-cream-builder";
 import { LoginSchema } from "@/modules/auth/application/login.dto";
 import type { PasswordHasher } from "@/modules/auth/application/ports";
 import type { Role } from "@/modules/auth/domain/roles";
@@ -67,8 +69,14 @@ export type SeedResult = {
   invoiceSequenceCreated: boolean;
   categoriesCreated: number;
   productsCreated: number;
-  /** Pictures uploaded through ImageStorage (only for products that did not exist yet). */
+  /**
+   * Pictures uploaded through ImageStorage: photos and illustrations of new
+   * products, plus the illustrations of existing products still without a
+   * picture (D-038).
+   */
   imagesUploaded: number;
+  /** Existing products whose NULL image_url received their illustration (D-038); a picture set in the panel is kept. */
+  imagesFilled: number;
   suppliesCreated: number;
   /** INITIAL movements recorded for the opening stock of new supplies. */
   initialMovements: number;
@@ -93,6 +101,8 @@ export type SeedAssets = {
   read(path: string): Promise<Uint8Array>;
   /** Reads a file of assets/videos by name (the presentation video, D-037). */
   readVideo(file: string): Promise<Uint8Array>;
+  /** Reads an illustration of public/brand/builder/ (D-038). */
+  readIllustration(piece: PieceId): Promise<Uint8Array>;
 };
 
 export type SeedOptions = {
@@ -112,37 +122,77 @@ function seedImagePathname(categorySlug: string, productName: string): string {
   return `catalog/seed/${categorySlug}/${slugify(productName)}.webp`;
 }
 
+/** Pathname of a seeded product illustration (D-038): fixed, under its own prefix so the UI can draw it whole. */
+export function seedIllustrationPathname(categorySlug: string, productName: string): string {
+  return `${ILLUSTRATION_PREFIX}${categorySlug}/${slugify(productName)}.webp`;
+}
+
 /**
- * Uploads the pictures of products that do not exist yet and returns their
- * URLs by "slug/name". Runs before the transaction: network I/O must not
- * hold the write lock, and a failed upload leaves the database untouched.
+ * Uploads the pictures of products that do not exist yet (their photo or,
+ * without one, their illustration) and the illustrations of existing products
+ * whose image_url is still NULL (D-038). Returns the URLs by "slug/name":
+ * `created` for the INSERT, `fill` for the conditional UPDATE. Runs before the
+ * transaction: network I/O must not hold the write lock, and a failed upload
+ * leaves the database untouched.
  */
 async function uploadMissingImages(database: Database, catalog: CatalogSeed, { images, assets }: SeedOptions) {
-  const existing = new Set(
+  const existing = new Map(
     (
       await database.db
-        .select({ slug: categories.slug, name: products.name })
+        .select({ slug: categories.slug, name: products.name, imageUrl: products.imageUrl })
         .from(products)
         .innerJoin(categories, eq(categories.id, products.categoryId))
-    ).map((p) => `${p.slug}/${p.name}`),
+    ).map((p) => [`${p.slug}/${p.name}`, p.imageUrl]),
   );
   const byId = new Map(assets.manifest.images.map((image) => [image.id, image]));
-  const urls = new Map<string, string>();
+  const created = new Map<string, string>();
+  const fill = new Map<string, string>();
   for (const category of catalog) {
     for (const product of category.products) {
       const key = `${category.slug}/${product.name}`;
-      if (!product.image || existing.has(key)) continue;
-      const image = byId.get(product.image);
-      if (!image) throw new Error(`Seed image "${product.image}" is not in assets/images/manifest.json; run pnpm prepare-images`);
-      const { url } = await images.put({
-        pathname: seedImagePathname(category.slug, product.name),
-        data: await assets.read(image.variants[PRODUCT_IMAGE_WIDTH].path),
-        contentType: "image/webp",
-      });
-      urls.set(key, url);
+      const exists = existing.has(key);
+      if (product.image && !exists) {
+        const image = byId.get(product.image);
+        if (!image) throw new Error(`Seed image "${product.image}" is not in assets/images/manifest.json; run pnpm prepare-images`);
+        const { url } = await images.put({
+          pathname: seedImagePathname(category.slug, product.name),
+          data: await assets.read(image.variants[PRODUCT_IMAGE_WIDTH].path),
+          contentType: "image/webp",
+        });
+        created.set(key, url);
+      } else if (product.illustration && (!exists || existing.get(key) === null)) {
+        const { url } = await images.put({
+          pathname: seedIllustrationPathname(category.slug, product.name),
+          data: await assets.readIllustration(product.illustration),
+          contentType: "image/webp",
+        });
+        (exists ? fill : created).set(key, url);
+      }
     }
   }
-  return urls;
+  return { created, fill };
+}
+
+/**
+ * Gives existing products without a picture their illustration (D-038):
+ * one UPDATE each, conditional on image_url still being NULL, so a picture
+ * uploaded in the panel meanwhile is kept. Not a price, name or recipe change,
+ * so the version stays (D-011).
+ */
+async function fillImages(tx: Tx, fill: ReadonlyMap<string, string>, categoryIds: Map<string, number>): Promise<number> {
+  let filled = 0;
+  for (const [key, url] of fill) {
+    const [slug, ...name] = key.split("/");
+    const categoryId = categoryIds.get(slug);
+    if (categoryId === undefined) continue;
+    const result = await tx
+      .update(products)
+      .set({ imageUrl: url, updatedAt: sql`MAX(${DB_NOW_MS}, ${products.updatedAt} + 1)` })
+      .where(and(eq(products.categoryId, categoryId), eq(products.name, name.join("/")), isNull(products.imageUrl)))
+      .run();
+    filled += result.rowsAffected;
+  }
+  return filled;
 }
 
 /**
@@ -283,7 +333,7 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
         name: p.name,
         description: p.description ?? null,
         priceCents: p.priceCents,
-        imageUrl: imageUrls.get(`${category.slug}/${p.name}`) ?? null,
+        imageUrl: imageUrls.created.get(`${category.slug}/${p.name}`) ?? null,
       })),
     );
     const newProducts = await tx
@@ -313,6 +363,7 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
       : null;
     const filled = shop.length === 0 && (await fillShopInfo(tx, video));
     const descriptionsFilled = await fillDescriptions(tx, catalog, ids);
+    const imagesFilled = await fillImages(tx, imageUrls.fill, ids);
     const promotionsCreated = await seedDemoPromotions(tx);
 
     const inventory = await seedInventory(tx, options.inventory ?? { supplies: SUPPLY_SEED, recipes: RECIPE_SEED }, new Set(newProducts.map((p) => p.id)));
@@ -329,7 +380,8 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
       promotionsCreated,
       categoriesCreated: newCategories.length,
       productsCreated: newProducts.length,
-      imagesUploaded: imageUrls.size,
+      imagesUploaded: imageUrls.created.size + imageUrls.fill.size,
+      imagesFilled,
     };
   });
 }
@@ -392,13 +444,19 @@ async function seedInventory(tx: Tx, seed: NonNullable<SeedOptions["inventory"]>
 }
 
 /**
- * Reads the committed manifest and pictures from `rootDir` (assets/images)
- * and the presentation video from `videoDir` (assets/videos by default).
+ * Reads the committed manifest and pictures from `rootDir` (assets/images),
+ * the presentation video from `videoDir` (assets/videos by default) and the
+ * builder's illustrations from `illustrationDir` (public/brand/builder).
  */
-export function fileSeedAssets(rootDir: string, videoDir: string = join(rootDir, "..", "videos")): SeedAssets {
+export function fileSeedAssets(
+  rootDir: string,
+  videoDir: string = join(rootDir, "..", "videos"),
+  illustrationDir: string = join(rootDir, "..", "..", "public", "brand", "builder"),
+): SeedAssets {
   return {
     manifest: JSON.parse(readFileSync(join(rootDir, "manifest.json"), "utf8")) as ImageManifest,
     read: async (path) => new Uint8Array(await readFile(join(rootDir, path))),
     readVideo: async (file) => new Uint8Array(await readFile(join(videoDir, file))),
+    readIllustration: async (piece) => new Uint8Array(await readFile(join(illustrationDir, `${piece}.webp`))),
   };
 }

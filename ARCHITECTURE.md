@@ -41,7 +41,12 @@ ventana en días de Ecuador y estado), DTO Zod, `SiteService` (información del 
 pública, que reutiliza la lista vendible del catálogo) y `PromotionsService`, con `DrizzleShopInfoRepository` y
 `DrizzlePromotionRepository` (filtro de vigencia en SQL con el reloj de la BD). Rutas `/api/site/shop-info`,
 `/api/site/images`, `/api/promotions[/:id]`; pantallas `/admin/sitio` y `/admin/promociones[/nuevo|/:id]`; página pública
-`/` (sin login, leída en cada visita) con `robots.ts` y `opengraph-image.tsx`.
+`/` (sin login, leída en cada visita) con `robots.ts` y `opengraph-image.tsx`. Constructor de helado (fase 11, D-038):
+`site/domain/ice-cream-builder.ts` (puro) fija la composición (producto de cada paso por slug de categoría y nombre,
+bolas por base, ilustración) y calcula las líneas de caja y el total. `SiteService.builderMenu()` la cruza con los
+productos vendibles que lee `site/infrastructure/drizzle-builder-catalog.ts` en cada petición, así que los precios solo
+salen de la BD. `src/components/site/builder/` contiene el dibujo (`builder-layout.ts`, puro) y la pantalla cliente de
+`/arma-tu-helado`.
 
 Módulos: `auth`, `settings`, `catalog`, `promotions`, `inventory`, `sales`, `payments`, `billing`,
 `dashboard`, `site`.

@@ -1,4 +1,5 @@
 import type { UpdateShopInfoInput } from "@/modules/site/application/site.dto";
+import { resolveBuilderMenu, type BuilderCatalogRow, type BuilderMenu } from "@/modules/site/domain/ice-cream-builder";
 import { groupMenu, pickFeatured, type FeaturedProduct, type MenuSection } from "@/modules/site/domain/menu";
 import type { ShopInfo, ShopInfoFields, SiteVideo } from "@/modules/site/domain/shop-info";
 import type { PublicPromotion } from "@/modules/promotions/domain/promotion";
@@ -24,6 +25,8 @@ export type SiteServiceDeps = {
   /** Active products of active categories, in catalogue order (the POS list). */
   sellableProducts: () => Promise<Product[]>;
   livePromotions: () => Promise<PublicPromotion[]>;
+  /** Sellable products with their category slug, for the ice cream builder (D-038). */
+  builderCatalog: () => Promise<BuilderCatalogRow[]>;
   newId?: () => string;
 };
 
@@ -58,6 +61,14 @@ export class SiteService {
       this.deps.repository(this.deps.db).getVideo(),
     ]);
     return { shop, menu: groupMenu(products), promotions, featured: pickFeatured(products, shop.featuredProductId), video };
+  }
+
+  /**
+   * The ice cream builder's options with today's prices (D-038), or null when
+   * no base or flavour is on sale. Read fresh on every request, like the menu.
+   */
+  async builderMenu(): Promise<BuilderMenu | null> {
+    return resolveBuilderMenu(await this.deps.builderCatalog());
   }
 
   /** Saves the whole form in one unit of work; SHOP_INFO_CHANGED if someone saved meanwhile. */

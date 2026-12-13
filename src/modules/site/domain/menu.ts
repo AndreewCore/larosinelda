@@ -1,4 +1,5 @@
 /** The public menu (M8): sellable products grouped by category, in catalogue order. Pure. */
+import { isIllustrationUrl } from "@/modules/catalog/domain/product-image";
 
 export type MenuProduct = { id: number; name: string; description: string | null; priceCents: number; imageUrl: string | null };
 export type MenuSection = { categoryId: number; categoryName: string; products: MenuProduct[] };
@@ -19,10 +20,12 @@ export function pickFeatured(products: readonly SellableProduct[], id: number | 
 /**
  * Up to `count` products with a photo for the home page's highlights, taken
  * one per category in turn (catalogue order) so a single category does not
- * fill them; `excludeId` (the hero's product) is skipped.
+ * fill them; `excludeId` (the hero's product) is skipped. Illustrations
+ * (D-038) are not photos: the full-bleed tiles keep the client's photos.
  */
 export function pickHighlights(menu: readonly MenuSection[], count: number, excludeId: number | null): FeaturedProduct[] {
-  const queues = menu.map((s) => s.products.filter((p) => p.imageUrl !== null && p.id !== excludeId).map((p) => ({ ...p, categoryName: s.categoryName })));
+  const isPhoto = (p: MenuProduct) => p.imageUrl !== null && !isIllustrationUrl(p.imageUrl);
+  const queues = menu.map((s) => s.products.filter((p) => isPhoto(p) && p.id !== excludeId).map((p) => ({ ...p, categoryName: s.categoryName })));
   const picked: FeaturedProduct[] = [];
   for (let round = 0; picked.length < count && queues.some((q) => q.length > round); round++) {
     for (const queue of queues) if (queue[round] && picked.length < count) picked.push(queue[round]);

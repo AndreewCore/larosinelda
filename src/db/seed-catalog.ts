@@ -1,7 +1,12 @@
+import type { PieceId } from "@/modules/site/domain/ice-cream-builder";
+import { slugify } from "@/shared/text";
+
 /**
  * Initial catalogue of La Rosinelda (R9). Product lines and pictures come from
- * the client's photo shoot (assets/images/manifest.json); flavours, cones and
- * toppings have no photos and use the brand placeholder. The client material
+ * the client's photo shoot (assets/images/manifest.json). Flavours, cones,
+ * cups and toppings have no photo: they use the ice cream builder's
+ * AI-generated illustrations (D-038), and a product with neither keeps the
+ * brand placeholder. The client material
  * has no price list, so prices are demo values in cents (D-021). Lines with
  * photos come first, so the POS opens on pictures, not placeholders.
  */
@@ -12,6 +17,12 @@ export type ProductSeed = {
   description?: string;
   /** Manifest id of the picture (its 480 px variant is uploaded); omitted → image_url NULL. */
   image?: string;
+  /**
+   * AI-generated illustration of public/brand/builder/ used as the product's
+   * picture when the client's material has no photo of it (D-038). Never set
+   * together with `image`; without either, image_url stays NULL (placeholder).
+   */
+  illustration?: PieceId;
 };
 
 export type CategorySeed = { slug: string; name: string; sortOrder: number; products: ProductSeed[] };
@@ -24,7 +35,12 @@ export type CatalogSeed = readonly CategorySeed[];
  */
 const demo = (text: string): string => text;
 
-const flavour = (name: string): ProductSeed => ({ name, priceCents: 100, description: "Una bola de helado artesanal." });
+const flavour = (name: string): ProductSeed => ({
+  name,
+  priceCents: 100,
+  description: "Una bola de helado artesanal.",
+  illustration: `bola-${slugify(name)}` as PieceId,
+});
 
 export const CATALOG_SEED: CatalogSeed = [
   {
@@ -38,9 +54,20 @@ export const CATALOG_SEED: CatalogSeed = [
     name: "Conos",
     sortOrder: 80,
     products: [
-      { name: "Cono simple", priceCents: 125, description: "Cono de galleta con una bola." },
-      { name: "Cono doble", priceCents: 200, description: "Cono de galleta con dos bolas." },
-      { name: "Canasta de waffle", priceCents: 250, description: "Canasta crocante con dos bolas." },
+      { name: "Cono simple", priceCents: 125, description: "Cono de galleta con una bola.", illustration: "cono-1" },
+      { name: "Cono doble", priceCents: 200, description: "Cono de galleta con dos bolas.", illustration: "cono-2" },
+      { name: "Canasta de waffle", priceCents: 250, description: "Canasta crocante con dos bolas.", illustration: "canasta" },
+      // The ice cream builder's bases (D-038): added by the seed to an existing catalogue too.
+      { name: "Cono triple", priceCents: 275, description: demo("Cono de galleta con tres bolas."), illustration: "cono-3" },
+    ],
+  },
+  {
+    slug: "vasos-y-copas",
+    name: "Vasos y copas",
+    sortOrder: 85,
+    products: [
+      { name: "Vaso de helado", priceCents: 200, description: demo("Vaso con dos bolas del sabor que elijas."), illustration: "vaso" },
+      { name: "Copa de cristal", priceCents: 300, description: demo("Copa de cristal con tres bolas del sabor que elijas."), illustration: "copa" },
     ],
   },
   {
@@ -78,11 +105,19 @@ export const CATALOG_SEED: CatalogSeed = [
     name: "Toppings",
     sortOrder: 90,
     products: [
-      { name: "Crema chantilly", priceCents: 50, description: demo("Una porción de crema batida.") },
-      { name: "Salsa de chocolate", priceCents: 50, description: demo("Un chorrito de salsa de chocolate.") },
-      { name: "Chispas de colores", priceCents: 40, description: demo("Chispas de azúcar de colores.") },
-      { name: "Galleta", priceCents: 50, description: demo("Una galleta crocante para acompañar.") },
-      { name: "Fruta picada", priceCents: 75, description: demo("Fruta fresca de temporada, picada.") },
+      { name: "Crema chantilly", priceCents: 50, description: demo("Una porción de crema batida."), illustration: "crema" },
+      { name: "Salsa de chocolate", priceCents: 50, description: demo("Un chorrito de salsa de chocolate."), illustration: "salsa-chocolate" },
+      { name: "Chispas de colores", priceCents: 40, description: demo("Chispas de azúcar de colores."), illustration: "top-chispas" },
+      { name: "Galleta", priceCents: 50, description: demo("Una galleta crocante para acompañar."), illustration: "top-galleta" },
+      { name: "Fruta picada", priceCents: 75, description: demo("Fruta fresca de temporada, picada.") }, // no illustration yet (D-038): placeholder,
+      // Toppings of the ice cream builder (D-038).
+      { name: "Salsa de frutilla", priceCents: 50, description: demo("Un chorrito de salsa de frutilla."), illustration: "salsa-frutilla" },
+      { name: "Barquillo", priceCents: 50, description: demo("Barquillo crocante en trocitos."), illustration: "top-barquillo" },
+      { name: "Fresa picada", priceCents: 75, description: demo("Fresa fresca en cubitos."), illustration: "top-fresa" },
+      { name: "Kiwi picado", priceCents: 75, description: demo("Kiwi fresco en cubitos."), illustration: "top-kiwi" },
+      { name: "Frambuesa", priceCents: 75, description: demo("Frambuesas frescas."), illustration: "top-frambuesa" },
+      { name: "Crema con chocolate", priceCents: 75, description: demo("Crema batida con hilos de salsa de chocolate."), illustration: "crema-chocolate" },
+      { name: "Cereza", priceCents: 25, description: demo("Una cereza en almíbar para coronar."), illustration: "cereza" },
     ],
   },
   {
