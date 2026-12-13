@@ -128,7 +128,7 @@ reciente y coincide con el entorno local (v26.13.0). Se alinea:
 - `@types/node` → `26.6.11` exacto: 26.6.12 se publicó el 2026-12-10 11:38 UTC (menos de 24 h) y violaría la
   política de antigüedad mínima del CI (D-016). Se deduplicó el lockfile para que `@types/ws` no arrastre 26.6.12.
 
-## D-018 · Identidad visual oficial: logo SVG, paleta de 7 colores y Open Sans (2026-12-11)
+## D-018 · Identidad visual oficial: logo SVG, paleta de 7 colores y Myriad Pro (2026-12-11)
 **Contexto.** El cliente entregó «Guía visual · La Rosinelda» (PDF), el logo `rosinelda_logo_Color.svg` y
 `MyriadPro-Bold.otf`. La guía fija **7 colores** del logo con HEX exactos y Myriad Pro como fuente, con Open Sans
 como respaldo si no se puede usar en la web. Las bases (sección 5) describen el Vibe Pack como logo SVG + paleta
@@ -148,9 +148,17 @@ de **3** HEX + una micro-interacción, revelado en el stream de inauguración.
   beige (3.29 y 3.54); los botones rojos llevan texto blanco (6.25). Bordes de input y anillos de foco ≥ 3:1.
 - Sin modo oscuro: la guía no define colores oscuros y no se inventan. Si el Vibe Pack lo pide como
   micro-interacción, se diseña en la fase 8 con estos mismos tokens.
-- Tipografía: Myriad Pro es comercial (Adobe) y no hay licencia web, así que **no se publica** (el `.otf` queda en
-  `assets-source/`, ignorado). Open Sans con `next/font/google` (coherente con D-005) en títulos, menús, botones y
-  texto. «Rosinelda» solo aparece como parte del logo, nunca como fuente.
+- Tipografía: **Myriad Pro es obligatoria** (Guía visual y bases) y es la fuente principal del tema: token de familia
+  `--font-brand: "Myriad Pro", "myriad-pro"` (nombre de escritorio y nombre del kit de Adobe Fonts) al frente de
+  `--font-sans` y `--font-heading`. Open Sans (`next/font/google`, coherente con D-005) queda **solo como respaldo
+  técnico** en la pila CSS, no como sustituta. «Rosinelda» solo aparece como parte del logo, nunca como fuente.
+- **Pendiente de licencia (Myriad Pro).** Es comercial (Adobe) y el repositorio es público: el `.otf` **no se versiona
+  ni se copia a `public/`** (queda en `assets-source/`, ignorado; `brand-font.test.ts` falla si git rastrea un archivo
+  de Myriad). La vía la decide el participante: un kit de Adobe Fonts o la licencia web del cliente. Activarla es **un
+  cambio de una línea**: `MYRIAD_PRO_STYLESHEET` en `src/components/brand/brand-font.ts` con la URL de la hoja que la
+  sirve (`https://use.typekit.net/<kit>.css` o un `@font-face` propio llamado `Myriad Pro`); el layout raíz la carga.
+  Hasta entonces el navegador usa Open Sans (o Myriad Pro si el equipo la tiene instalada). La imagen Open Graph sigue
+  con Open Sans porque `next/og` necesita los bytes de la fuente.
 - Logo: `public/brand/rosinelda-logo.svg`, copia byte a byte del SVG entregado (sin optimizar: conserva su
   manifiesto de procedencia C2PA, que cualquier reescritura invalidaría; 98 KB). `<BrandLogo/>` es el único
   componente que lo muestra, con texto alternativo accesible.
@@ -160,8 +168,7 @@ de **3** HEX + una micro-interacción, revelado en el stream de inauguración.
 `rosinelda_logo_Color.zip` (el logo SVG, idéntico a `public/brand/rosinelda-logo.svg`; «Guía visual · La Rosinelda»
 con los 7 HEX; `MyriadPro-Bold.otf`) y el zip de Drive `Rosinelda -20261211T054808Z-1-001.zip` (fotos de producto,
 artes, vídeos, recortes y «DOCUMENTO BRANDING ROSINELDA ORIGINAL con mockups.pdf»). No hay otro paquete pendiente. La
-mención de las bases a «3 HEX» no aplica: la paleta oficial son los **7 HEX** de la guía, con Open Sans como respaldo que
-la propia guía permite. Los **5 HEX** que lista el PDF de branding original **se descartan**: no coinciden con sus
+mención de las bases a «3 HEX» no aplica: la paleta oficial son los **7 HEX** de la guía; la fuente, Myriad Pro (pendiente de licencia web, arriba). Los **5 HEX** que lista el PDF de branding original **se descartan**: no coinciden con sus
 propias muestras ni con el logo SVG. Ese PDF sigue siendo fuente de lenguaje visual (frutas flotantes, productos
 recortados, chorreado de chocolate, «100 % natural · artesanal · calidad · nutritivos»), que usa el rediseño (D-035).
 Ninguno de los dos zips define la micro-interacción: la eligió el participante (D-032).
@@ -846,7 +853,7 @@ frontera de la ventana, valores documentados, 429 con `Retry-After` y `clientIp`
 - «Arma tu helado» (botón de cabecera, tarjeta del bento y texto de la portada) es la fase 11: se sustituye por «Ver la
   carta» y «Cómo llegar».
 - El `h1` es el nombre del local de la BD, no «Cada copa, una fiestita», que queda como línea secundaria (sin cursiva:
-  no se carga Open Sans itálica).
+  no se carga ninguna itálica).
 - «Helado del día: Mora · También Frutilla, Coco» no existe en la BD: en `/` se cambia por el total de la carta y en
   `/carta` por la tarjeta amarilla «Visítanos» (horario y dirección).
 - Las fotos del bento no son fijas (Copa Tropical, Fresas, Affogato) sino las que elige `pickHighlights`.
@@ -883,3 +890,7 @@ en el recorrido sin scroll horizontal y en axe.
 **Borrados.** `src/components/site/site-sections.tsx` (sustituido por `site-chrome.tsx`, `home-sections.tsx`,
 `carta-browser.tsx` y `decor.tsx`). El derivado `assets/images/sites/productos/*` ya no lo usa el seed; queda en el
 manifiesto hasta que `prepare-images` deje de generarlo.
+- **Fuente y medios (revisión del PR #12).** Myriad Pro pasa a fuente principal con Open Sans de respaldo y queda
+  pendiente de licencia (D-018). Imágenes y vídeos del sitio solo salen de los zips del cliente, guardados por
+  `ImageStorage` en el almacén propio, nunca de enlaces de Facebook ni de otros sitios: el e2e lo comprueba en `/` y
+  `/carta` (todas las imágenes y fondos del origen propio, sin `<video>` ni `<iframe>`). El vídeo llega en la fase 10.1.

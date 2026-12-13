@@ -273,6 +273,10 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
   búsqueda sin tildes y mensaje vacío, sin scroll horizontal; producto de la portada cambiado en `/admin/sitio` visible en
   `/` con su precio y restaurado en un `finally` (M8). `responsive.spec.ts` y axe incluyen `/carta`; `vibe.spec.ts` sin
   cambios sobre la nueva cabecera.
+- Revisión del PR #12: `brand-font.test.ts` (token `--font-brand` con Myriad Pro; `--font-sans` y `--font-heading`
+  empiezan por él con Open Sans de respaldo; la hoja de la fuente, si se define, es https; git no rastrea ningún archivo
+  de Myriad). `site.spec.ts`: en `/` y `/carta` toda imagen y fondo es del origen propio, ninguno de Facebook, y no hay
+  `<video>` ni `<iframe>`.
 
 ## E2E críticos
 1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).
