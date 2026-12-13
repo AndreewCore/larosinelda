@@ -21,6 +21,7 @@ import { DrizzleInventoryRepository } from "@/modules/inventory/infrastructure/d
 import { PromotionsService } from "@/modules/promotions/application/promotions-service";
 import { DrizzlePromotionRepository } from "@/modules/promotions/infrastructure/drizzle-promotion-repository";
 import { SiteService } from "@/modules/site/application/site-service";
+import { listBuilderCatalog } from "@/modules/site/infrastructure/drizzle-builder-catalog";
 import { DrizzleShopInfoRepository } from "@/modules/site/infrastructure/drizzle-shop-info-repository";
 import { SettingsService } from "@/modules/settings/application/settings-service";
 import { DrizzleSettingsRepository } from "@/modules/settings/infrastructure/drizzle-settings-repository";
@@ -79,6 +80,7 @@ export function createContainer(
       repository: (executor) => new DrizzleShopInfoRepository(executor),
       sellableProducts: () => catalog.listProducts("sellable"),
       livePromotions: () => promotions.listLive(),
+      builderCatalog: () => listBuilderCatalog(db),
     }),
     inventory,
     checkout,

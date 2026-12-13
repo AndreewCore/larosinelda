@@ -41,6 +41,17 @@ export const CATALOG_SEED: CatalogSeed = [
       { name: "Cono simple", priceCents: 125, description: "Cono de galleta con una bola." },
       { name: "Cono doble", priceCents: 200, description: "Cono de galleta con dos bolas." },
       { name: "Canasta de waffle", priceCents: 250, description: "Canasta crocante con dos bolas." },
+      // The ice cream builder's bases (D-038): added by the seed to an existing catalogue too.
+      { name: "Cono triple", priceCents: 275, description: demo("Cono de galleta con tres bolas.") },
+    ],
+  },
+  {
+    slug: "vasos-y-copas",
+    name: "Vasos y copas",
+    sortOrder: 85,
+    products: [
+      { name: "Vaso de helado", priceCents: 200, description: demo("Vaso con dos bolas del sabor que elijas.") },
+      { name: "Copa de cristal", priceCents: 300, description: demo("Copa de cristal con tres bolas del sabor que elijas.") },
     ],
   },
   {
@@ -83,6 +94,14 @@ export const CATALOG_SEED: CatalogSeed = [
       { name: "Chispas de colores", priceCents: 40, description: demo("Chispas de azúcar de colores.") },
       { name: "Galleta", priceCents: 50, description: demo("Una galleta crocante para acompañar.") },
       { name: "Fruta picada", priceCents: 75, description: demo("Fruta fresca de temporada, picada.") },
+      // Toppings of the ice cream builder (D-038).
+      { name: "Salsa de frutilla", priceCents: 50, description: demo("Un chorrito de salsa de frutilla.") },
+      { name: "Barquillo", priceCents: 50, description: demo("Barquillo crocante en trocitos.") },
+      { name: "Fresa picada", priceCents: 75, description: demo("Fresa fresca en cubitos.") },
+      { name: "Kiwi picado", priceCents: 75, description: demo("Kiwi fresco en cubitos.") },
+      { name: "Frambuesa", priceCents: 75, description: demo("Frambuesas frescas.") },
+      { name: "Crema con chocolate", priceCents: 75, description: demo("Crema batida con hilos de salsa de chocolate.") },
+      { name: "Cereza", priceCents: 25, description: demo("Una cereza en almíbar para coronar.") },
     ],
   },
   {
