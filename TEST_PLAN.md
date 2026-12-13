@@ -436,7 +436,7 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
     enlace, se llega a la sección con el foco en el ☰;
   - axe limpio con la barra desplegada, plegada y el cajón abierto.
 - Pruebas existentes modificadas: `auth.spec.ts` y `catalog.spec.ts`, cuyos localizadores de `user-name` y `user-role`
-  pasan a filtrar los visibles (motivo en D-042).
+  pasan a filtrar los visibles, igual que el logo de `auth.spec.ts` (motivo en D-042).
 
 ## E2E críticos
 1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).

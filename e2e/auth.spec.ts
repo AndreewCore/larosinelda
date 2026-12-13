@@ -11,7 +11,8 @@ async function login(page: Page, user: { email: string; password: string }) {
   await page.getByRole("button", { name: "Ingresar" }).click();
 }
 
-const logo = (page: Page) => page.getByTestId("brand-logo").first();
+// The visible logo: the staff frame has one in the sidebar and one in the phone top bar, one of them hidden (D-042).
+const logo = (page: Page) => page.getByTestId("brand-logo").filter({ visible: true }).first();
 
 test("the login page shows the brand logo with its accessible name", async ({ page }) => {
   await page.goto("/login");

@@ -1690,5 +1690,9 @@ El logo va sobre una pastilla blanca. No hay colores nuevos.
   pasan a `.filter({ visible: true })`. **Motivo:** el nombre y el rol están ahora en la barra lateral y en la barra
   superior del celular, y siempre hay una de las dos oculta con `display: none`. El localizador estricto encontraba dos
   elementos. Se sigue exigiendo el nombre y el rol visibles con el texto exacto, como ya hacía `pos-nav.spec.ts`.
+- `auth.spec.ts`, el localizador `logo()`: `getByTestId("brand-logo").first()` pasa a
+  `.filter({ visible: true }).first()`. **Motivo:** en el marco hay ahora dos logos, el de la barra lateral y el de la
+  barra superior. En Pixel 7, el primero del DOM es el de la barra lateral, oculta, y la prueba fallaba en el celular. Se
+  sigue exigiendo un logo visible.
 - `pos-nav.spec.ts`, `vibe.spec.ts`, `navigation.spec.ts`, `responsive.spec.ts` y `e2e/support/nav.ts` pasan sin
   cambios. El ☰ sigue siendo `nav-drawer-trigger`, y los enlaces siguen en una navegación «Secciones».
