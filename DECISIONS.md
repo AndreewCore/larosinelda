@@ -906,7 +906,10 @@ manifiesto hasta que `prepare-images` deje de generarlo.
   (`brand/fonts/`) en títulos y elementos destacados, con Open Sans en el texto corrido y de respaldo (D-018). Imágenes y
   vídeos del sitio solo salen de los zips del cliente, guardados por `ImageStorage` en el almacén propio, nunca de enlaces
   de Facebook ni de otros sitios: el e2e lo comprueba en `/` y `/carta` (todas las imágenes y fondos del origen propio,
-  sin `<video>` ni `<iframe>`). El vídeo llega en la fase 10.1.
+  sin `<video>` ni `<iframe>`). El vídeo llega en la fase 10.1. **Excepción (D-038, aprobada por el participante y
+  el revisor el 2026-12-13):** las ilustraciones generadas con IA del constructor (`public/brand/builder/`) también se
+  aceptan como imagen de producto de los sabores, bases y toppings sin foto del cliente. Se guardan igual en el almacén
+  propio, y nunca se usan fotos de stock.
 - **Limpieza de huérfanos (fase 13, D-031).** El prefijo `brand/fonts/` no lo referencia ninguna tabla, así que el script
   de limpieza debe **excluirlo** explícitamente (junto con `catalog/seed/` y `site/seed/`, sembrados), o borraría la fuente.
 
@@ -1134,6 +1137,39 @@ tiene el campo.
 **Seed.** `pnpm seed` y `pnpm seed:prod` imprimen además `shopInfoFilled`, `heroImageReplaced`, `descriptionsFilled`
 y `promotionsCreated` (`seedSiteReport`), también cuando valen «no» o 0.
 
+**Ilustraciones como imagen de producto (revisión del PR de la fase 11).** Antes, 26 productos sembrados no tenían
+foto (`image_url` NULL): los 8 sabores, 6 bases y 12 toppings. Ahora usan la pieza del constructor, como excepción a
+D-035 («imágenes solo de los zips del cliente»). Son ilustraciones de IA (Gemini y ChatGPT, ver arriba) y no fotos de
+stock. Correspondencia final (`illustration` en `seed-catalog.ts`):
+
+| Producto | Pieza |
+|---|---|
+| Los 8 sabores | `bola-<slug>` (`bola-chocolate` … `bola-vainilla`) |
+| Cono simple · Cono doble · Cono triple | `cono-1` · `cono-2` · `cono-3` (el cono con sus bolas; `cono-0`, el cono vacío, solo lo dibuja el constructor) |
+| Canasta de waffle · Vaso de helado · Copa de cristal | `canasta` · `vaso` · `copa` |
+| Crema chantilly · Crema con chocolate | `crema` · `crema-chocolate` |
+| Salsa de chocolate · Salsa de frutilla | `salsa-chocolate` · `salsa-frutilla` |
+| Chispas de colores · Galleta · Barquillo | `top-chispas` · `top-galleta` · `top-barquillo` |
+| Fresa picada · Kiwi picado · Frambuesa | `top-fresa` · `top-kiwi` · `top-frambuesa` |
+| Cereza | `cereza` |
+| **Fruta picada** | **ninguna**: sigue con el marcador de marca hasta que el participante genere su pieza con Gemini en el mismo estilo; se declarará aquí y en AI_USAGE cuando entre |
+
+De los 26 productos sin foto (8 sabores, 6 bases y 12 toppings), 25 tienen pieza; a Fruta picada no se le pone la de
+otro producto.
+- **Seed:** sube la pieza con `ImageStorage` a una ruta fija, `catalog/seed/illustrations/<categoría>/<producto>.webp`,
+  igual que las fotos (antes de la transacción, sin E/S dentro), y guarda la URL.
+  - Producto nuevo: la URL entra en el INSERT.
+  - Producto existente: `UPDATE … WHERE image_url IS NULL`, así que nunca pisa una foto subida en el panel, ni siquiera si
+    el administrador la guarda mientras el seed sube.
+  - No sube `version`: la imagen no es precio, nombre ni receta (D-011). `updated_at` avanza.
+  - El resultado trae `imagesFilled`, que `pnpm seed` y `seed:prod` imprimen. Otra ejecución no sube ni cambia nada.
+- **Cómo se ven:** las fotos del cliente siguen igual (`object-cover`). Una URL con el prefijo `catalog/seed/illustrations/`
+  (`isIllustrationUrl`, puro) es un recorte transparente: `ProductImage` lo dibuja entero (`object-contain` con margen)
+  sobre el fondo `brand-beige/40` que ya tenía. Aplica en `/carta`, la caja, el panel y la portada.
+  - Los destacados de la portada (mosaico a sangre) siguen tomando solo fotos del cliente.
+  - El smoke de producción no cambia: sigue buscando fotos de Blob en `/`.
+- **Limpieza de huérfanos (fase 13):** `catalog/seed/illustrations/` está bajo `catalog/seed/`, ya excluido.
+
 **Pruebas.**
 - **Unitarias** (`ice-cream-builder.test.ts`):
   - toda referencia del constructor existe en `CATALOG_SEED`;
@@ -1166,6 +1202,26 @@ y `promotionsCreated` (`seedSiteReport`), también cuando valen «no» o 0.
   - con movimiento reducido, `animation: none` y transición de 0 s; con movimiento permitido, las piezas se animan;
   - la imagen fija cabe en la pantalla.
   - `responsive.spec.ts` añade `/arma-tu-helado` al recorrido sin scroll horizontal y a axe.
+
+**Pruebas de las ilustraciones como imagen de producto.**
+- Unitarias:
+  - cada pieza asignada existe en `public/brand/builder/`, y ningún producto tiene foto e ilustración a la vez;
+  - sabores, bases y extras llevan la misma pieza que el constructor; solo Fruta picada queda sin imagen;
+  - `isIllustrationUrl` reconoce la URL en Blob y en `/uploads`, y nada más;
+  - `pickHighlights` nunca elige una ilustración;
+  - `seedSiteReport` imprime `imagesFilled`.
+- Integración (`seed.test.ts`):
+  - base nueva: cada producto ilustrado lleva su URL y el WebP almacenado;
+  - sobre un catálogo sembrado como v1.1.0, con Mora con imagen puesta en el panel: se rellenan solo los NULL; la foto
+    del panel, las fotos del cliente, el precio, la versión y la activación no cambian; Fruta picada sigue en NULL; otra
+    ejecución no sube ni cambia nada;
+  - una imagen guardada en el panel mientras el seed sube no se pisa.
+- E2E (`builder.spec.ts`):
+  - `/carta` muestra la ilustración de Mora, Cereza y Cono triple (`object-fit: contain`, origen propio), el marcador en
+    Fruta picada y la foto de Copa Frisky aún con `cover`;
+  - `expectOwnImages` y sin scroll horizontal; el panel y la caja también la muestran.
+- Smoke (`production.spec.ts`, solo lectura): `/arma-tu-helado` carga, muestra un total en $ y sirve `cono-0.webp`
+  desde el origen propio.
 
 **Pruebas existentes modificadas** (ninguna se debilita):
 - `tests/integration/site.test.ts`: `NOT_IN_FORM` y la prueba de la fila sembrada ya no nombran `whatsapp`, que no

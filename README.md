@@ -194,8 +194,20 @@ pnpm db:migrate:prod   # aplica drizzle/ a Turso; falla nombrando la variable qu
 pnpm seed:prod         # idempotente: no pisa usuarios, precios, stock ni datos del local existentes
 PLAYWRIGHT_BASE_URL=https://<proyecto>.vercel.app pnpm smoke   # smoke de solo lectura (D-033)
 ```
+
+**Release v1.2.0 (fase 11, D-038)**, en este orden y desde la máquina del participante:
+1. **Ensayo de la 0007** contra `larosinelda-dev` con `.env.turso-dev`: aplicar las migraciones pendientes y comprobar
+   que `shop_info` ya no tiene `whatsapp` y que su fila sigue intacta.
+2. `pnpm db:migrate:prod`: aplica la `0007` (solo `DROP COLUMN shop_info.whatsapp`). v1.1.0 no usa esa columna, así que
+   puede ir antes del deploy.
+3. **Deploy** de `main` (v1.2.0).
+4. `pnpm seed:prod`: crea los productos del constructor (Cono triple, «Vasos y copas» y 7 toppings, con insumos y
+   recetas), rellena las ilustraciones de los productos sin imagen (`imagesFilled`; nunca pisa una foto del panel) e
+   imprime `shopInfoFilled`, `heroImageReplaced`, `descriptionsFilled` y `promotionsCreated`.
+5. **Smoke** (`pnpm smoke`), que ahora también abre `/arma-tu-helado`.
 Los scripts de producción nunca leen `.env`. El smoke comprueba noindex, `robots.txt`, `/login`, el login de
-administrador y cajero, y que las fotos se sirven desde el almacén propio de Blob; la venta de prueba solo corre con
+administrador y cajero, que las fotos se sirven desde el almacén propio de Blob y que `/arma-tu-helado` carga con un
+total en $ y el cono servido desde el propio sitio; la venta de prueba solo corre con
 `SMOKE_SALE=1`.
 
 ## Calidad

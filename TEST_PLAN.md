@@ -357,6 +357,16 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
   - Con movimiento reducido no hay animación ni transición; con movimiento permitido las piezas se animan.
   - La imagen fija con su total cabe en la pantalla: menos del 40 % en Pixel 7.
   - `responsive.spec.ts` añade `/arma-tu-helado` al recorrido sin scroll horizontal y a axe.
+- **Ilustraciones como imagen de producto (revisión de la fase 11, D-038):**
+  - unitarias: cada pieza asignada existe y coincide con la del constructor; solo Fruta picada queda sin imagen;
+    `isIllustrationUrl`; `pickHighlights` nunca elige una ilustración; `imagesFilled` en el informe;
+  - integración (`seed.test.ts`): en una base nueva cada producto ilustrado lleva su WebP; sobre v1.1.0 con una imagen
+    del panel se rellenan solo los `NULL` sin tocar precio, versión ni fotos, y otra ejecución no cambia nada; una imagen
+    guardada en el panel durante la subida no se pisa;
+  - e2e: `/carta` (origen propio, `contain` en ilustraciones, `cover` en fotos del cliente, marcador en Fruta picada, sin
+    scroll horizontal), panel y caja.
+- **Smoke** (`production.spec.ts`, solo lectura): `/arma-tu-helado` carga con un total en $ y `cono-0.webp` del origen
+  propio.
 - Pruebas existentes modificadas, con su motivo, en D-038.
 
 ## E2E críticos
@@ -481,3 +491,8 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-13 | 11 | `drizzle-kit generate` tras 0007 | ✅ sin deriva («No schema changes») |
 | 2026-12-13 | 11 | `pnpm build` | ✅ exit 0; `/arma-tu-helado` con prerender parcial (◐) |
 | 2026-12-13 | 11 | `pnpm e2e` (`E2E_PORT=3200`) | ✅ 118/118 + 4 omitidas (3 por diseño y el teclado del constructor en Pixel 7). Antes de la primera ejecución se borró `data/e2e.db`, que tenía la 0006 anterior con `DROP`. Se usó el puerto 3200 porque en el 3100 corría un `next dev` ajeno con otra base, que Playwright habría reutilizado. Las ejecuciones previas de `builder.spec` encontraron dos fallos, corregidos antes de esta: la transición de 0,5 s con movimiento reducido y la imagen fija más alta que una pantalla de 720 px |
+| 2026-12-13 | 11 (revisión) | `pnpm lint` / `pnpm typecheck` / `pnpm build` | ✅ exit 0 / exit 0 / exit 0 |
+| 2026-12-13 | 11 (revisión) | `pnpm test` | ✅ 760/760 (ilustraciones como imagen de producto, destacados sin ilustraciones, `imagesFilled`) |
+| 2026-12-13 | 11 (revisión) | `pnpm test:int` | ✅ 361/361 (seed: relleno condicionado sobre v1.1.0 y carrera con el panel) |
+| 2026-12-13 | 11 (revisión) | `pnpm e2e` (`E2E_PORT=3200`) | ✅ 120/120 + 4 omitidas. La primera ejecución falló en la prueba nueva (2 fallos, escritorio y Pixel 7) porque la prueba leía `currentSrc`, que está vacío en una imagen diferida aún no cargada. Se corrigió la prueba para leer `src`. Capturas de `/carta` y de la caja revisadas |
+| 2026-12-13 | 11 (revisión) | `pnpm smoke` | ⏳ lo ejecuta el participante tras el release v1.2.0 (incluye `/arma-tu-helado`, solo lectura) |
