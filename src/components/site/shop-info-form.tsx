@@ -7,6 +7,9 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { callApi } from "@/components/staff/api-client";
 import type { ShopInfo } from "@/modules/site/domain/shop-info";
+import { Label } from "@/components/ui/label";
+import { fieldClassName } from "@/components/ui/field-styles";
+import { cn } from "@/lib/utils";
 import { TextField } from "./form-bits";
 import { ImageField } from "./image-field";
 
@@ -17,7 +20,10 @@ const TEXT_FIELDS = ["name", "tagline", "about", "address", "city", "phone", "wh
  * blank one is cleared, so the public site hides it. Sends the `updatedAt` it
  * loaded, so a concurrent change is reported instead of overwritten.
  */
-export function ShopInfoForm({ info }: { info: ShopInfo }) {
+/** A product the hero can name: active, in an active category. */
+export type FeaturableProduct = { id: number; name: string; categoryName: string };
+
+export function ShopInfoForm({ info, products }: { info: ShopInfo; products: FeaturableProduct[] }) {
   const router = useRouter();
   const [heroImageUrl, setHeroImageUrl] = useState(info.heroImageUrl);
   const [uploading, setUploading] = useState(false);
@@ -30,10 +36,11 @@ export function ShopInfoForm({ info }: { info: ShopInfo }) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const fields = Object.fromEntries(TEXT_FIELDS.map((f) => [f, String(data.get(f) ?? "")]));
+    const featured = String(data.get("featuredProductId") ?? "");
     setSaving(true);
     setMessage(null);
     setFieldErrors({});
-    const result = await callApi("/api/site/shop-info", { method: "PUT", json: { expectedUpdatedAt: info.updatedAt, ...fields, heroImageUrl } });
+    const result = await callApi("/api/site/shop-info", { method: "PUT", json: { expectedUpdatedAt: info.updatedAt, ...fields, heroImageUrl, featuredProductId: featured === "" ? null : Number(featured) } });
     setSaving(false);
     if (result.ok) {
       setMessage({ kind: "ok", text: "Información guardada. El sitio público ya la muestra." });
@@ -62,8 +69,34 @@ export function ShopInfoForm({ info }: { info: ShopInfo }) {
           onChange={setHeroImageUrl}
           onUploadingChange={setUploading}
           error={fieldErrors.heroImageUrl}
-          aspectClassName="aspect-[1600/609] max-w-xl"
+          aspectClassName="aspect-[4/4.6] max-w-xs"
         />
+        <div className="space-y-1.5">
+          <Label htmlFor="featuredProductId">Producto de la portada</Label>
+          <select
+            id="featuredProductId"
+            name="featuredProductId"
+            defaultValue={info.featuredProductId ?? ""}
+            aria-invalid={fieldErrors.featuredProductId ? true : undefined}
+            aria-describedby={cn("featuredProductId-hint", fieldErrors.featuredProductId && "featuredProductId-error")}
+            className={cn(fieldClassName, "h-11")}
+          >
+            <option value="">Ninguno (solo la foto)</option>
+            {products.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} · {p.categoryName}
+              </option>
+            ))}
+          </select>
+          <p id="featuredProductId-hint" className="text-sm text-muted-foreground">
+            Su nombre y su precio de la carta aparecen sobre la imagen de portada.
+          </p>
+          {fieldErrors.featuredProductId ? (
+            <p id="featuredProductId-error" className="text-sm font-medium text-destructive">
+              {fieldErrors.featuredProductId}
+            </p>
+          ) : null}
+        </div>
       </fieldset>
       <fieldset className="grid gap-4 sm:grid-cols-2">
         <legend className="mb-2 text-lg font-bold">Contacto y horario</legend>

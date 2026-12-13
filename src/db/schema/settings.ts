@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { check, index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { createdAt, flag, updatedAt } from "./_columns";
 import { users } from "./access";
+import { products } from "./catalog";
 
 /** Single-row business settings. `version` bumps on every change (D-011). */
 export const settings = sqliteTable(
@@ -39,6 +40,8 @@ export const shopInfo = sqliteTable(
     facebookUrl: text("facebook_url"),
     tiktokUrl: text("tiktok_url"),
     heroImageUrl: text("hero_image_url"),
+    /** Product named on the hero photo with its live price (D-035); null shows the photo alone. Products are never deleted, only deactivated. */
+    featuredProductId: integer("featured_product_id").references(() => products.id),
     updatedAt: updatedAt(),
     updatedBy: integer("updated_by").references(() => users.id),
   },

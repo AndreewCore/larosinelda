@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { ImageManifest } from "@/db/image-manifest";
+import { DB_NOW_MS } from "@/db/schema/_columns";
 import { categories, invoiceSequence, products, recipeItems, settings, shopInfo, supplies, users } from "@/db/schema";
 import { CATALOG_SEED, type CatalogSeed } from "@/db/seed-catalog";
-import { HERO_IMAGE_ID, HERO_IMAGE_PATHNAME, SHOP_INFO_SEED } from "@/db/seed-site";
+import { FEATURED_PRODUCT_SEED, HERO_IMAGE_ID, HERO_IMAGE_PATHNAME, LEGACY_HERO_IMAGE_PATHNAME, SHOP_INFO_SEED } from "@/db/seed-site";
 import { RECIPE_SEED, SUPPLY_SEED, type RecipeSeed, type SupplySeed } from "@/db/seed-inventory";
 import { LoginSchema } from "@/modules/auth/application/login.dto";
 import type { PasswordHasher } from "@/modules/auth/application/ports";
@@ -64,6 +65,8 @@ export type SeedResult = {
   recipesCreated: number;
   /** The shop_info row (public site, D-031) was created by this run. */
   shopInfoCreated: boolean;
+  /** The pre-redesign seeded hero was swapped for the current one (D-035). */
+  heroImageReplaced: boolean;
 };
 
 /** Where the seed finds the catalogue pictures prepared by scripts/prepare-images.ts. */
@@ -124,16 +127,18 @@ async function uploadMissingImages(database: Database, catalog: CatalogSeed, { i
 }
 
 /**
- * Uploads the site's hero picture only while shop_info does not exist yet,
- * before the transaction for the same reason as the catalogue pictures.
+ * Uploads the site's hero picture while shop_info does not exist yet, or
+ * still holds the hero seeded before the redesign (`replaces`), before the
+ * transaction for the same reason as the catalogue pictures.
  */
-async function uploadHeroIfMissing(database: Database, { images, assets }: SeedOptions): Promise<string | null> {
-  const [existing] = await database.db.select({ id: shopInfo.id }).from(shopInfo).limit(1);
-  if (existing) return null;
+async function uploadHeroIfNeeded(database: Database, { images, assets }: SeedOptions): Promise<{ url: string; replaces: string | null } | null> {
+  const [existing] = await database.db.select({ heroImageUrl: shopInfo.heroImageUrl }).from(shopInfo).limit(1);
+  const legacy = existing?.heroImageUrl?.endsWith(`/${LEGACY_HERO_IMAGE_PATHNAME}`) ? existing.heroImageUrl : null;
+  if (existing && !legacy) return null;
   const image = assets.manifest.images.find((i) => i.id === HERO_IMAGE_ID);
   if (!image) throw new Error(`Seed image "${HERO_IMAGE_ID}" is not in assets/images/manifest.json; run pnpm prepare-images`);
   const { url } = await images.put({ pathname: HERO_IMAGE_PATHNAME, data: await assets.read(image.variants[1600].path), contentType: "image/webp" });
-  return url;
+  return { url, replaces: legacy };
 }
 
 /**
@@ -154,16 +159,11 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
     demoUsers.map(async ({ password: plain, ...user }) => ({ ...user, passwordHash: await hasher.hash(plain) })),
   );
   const imageUrls = await uploadMissingImages(database, catalog, options);
-  const heroImageUrl = await uploadHeroIfMissing(database, options);
+  const hero = await uploadHeroIfNeeded(database, options);
 
   return new UnitOfWork(database.db).write(async (tx) => {
     const created = await tx.insert(users).values(rows).onConflictDoNothing({ target: users.email }).returning({ email: users.email });
     const s = await tx.insert(settings).values({ id: 1, ivaRateBp: DEFAULT_IVA_RATE_BP }).onConflictDoNothing().returning({ id: settings.id });
-    const shop = await tx
-      .insert(shopInfo)
-      .values({ id: 1, ...SHOP_INFO_SEED, heroImageUrl })
-      .onConflictDoNothing()
-      .returning({ id: shopInfo.id });
     const seq = await tx.insert(invoiceSequence).values({ id: 1 }).onConflictDoNothing().returning({ id: invoiceSequence.id });
 
     const newCategories = await tx
@@ -187,6 +187,26 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
       .onConflictDoNothing({ target: [products.categoryId, products.name] })
       .returning({ id: products.id });
 
+    // After the products, so a new row can point at the featured one.
+    const [featured] = await tx
+      .select({ id: products.id })
+      .from(products)
+      .innerJoin(categories, eq(categories.id, products.categoryId))
+      .where(and(eq(categories.slug, FEATURED_PRODUCT_SEED.categorySlug), eq(products.name, FEATURED_PRODUCT_SEED.name)));
+    const shop = await tx
+      .insert(shopInfo)
+      .values({ id: 1, ...SHOP_INFO_SEED, heroImageUrl: hero?.url ?? null, featuredProductId: featured?.id ?? null })
+      .onConflictDoNothing()
+      .returning({ id: shopInfo.id });
+    // Conditional on the old value, so a hero changed in the panel meanwhile is kept; the token moves like a panel save.
+    const replaced = hero?.replaces
+      ? await tx
+          .update(shopInfo)
+          .set({ heroImageUrl: hero.url, updatedAt: sql`MAX(${DB_NOW_MS}, ${shopInfo.updatedAt} + 1)` })
+          .where(and(eq(shopInfo.id, 1), eq(shopInfo.heroImageUrl, hero.replaces)))
+          .run()
+      : null;
+
     const inventory = await seedInventory(tx, options.inventory ?? { supplies: SUPPLY_SEED, recipes: RECIPE_SEED }, new Set(newProducts.map((p) => p.id)));
 
     return {
@@ -195,6 +215,7 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
       settingsCreated: s.length === 1,
       invoiceSequenceCreated: seq.length === 1,
       shopInfoCreated: shop.length === 1,
+      heroImageReplaced: (replaced?.rowsAffected ?? 0) === 1,
       categoriesCreated: newCategories.length,
       productsCreated: newProducts.length,
       imagesUploaded: imageUrls.size,

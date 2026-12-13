@@ -42,5 +42,7 @@ export const UpdateShopInfoSchema = z.strictObject({
   tiktokUrl: social("tiktokUrl", "TikTok"),
   /** Ownership of the URL (our ImageStorage) is checked by the use case. */
   heroImageUrl: z.string().min(1).max(1000).nullable(),
+  /** Whether it is a product the site can show is checked by the use case. */
+  featuredProductId: z.int().positive().nullable(),
 });
 export type UpdateShopInfoInput = z.output<typeof UpdateShopInfoSchema>;

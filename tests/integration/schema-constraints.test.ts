@@ -304,7 +304,7 @@ describe("FOREIGN KEY constraints", () => {
         probed++;
       }
     }
-    expect(probed).toBe(23);
+    expect(probed).toBe(24); // 0005 added shop_info.featured_product_id → products (D-035)
   });
 });
 

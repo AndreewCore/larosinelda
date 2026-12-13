@@ -25,7 +25,8 @@ export default function SiteAdminPage() {
 async function SiteAdmin() {
   const { user, allowed } = await getPageAccess(["ADMIN"], "/admin/sitio");
   if (!allowed) return <AccessDenied user={user} area="el sitio público" />;
-  const info = await getContainer().site.getShopInfo();
+  const container = getContainer();
+  const [info, products] = await Promise.all([container.site.getShopInfo(), container.catalog.listProducts("sellable")]);
   return (
     <>
       <PageBanner title="Sitio público">Presentación, contacto y horario. La carta y los precios salen del catálogo.</PageBanner>
@@ -46,7 +47,7 @@ async function SiteAdmin() {
       <Card className="max-w-3xl">
         <CardContent>
           {/* No key on updatedAt: a remount after saving would drop the confirmation; the new token arrives as a prop. */}
-          <ShopInfoForm info={info} />
+          <ShopInfoForm info={info} products={products.map(({ id, name, categoryName }) => ({ id, name, categoryName }))} />
         </CardContent>
       </Card>
     </>

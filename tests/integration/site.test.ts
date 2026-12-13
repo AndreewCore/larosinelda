@@ -6,7 +6,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { categories, products, promotions, shopInfo } from "@/db/schema";
 import { fileSeedAssets, runSeed, seedConfigFromEnv } from "@/db/seed";
-import { HERO_IMAGE_PATHNAME, SHOP_INFO_SEED } from "@/db/seed-site";
+import { HERO_IMAGE_PATHNAME, LEGACY_HERO_IMAGE_PATHNAME, SHOP_INFO_SEED } from "@/db/seed-site";
 import { ScryptPasswordHasher } from "@/modules/auth/infrastructure/scrypt-password-hasher";
 import type { Promotion } from "@/modules/promotions/domain/promotion";
 import type { ShopInfo } from "@/modules/site/domain/shop-info";
@@ -91,13 +91,35 @@ async function insertPromotion(values: Partial<typeof promotions.$inferInsert> &
 }
 
 describe("seed of shop_info (D-031)", () => {
-  it("creates the row with only the confirmed public data and the client's cover picture", async () => {
-    const { id, updatedAt, updatedBy, heroImageUrl, ...fields } = await shopRow();
+  it("creates the row with only the confirmed public data, the Copa Frisky photo and that product on the hero", async () => {
+    const { id, updatedAt, updatedBy, heroImageUrl, featuredProductId, ...fields } = await shopRow();
     expect({ id, updatedBy }).toEqual({ id: 1, updatedBy: null });
     expect(updatedAt).toBeGreaterThan(0);
     expect(fields).toEqual(SHOP_INFO_SEED);
     expect(heroImageUrl).toBe(`https://images.fake.test/${HERO_IMAGE_PATHNAME}`);
     expect(images.files.has(HERO_IMAGE_PATHNAME)).toBe(true);
+    const [frisky] = await t.db.select({ id: products.id }).from(products).where(eq(products.name, "Copa Frisky"));
+    expect(featuredProductId).toBe(frisky.id);
+    const { featured } = await site();
+    expect(featured).toMatchObject({ id: frisky.id, name: "Copa Frisky", categoryName: "Copas", priceCents: 425 });
+  });
+
+  it("a re-run swaps only the hero seeded before the redesign, moving the concurrency token; one set in the panel stays", async () => {
+    const legacy = `https://images.fake.test/${LEGACY_HERO_IMAGE_PATHNAME}`;
+    await t.db.update(shopInfo).set({ heroImageUrl: legacy });
+    const before = (await shopRow()).updatedAt;
+    const result = await runSeed(t, config, hasher, { images, assets });
+    expect(result.heroImageReplaced).toBe(true);
+    const after = await shopRow();
+    expect(after.heroImageUrl).toBe(`https://images.fake.test/${HERO_IMAGE_PATHNAME}`);
+    expect(after.updatedAt).toBeGreaterThan(before);
+
+    const own = "https://images.fake.test/site/uploads/propia.webp";
+    await t.db.update(shopInfo).set({ heroImageUrl: own });
+    images.files.clear();
+    expect((await runSeed(t, config, hasher, { images, assets })).heroImageReplaced).toBe(false);
+    expect((await shopRow()).heroImageUrl).toBe(own);
+    expect(images.files.size).toBe(0);
   });
 
   it("a second run neither overwrites what the panel edited nor uploads the cover again", async () => {
@@ -205,6 +227,44 @@ describe("shop information (M8)", () => {
   });
 });
 
+describe("hero's featured product (D-035)", () => {
+  const productNamed = async (name: string) => (await t.db.select().from(products).where(eq(products.name, name)))[0];
+
+  it("an admin picks another product and the site names it with its live price", async () => {
+    const tropical = await productNamed("Copa Tropical");
+    const res = await call(shopInfoRoute.PUT, { method: "PUT", body: await shopBody({ featuredProductId: tropical.id }) });
+    expect(res.status).toBe(200);
+    expect((await site()).featured).toMatchObject({ id: tropical.id, name: "Copa Tropical", priceCents: tropical.priceCents });
+    await call(productRoute.PATCH, { method: "PATCH", id: tropical.id, body: { expectedVersion: tropical.version, priceCents: 444 } });
+    expect((await site()).featured?.priceCents).toBe(444);
+  });
+
+  it("clearing it leaves the photo alone", async () => {
+    expect((await call(shopInfoRoute.PUT, { method: "PUT", body: await shopBody({ featuredProductId: null }) })).status).toBe(200);
+    expect((await shopRow()).featuredProductId).toBeNull();
+    expect((await site()).featured).toBeNull();
+  });
+
+  it("refuses a product that is not on sale or does not exist (422) without writing", async () => {
+    const mix = await productNamed("Copa Mix");
+    await call(productRoute.PATCH, { method: "PATCH", id: mix.id, body: { expectedVersion: mix.version, active: false } });
+    const before = await shopRow();
+    for (const featuredProductId of [mix.id, 999_999]) {
+      const res = await call(shopInfoRoute.PUT, { method: "PUT", body: await shopBody({ featuredProductId }) });
+      expect(res.status).toBe(422);
+      expect(res.body.error?.issues?.map((i) => i.path)).toEqual(["featuredProductId"]);
+    }
+    expect(await shopRow()).toEqual(before);
+  });
+
+  it("a featured product deactivated later disappears from the hero, not the stored choice", async () => {
+    const frisky = await productNamed("Copa Frisky");
+    await call(productRoute.PATCH, { method: "PATCH", id: frisky.id, body: { expectedVersion: frisky.version, active: false } });
+    expect((await site()).featured).toBeNull();
+    expect((await shopRow()).featuredProductId).toBe(frisky.id);
+  });
+});
+
 describe("public menu follows the catalogue (M8: a panel change shows on the site)", () => {
   const menuProduct = async (name: string) => (await site()).menu.flatMap((s) => s.products).find((p) => p.name === name);
 
@@ -297,6 +357,49 @@ describe("migration 0003_shop_info_city on a database with data", () => {
       await client.execute("INSERT INTO shop_info (id, name, phone) VALUES (1, 'La Rosinelda', '(06) 264-0108')");
       await client.execute(readFileSync(join(migrations, "0003_shop_info_city.sql"), "utf8"));
       expect((await client.execute("SELECT name, phone, city FROM shop_info")).rows.map((r) => ({ ...r }))).toEqual([{ name: "La Rosinelda", phone: "(06) 264-0108", city: null }]);
+    } finally {
+      client.close();
+    }
+  });
+});
+
+describe("migration 0005_shop_info_featured_product on a database with data", () => {
+  /** Applies the migrations before 0005 on a fresh file and returns its client. */
+  async function upTo0004() {
+    const migrations = fileURLToPath(new URL("../../drizzle", import.meta.url));
+    const dir = t.url.slice("file:".length).replace(/test\.db$/, "");
+    const client = createClient({ url: `file:${join(dir, `mig5-${Date.now()}.db`)}` });
+    await client.execute("PRAGMA foreign_keys = ON");
+    for (const file of ["0000_init_schema.sql", "0001_append_only_triggers.sql", "0002_supplies_version.sql", "0003_shop_info_city.sql", "0004_login_failures.sql"]) {
+      for (const statement of readFileSync(join(migrations, file), "utf8").split("--> statement-breakpoint")) if (statement.trim()) await client.execute(statement);
+    }
+    const run = async () => {
+      for (const statement of readFileSync(join(migrations, "0005_shop_info_featured_product.sql"), "utf8").split("--> statement-breakpoint")) if (statement.trim()) await client.execute(statement);
+    };
+    return { client, run };
+  }
+
+  it("points an existing row at the seeded Copa Frisky and keeps the rest of the row", async () => {
+    const { client, run } = await upTo0004();
+    try {
+      await client.execute("INSERT INTO categories (id, name, slug) VALUES (1, 'Copas', 'copas'), (2, 'Otra', 'otra')");
+      await client.execute("INSERT INTO products (id, category_id, name, price_cents) VALUES (1, 2, 'Copa Frisky', 100), (2, 1, 'Copa Frisky', 425)");
+      await client.execute("INSERT INTO shop_info (id, name, phone, city) VALUES (1, 'La Rosinelda', '(06) 264-0108', 'Ibarra')");
+      await run();
+      const rows = (await client.execute("SELECT name, phone, city, featured_product_id FROM shop_info")).rows.map((r) => ({ ...r }));
+      expect(rows).toEqual([{ name: "La Rosinelda", phone: "(06) 264-0108", city: "Ibarra", featured_product_id: 2 }]); // the one in «copas»
+      await expect(client.execute("UPDATE shop_info SET featured_product_id = 999")).rejects.toThrow(/FOREIGN KEY/);
+    } finally {
+      client.close();
+    }
+  });
+
+  it("leaves it null when the product does not exist (a fresh database, before the seed)", async () => {
+    const { client, run } = await upTo0004();
+    try {
+      await client.execute("INSERT INTO shop_info (id, name) VALUES (1, 'La Rosinelda')");
+      await run();
+      expect((await client.execute("SELECT featured_product_id FROM shop_info")).rows[0].featured_product_id).toBeNull();
     } finally {
       client.close();
     }
