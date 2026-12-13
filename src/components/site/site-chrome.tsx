@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { connection } from "next/server";
-import type { ReactNode } from "react";
+import { cache, Suspense, type ReactNode } from "react";
 import { AnimatedBrandLogo } from "@/components/brand/interaction/animated-logo";
 import { drawerLinkClass } from "@/components/brand/interaction/drawer-styles";
 import { NavDrawer } from "@/components/brand/interaction/nav-drawer";
 import { cn } from "@/lib/utils";
 import { getContainer } from "@/shared/container";
 import { containerClass, eyebrowClass, pillButtonClass } from "./site-styles";
+import { externalLinkProps, NEW_TAB, socialNetworks, WhatsAppButton } from "./social-links";
 
 /** Notice required on every public page: the site and its prices are a demo (D-021, D-031). */
 export const DEMO_NOTICE = "Sitio de demostración (VibeThon 2026). Precios ilustrativos";
@@ -23,13 +24,21 @@ const SITE_LINKS = [
 ] as const;
 
 /**
+ * shop_info once per request: the band, the header, the page and the footer
+ * all read it, and they should agree with each other.
+ */
+export const shopInfoForRequest = cache(async () => {
+  await connection();
+  return getContainer().site.getShopInfo();
+});
+
+/**
  * Yellow band above the header with the shop's city and hours, read from
  * shop_info like everything commercial (M8). Renders inside a <Suspense>
  * whose fallback is the empty band, so the header never moves.
  */
 export async function SiteBand() {
-  await connection();
-  const shop = await getContainer().site.getShopInfo();
+  const shop = await shopInfoForRequest();
   const items = [shop.city ? `Hecho cada día en ${shop.city}` : null, shop.openingHours].filter((v): v is string => v !== null);
   return <SiteBandFrame>{items.length > 0 ? items.join(" · ") : shop.name}</SiteBandFrame>;
 }
@@ -93,22 +102,58 @@ export function SiteHeader({ current }: { current: SitePage }) {
           })}
         </ul>
       </nav>
-      {current === "carta" ? (
-        <Link href="/#contacto" className={cn(pillButtonClass("red", "brown"), "hidden sm:inline-flex")}>
-          Cómo llegar
-          <ArrowRight className="size-5" strokeWidth={3} aria-hidden />
-        </Link>
-      ) : (
-        <Link href="/carta" className={cn(pillButtonClass("red", "brown"), "hidden sm:inline-flex")}>
-          Ver la carta
-          <ArrowRight className="size-5" strokeWidth={3} aria-hidden />
-        </Link>
-      )}
+      <div className="flex items-center gap-3">
+        <Suspense fallback={null}>
+          <HeaderWhatsApp />
+        </Suspense>
+        {current === "carta" ? (
+          <Link href="/#contacto" className={cn(pillButtonClass("red", "brown"), "hidden sm:inline-flex")}>
+            Cómo llegar
+            <ArrowRight className="size-5" strokeWidth={3} aria-hidden />
+          </Link>
+        ) : (
+          <Link href="/carta" className={cn(pillButtonClass("red", "brown"), "hidden sm:inline-flex")}>
+            Ver la carta
+            <ArrowRight className="size-5" strokeWidth={3} aria-hidden />
+          </Link>
+        )}
+      </div>
     </header>
   );
 }
 
-/** Brown footer: what the shop is, quick links and the demo notice. */
+/** The header's WhatsApp button (D-037), read from shop_info; nothing when the panel clears it. */
+async function HeaderWhatsApp() {
+  const shop = await shopInfoForRequest();
+  return shop.whatsappUrl ? <WhatsAppButton url={shop.whatsappUrl} compact testId="header-whatsapp" /> : null;
+}
+
+/** The footer's network icons (D-037): Facebook and Instagram from shop_info, white on brown. */
+async function FooterSocials() {
+  const networks = socialNetworks(await shopInfoForRequest());
+  if (networks.length === 0) return null;
+  return (
+    <ul aria-label="Redes sociales" className="flex gap-3">
+      {networks.map(({ key, name, url, Icon }) => (
+        <li key={key}>
+          <a
+            href={url}
+            {...externalLinkProps}
+            data-testid={`footer-${key}`}
+            className="flex size-12 items-center justify-center rounded-full border-3 border-brand-white font-heading text-sm font-extrabold text-brand-white outline-none hover:bg-brand-white hover:text-brand-brown focus-visible:ring-3 focus-visible:ring-brand-yellow"
+          >
+            {Icon ? <Icon className="size-6" /> : <span aria-hidden>{name.slice(0, 2)}</span>}
+            <span className="sr-only">
+              {name} {NEW_TAB}
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Brown footer: what the shop is, quick links, the shop's networks and the demo notice. */
 export function SiteFooter() {
   return (
     <footer className="bg-brand-brown text-brand-beige">
@@ -125,6 +170,9 @@ export function SiteFooter() {
             ))}
           </ul>
         </nav>
+        <Suspense fallback={null}>
+          <FooterSocials />
+        </Suspense>
         <p data-testid="demo-notice" className="text-sm">
           {DEMO_NOTICE}
         </p>

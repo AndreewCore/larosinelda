@@ -1,6 +1,6 @@
 import type { UpdateShopInfoInput } from "@/modules/site/application/site.dto";
 import { groupMenu, pickFeatured, type FeaturedProduct, type MenuSection } from "@/modules/site/domain/menu";
-import type { ShopInfo, ShopInfoFields } from "@/modules/site/domain/shop-info";
+import type { ShopInfo, ShopInfoFields, SiteVideo } from "@/modules/site/domain/shop-info";
 import type { PublicPromotion } from "@/modules/promotions/domain/promotion";
 import type { Product } from "@/modules/catalog/application/ports";
 import type { DbExecutor, Tx } from "@/shared/db/client";
@@ -10,6 +10,8 @@ import { storeUploadedImage, type ImageStorage } from "@/shared/images/image-sto
 
 export interface ShopInfoRepository {
   get(): Promise<ShopInfo | null>;
+  /** The home page's presentation video, or null unless all its files are set. */
+  getVideo(): Promise<SiteVideo | null>;
   /** Replaces the row if `updated_at` is still `expectedUpdatedAt`; returns rows updated (0 or 1). */
   update(fields: ShopInfoFields, expectedUpdatedAt: number, userId: number): Promise<number>;
 }
@@ -32,6 +34,8 @@ export type PublicSite = {
   promotions: PublicPromotion[];
   /** The hero's product, or null when none is chosen or it is no longer on sale. */
   featured: FeaturedProduct | null;
+  /** Presentation video from the client's zip (D-037), or null to leave the section out. */
+  video: SiteVideo | null;
 };
 
 /** The promotional site (M8): the shop's public information and the read model of the public page. */
@@ -45,10 +49,15 @@ export class SiteService {
     return info;
   }
 
-  /** The public page's data: shop, menu and live promotions, read in parallel. */
+  /** The public page's data: shop, menu, live promotions and the video, read in parallel. */
   async publicSite(): Promise<PublicSite> {
-    const [shop, products, promotions] = await Promise.all([this.getShopInfo(), this.deps.sellableProducts(), this.deps.livePromotions()]);
-    return { shop, menu: groupMenu(products), promotions, featured: pickFeatured(products, shop.featuredProductId) };
+    const [shop, products, promotions, video] = await Promise.all([
+      this.getShopInfo(),
+      this.deps.sellableProducts(),
+      this.deps.livePromotions(),
+      this.deps.repository(this.deps.db).getVideo(),
+    ]);
+    return { shop, menu: groupMenu(products), promotions, featured: pickFeatured(products, shop.featuredProductId), video };
   }
 
   /** Saves the whole form in one unit of work; SHOP_INFO_CHANGED if someone saved meanwhile. */

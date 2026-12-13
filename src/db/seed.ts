@@ -1,13 +1,24 @@
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import type { ImageManifest } from "@/db/image-manifest";
 import { DB_NOW_MS } from "@/db/schema/_columns";
-import { categories, invoiceSequence, products, recipeItems, settings, shopInfo, supplies, users } from "@/db/schema";
+import { categories, invoiceSequence, products, promotions, recipeItems, settings, shopInfo, supplies, users } from "@/db/schema";
 import { CATALOG_SEED, type CatalogSeed } from "@/db/seed-catalog";
-import { FEATURED_PRODUCT_SEED, HERO_IMAGE_ID, HERO_IMAGE_PATHNAME, LEGACY_HERO_IMAGE_PATHNAME, SHOP_INFO_SEED } from "@/db/seed-site";
+import {
+  DEMO_PROMOTIONS,
+  FEATURED_PRODUCT_SEED,
+  HERO_IMAGE_ID,
+  HERO_IMAGE_PATHNAME,
+  LEGACY_FACEBOOK_URL,
+  LEGACY_HERO_IMAGE_PATHNAME,
+  SHOP_INFO_FILLABLE,
+  SHOP_INFO_SEED,
+  SHOP_LINKS,
+  SITE_VIDEO_SEED,
+} from "@/db/seed-site";
 import { RECIPE_SEED, SUPPLY_SEED, type RecipeSeed, type SupplySeed } from "@/db/seed-inventory";
 import { LoginSchema } from "@/modules/auth/application/login.dto";
 import type { PasswordHasher } from "@/modules/auth/application/ports";
@@ -67,6 +78,12 @@ export type SeedResult = {
   shopInfoCreated: boolean;
   /** The pre-redesign seeded hero was swapped for the current one (D-035). */
   heroImageReplaced: boolean;
+  /** An existing shop_info row had empty public fields (or no video) and the seed filled them (D-037). */
+  shopInfoFilled: boolean;
+  /** Existing seeded products whose null description received the seed's (D-037). */
+  descriptionsFilled: number;
+  /** Demo promotions created (D-037); none when a promotion with the same title exists. */
+  promotionsCreated: number;
 };
 
 /** Where the seed finds the catalogue pictures prepared by scripts/prepare-images.ts. */
@@ -74,6 +91,8 @@ export type SeedAssets = {
   manifest: ImageManifest;
   /** Reads a file by its path relative to assets/images. */
   read(path: string): Promise<Uint8Array>;
+  /** Reads a file of assets/videos by name (the presentation video, D-037). */
+  readVideo(file: string): Promise<Uint8Array>;
 };
 
 export type SeedOptions = {
@@ -141,6 +160,91 @@ async function uploadHeroIfNeeded(database: Database, { images, assets }: SeedOp
   return { url, replaces: legacy };
 }
 
+type SiteVideoUrls = { videoMp4Url: string; videoWebmUrl: string; videoPosterUrl: string };
+
+/**
+ * Uploads the presentation video (both renditions and the poster) while
+ * shop_info does not exist yet or has no video, before the transaction like
+ * the pictures. Stable pathnames, so a re-run overwrites (D-037).
+ */
+async function uploadVideoIfNeeded(database: Database, { images, assets }: SeedOptions): Promise<SiteVideoUrls | null> {
+  const [existing] = await database.db
+    .select({ mp4: shopInfo.videoMp4Url, webm: shopInfo.videoWebmUrl, poster: shopInfo.videoPosterUrl })
+    .from(shopInfo)
+    .limit(1);
+  if (existing?.mp4 && existing.webm && existing.poster) return null;
+  const put = async ({ file, pathname, contentType }: (typeof SITE_VIDEO_SEED)[keyof typeof SITE_VIDEO_SEED]) =>
+    (await images.put({ pathname, data: await assets.readVideo(file), contentType })).url;
+  return {
+    videoMp4Url: await put(SITE_VIDEO_SEED.mp4),
+    videoWebmUrl: await put(SITE_VIDEO_SEED.webm),
+    videoPosterUrl: await put(SITE_VIDEO_SEED.poster),
+  };
+}
+
+/**
+ * Fills the public fields of an existing shop_info row that are still null,
+ * swaps the Facebook link seeded before D-037 for the current one and sets
+ * the video if missing. One UPDATE, conditional on there being something to
+ * fill, that moves the concurrency token like a panel save. Values the
+ * administrator set are never overwritten.
+ */
+async function fillShopInfo(tx: Tx, video: SiteVideoUrls | null): Promise<boolean> {
+  const set: Record<string, SQL> = {};
+  const needed: SQL[] = [];
+  for (const key of SHOP_INFO_FILLABLE) {
+    const column = shopInfo[key];
+    set[key] = sql`coalesce(${column}, ${SHOP_INFO_SEED[key]})`;
+    needed.push(isNull(column));
+  }
+  set.facebookUrl = sql`CASE WHEN ${shopInfo.facebookUrl} IS NULL OR ${shopInfo.facebookUrl} = ${LEGACY_FACEBOOK_URL} THEN ${SHOP_LINKS.facebookUrl} ELSE ${shopInfo.facebookUrl} END`;
+  needed.push(eq(shopInfo.facebookUrl, LEGACY_FACEBOOK_URL));
+  if (video) {
+    for (const [key, url] of Object.entries(video) as [keyof SiteVideoUrls, string][]) {
+      set[key] = sql`coalesce(${shopInfo[key]}, ${url})`;
+      needed.push(isNull(shopInfo[key]));
+    }
+  }
+  const result = await tx
+    .update(shopInfo)
+    .set({ ...set, updatedAt: sql`MAX(${DB_NOW_MS}, ${shopInfo.updatedAt} + 1)` })
+    .where(and(eq(shopInfo.id, 1), or(...needed)))
+    .run();
+  return result.rowsAffected === 1;
+}
+
+/**
+ * Gives the seed's description to existing seeded products that have none
+ * (D-037): a description the administrator wrote is kept. Not a recipe,
+ * price or name change, so the version stays (D-011).
+ */
+async function fillDescriptions(tx: Tx, catalog: CatalogSeed, categoryIds: Map<string, number>): Promise<number> {
+  let filled = 0;
+  for (const category of catalog) {
+    const categoryId = categoryIds.get(category.slug);
+    if (categoryId === undefined) continue;
+    for (const product of category.products) {
+      if (!product.description) continue;
+      const result = await tx
+        .update(products)
+        .set({ description: product.description, updatedAt: sql`MAX(${DB_NOW_MS}, ${products.updatedAt} + 1)` })
+        .where(and(eq(products.categoryId, categoryId), eq(products.name, product.name), isNull(products.description)))
+        .run();
+      filled += result.rowsAffected;
+    }
+  }
+  return filled;
+}
+
+/** Creates the demo promotions whose title does not exist yet (D-037), active and with no window. */
+async function seedDemoPromotions(tx: Tx): Promise<number> {
+  const titles: string[] = DEMO_PROMOTIONS.map((p) => p.title);
+  const existing = new Set((await tx.select({ title: promotions.title }).from(promotions).where(inArray(promotions.title, titles))).map((p) => p.title));
+  const missing = DEMO_PROMOTIONS.filter((p) => !existing.has(p.title));
+  if (missing.length) await tx.insert(promotions).values(missing.map(({ title, description, sortOrder }) => ({ title, description, sortOrder })));
+  return missing.length;
+}
+
 /**
  * Creates the demo admin and cashier, the settings row (IVA 15 %), the
  * invoice sequence, the catalogue, the supplies with their opening stock and
@@ -160,6 +264,7 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
   );
   const imageUrls = await uploadMissingImages(database, catalog, options);
   const hero = await uploadHeroIfNeeded(database, options);
+  const video = await uploadVideoIfNeeded(database, options);
 
   return new UnitOfWork(database.db).write(async (tx) => {
     const created = await tx.insert(users).values(rows).onConflictDoNothing({ target: users.email }).returning({ email: users.email });
@@ -195,7 +300,7 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
       .where(and(eq(categories.slug, FEATURED_PRODUCT_SEED.categorySlug), eq(products.name, FEATURED_PRODUCT_SEED.name)));
     const shop = await tx
       .insert(shopInfo)
-      .values({ id: 1, ...SHOP_INFO_SEED, heroImageUrl: hero?.url ?? null, featuredProductId: featured?.id ?? null })
+      .values({ id: 1, ...SHOP_INFO_SEED, ...video, heroImageUrl: hero?.url ?? null, featuredProductId: featured?.id ?? null })
       .onConflictDoNothing()
       .returning({ id: shopInfo.id });
     // Conditional on the old value, so a hero changed in the panel meanwhile is kept; the token moves like a panel save.
@@ -206,6 +311,9 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
           .where(and(eq(shopInfo.id, 1), eq(shopInfo.heroImageUrl, hero.replaces)))
           .run()
       : null;
+    const filled = shop.length === 0 && (await fillShopInfo(tx, video));
+    const descriptionsFilled = await fillDescriptions(tx, catalog, ids);
+    const promotionsCreated = await seedDemoPromotions(tx);
 
     const inventory = await seedInventory(tx, options.inventory ?? { supplies: SUPPLY_SEED, recipes: RECIPE_SEED }, new Set(newProducts.map((p) => p.id)));
 
@@ -216,6 +324,9 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
       invoiceSequenceCreated: seq.length === 1,
       shopInfoCreated: shop.length === 1,
       heroImageReplaced: (replaced?.rowsAffected ?? 0) === 1,
+      shopInfoFilled: filled,
+      descriptionsFilled,
+      promotionsCreated,
       categoriesCreated: newCategories.length,
       productsCreated: newProducts.length,
       imagesUploaded: imageUrls.size,
@@ -280,10 +391,14 @@ async function seedInventory(tx: Tx, seed: NonNullable<SeedOptions["inventory"]>
   return { suppliesCreated: newSupplies.length, initialMovements, recipesCreated: recipeProducts.length };
 }
 
-/** Reads the committed manifest and pictures from `rootDir` (assets/images). */
-export function fileSeedAssets(rootDir: string): SeedAssets {
+/**
+ * Reads the committed manifest and pictures from `rootDir` (assets/images)
+ * and the presentation video from `videoDir` (assets/videos by default).
+ */
+export function fileSeedAssets(rootDir: string, videoDir: string = join(rootDir, "..", "videos")): SeedAssets {
   return {
     manifest: JSON.parse(readFileSync(join(rootDir, "manifest.json"), "utf8")) as ImageManifest,
     read: async (path) => new Uint8Array(await readFile(join(rootDir, path))),
+    readVideo: async (file) => new Uint8Array(await readFile(join(videoDir, file))),
   };
 }

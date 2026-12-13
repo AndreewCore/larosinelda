@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { TextField } from "./form-bits";
 import { ImageField } from "./image-field";
 
-const TEXT_FIELDS = ["name", "tagline", "about", "address", "city", "phone", "whatsapp", "email", "openingHours", "instagramUrl", "facebookUrl", "tiktokUrl"] as const;
+const TEXT_FIELDS = ["name", "tagline", "about", "address", "city", "phone", "whatsappUrl", "email", "openingHours", "instagramUrl", "facebookUrl", "tiktokUrl"] as const;
 
 /**
  * Edits the shop's public information (M8). Every field travels on save and a
@@ -103,14 +103,14 @@ export function ShopInfoForm({ info, products }: { info: ShopInfo; products: Fea
         {field("address", "Dirección", 200)}
         {field("city", "Ciudad", 80)}
         {field("phone", "Teléfono", 30, { type: "tel" })}
-        {field("whatsapp", "WhatsApp", 30, { type: "tel", hint: "Con código de país, por ejemplo 593 99 123 4567." })}
         {field("email", "Correo", 200, { type: "email" })}
         {field("openingHours", "Horario", 200)}
       </fieldset>
       <fieldset className="grid gap-4 sm:grid-cols-2">
-        <legend className="mb-2 text-lg font-bold">Redes sociales</legend>
-        {field("facebookUrl", "Facebook", 300, { type: "url" })}
-        {field("instagramUrl", "Instagram", 300, { type: "url" })}
+        <legend className="mb-2 text-lg font-bold">Redes sociales y WhatsApp</legend>
+        {field("facebookUrl", "Facebook", 300, { type: "url", hint: "Enlace https de facebook.com." })}
+        {field("instagramUrl", "Instagram", 300, { type: "url", hint: "Enlace https de instagram.com." })}
+        {field("whatsappUrl", "WhatsApp", 300, { type: "url", hint: "Enlace https://wa.me/ con el número y código de país." })}
         {field("tiktokUrl", "TikTok", 300, { type: "url" })}
       </fieldset>
       <p className="text-sm text-muted-foreground">Los campos vacíos no aparecen en el sitio público.</p>

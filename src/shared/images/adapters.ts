@@ -115,7 +115,8 @@ export class LocalDevStorage implements ImageStorage {
   }
 }
 
-const CONTENT_TYPE_BY_EXTENSION: Record<string, string> = { webp: "image/webp", png: "image/png", jpg: "image/jpeg" };
+// mp4/webm: the seeded presentation video (D-037) also lives under site/seed/.
+const CONTENT_TYPE_BY_EXTENSION: Record<string, string> = { webp: "image/webp", png: "image/png", jpg: "image/jpeg", mp4: "video/mp4", webm: "video/webm" };
 
 /** In-memory storage for tests: records every upload and can be told to fail. */
 export class FakeImageStorage implements ImageStorage {

@@ -12,7 +12,8 @@ export type ShopInfoFields = {
   address: string | null;
   city: string | null;
   phone: string | null;
-  whatsapp: string | null;
+  /** https://wa.me/… chat link (D-037). */
+  whatsappUrl: string | null;
   email: string | null;
   openingHours: string | null;
   instagramUrl: string | null;
@@ -25,14 +26,29 @@ export type ShopInfoFields = {
 
 export type ShopInfo = ShopInfoFields & { updatedAt: number };
 
-/** Social networks the panel accepts, with the hosts each URL must belong to. */
+/**
+ * Presentation video of the home page (D-037), stored by ImageStorage: two
+ * renditions (WebM first, MP4 for Safari) and its WebP poster. Set by the
+ * seed, not by the panel form, so it is not part of ShopInfoFields.
+ */
+export type SiteVideo = { mp4Url: string; webmUrl: string; posterUrl: string };
+
+/**
+ * Links the panel accepts, with the only hosts each URL may point to (D-037):
+ * a typo or a look-alike domain is refused instead of published.
+ */
 export const SOCIAL_HOSTS = {
   instagramUrl: ["instagram.com"],
-  facebookUrl: ["facebook.com", "fb.com"],
+  facebookUrl: ["facebook.com"],
+  whatsappUrl: ["wa.me"],
   tiktokUrl: ["tiktok.com"],
 } as const satisfies Partial<Record<keyof ShopInfoFields, readonly string[]>>;
 
-/** Whether `url` is https on `host` or one of its subdomains (www.instagram.com). */
+/**
+ * Whether `url` is https on one of `hosts` or a subdomain of it
+ * (www.instagram.com), with no credentials and no explicit port, which a
+ * real profile link never carries and a disguised one might.
+ */
 export function isUrlOnHost(url: string, hosts: readonly string[]): boolean {
   let parsed: URL;
   try {
@@ -40,7 +56,8 @@ export function isUrlOnHost(url: string, hosts: readonly string[]): boolean {
   } catch {
     return false;
   }
-  return parsed.protocol === "https:" && hosts.some((h) => parsed.hostname === h || parsed.hostname.endsWith(`.${h}`));
+  if (parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.port !== "") return false;
+  return hosts.some((h) => parsed.hostname === h || parsed.hostname.endsWith(`.${h}`));
 }
 
 /** `tel:` link of a phone written with spaces, dashes or parentheses. */
@@ -48,14 +65,9 @@ export function telHref(phone: string): string {
   return `tel:${phone.replace(/[^\d+]/g, "")}`;
 }
 
-/** wa.me link: digits only, country code included (e.g. 593…). */
-export function whatsappHref(number: string): string {
-  return `https://wa.me/${number.replace(/\D/g, "")}`;
-}
-
 /** True when the contact section has anything to show besides the name. */
 export function hasContact(info: ShopInfoFields): boolean {
-  return [info.address, info.city, info.phone, info.whatsapp, info.email, info.openingHours, info.instagramUrl, info.facebookUrl, info.tiktokUrl].some(
+  return [info.address, info.city, info.phone, info.whatsappUrl, info.email, info.openingHours, info.instagramUrl, info.facebookUrl, info.tiktokUrl].some(
     (v) => v !== null,
   );
 }
