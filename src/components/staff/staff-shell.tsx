@@ -51,12 +51,12 @@ export function StaffShell({
         <div className="flex items-center gap-2 sidebar-collapsed:flex-col">
           <Link
             href={home}
-            className="flex min-w-0 flex-1 items-center gap-3 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-sidebar-ring sidebar-collapsed:flex-none"
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-sidebar-ring sidebar-collapsed:flex-none"
           >
             <span className="flex shrink-0 rounded-xl bg-brand-white p-1">
               <AnimatedBrandLogo width={44} className="w-11 sidebar-collapsed:w-9" />
             </span>
-            <span className="truncate font-heading text-base font-bold sidebar-collapsed:sr-only">{area}</span>
+            <span className="truncate font-heading text-sm font-bold sidebar-collapsed:sr-only">{area}</span>
           </Link>
           <SidebarToggle controls={SIDEBAR_ID} />
         </div>
