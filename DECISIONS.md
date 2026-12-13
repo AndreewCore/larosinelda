@@ -940,13 +940,17 @@ confirmó los enlaces reales del local y pidió que ningún campo público quede
   `facebook.com` (se retira `fb.com`), `instagram.com`, `wa.me` (no `api.whatsapp.com`); TikTok sigue con `tiktok.com`.
   `isUrlOnHost` rechaza además credenciales (`https://facebook.com@evil.test`), puertos explícitos y cualquier otro
   esquema (`javascript:`, `data:`). Un enlace inválido da **422** con el campo en `issues` y no escribe nada.
-- **Migración `0006_shop_info_links_video`.** Añade `whatsapp_url`, `video_mp4_url`, `video_webm_url` y `video_poster_url`
-  (nullable) y **elimina** `shop_info.whatsapp` (un número suelto; el enlace `wa.me` lleva el número y el saludo). Relleno
-  de la fila existente: un número de WhatsApp escrito en el panel pasa a su enlace `wa.me/<dígitos>`, si no el real;
+- **Migración `0006_shop_info_links_video`, solo aditiva (expand/contract).** Añade `whatsapp_url`, `video_mp4_url`, `video_webm_url` y
+  `video_poster_url` (nullable) y rellena datos; **no borra** `shop_info.whatsapp` (el número suelto de v1.0.0, sustituido
+  por el enlace `wa.me`, que lleva el número y el saludo). Motivo (revisión de la fase): `db:migrate:prod` se ejecuta antes
+  de desplegar `main`, y en ese intervalo v1.0.0 sigue leyendo y escribiendo `whatsapp`; un `DROP COLUMN` la rompería.
+  La columna queda en el esquema como **obsoleta**: ningún código la lee ni la escribe (el repositorio no la selecciona y
+  el PUT estricto no la acepta) y se borrará en una migración posterior al release v1.1.0 (la fase siguiente: contract). Desplegar antes de migrar
+  tampoco sirve: el código nuevo necesita `whatsapp_url` y `featured_product_id`. Relleno de la fila existente: un número de WhatsApp escrito en el panel pasa a su enlace `wa.me/<dígitos>`, si no el real;
   Facebook se sustituye solo si es `null` o el valor sembrado antes (`…/rosineldaec/`); Instagram solo si es `null`. El
-  token de concurrencia sube como en un guardado del panel. drizzle-kit pide elegir entre renombrar y crear la columna y
-  no corre sin TTY: se generó en dos pasos (añadir y luego quitar) y se fusionó en una sola migración y una instantánea;
-  `drizzle-kit generate` posterior confirma que no hay deriva.
+  token de concurrencia sube como en un guardado del panel; `whatsapp` conserva su valor. La migración la genera
+  drizzle-kit (solo `ADD`) con el `UPDATE` de relleno añadido a mano; `drizzle-kit generate` posterior confirma que no hay
+  deriva.
 - **Dónde aparecen** (todos con `target="_blank"`, `rel="noopener noreferrer"` y «(se abre en otra pestaña)» para lectores
   de pantalla): Facebook e Instagram en el **contacto** (cápsulas con icono) y en el **pie** (iconos blancos sobre marrón,
   en todas las páginas públicas); el botón de **WhatsApp** en la **cabecera** (en celular solo el icono, con nombre
@@ -995,7 +999,8 @@ correo ni TikTok, promociones demo marcadas, todos los productos con descripció
 (`site.test.ts`): la fila sembrada con enlaces y vídeo (archivos < 1 MB con su `content-type`), un enlace inválido da 422
 sin escribir (6 casos), el seed rellena una fila con huecos, el Facebook viejo y el vídeo moviendo el token y sin pisar
 lo editado, un Facebook del panel se conserva, promociones demo una sola vez, y la migración 0006 sobre datos (relleno,
-conversión del número, enlaces propios conservados, columna eliminada, no-op sin fila). E2E (`site.spec.ts`, escritorio
+conversión del número, enlaces propios conservados, `whatsapp` conservada con su valor y escribible como lo hace v1.0.0,
+no-op sin fila); ni la siembra ni un guardado del panel escriben `whatsapp`. E2E (`site.spec.ts`, escritorio
 y Pixel 7): enlaces reales con `target`/`rel` en cabecera, contacto y pie; vídeo visible, cargado, ≤ 720p, silenciado,
 reproduciéndose y pausable; con movimiento reducido no arranca; un Facebook editado en el panel aparece en el contacto y
 en el pie de `/` y `/carta`, y uno en `fb.com` se rechaza en el formulario sin guardarse; axe y sin scroll horizontal
@@ -1009,10 +1014,11 @@ siguen en `responsive.spec.ts` y en las pruebas del sitio.
 - `tests/unit/site.test.ts`: `SHOP_INFO_SEED` con enlaces reales y `about` demo; JSON-LD con la descripción demo y dos
   `sameAs`; se retira la prueba de `whatsappHref`, que ya no existe.
 - `tests/integration/site.test.ts`: «no se siembran promociones» pasa a «se siembran las demo una vez»; `shopBody`
-  excluye las columnas de vídeo; la autorización de `PATCH /promotions/:id` toma la promoción por título (ya no es la
+  excluye las columnas de vídeo y la obsoleta `whatsapp`; la autorización de `PATCH /promotions/:id` toma la promoción por título (ya no es la
   primera fila); las pruebas que cuentan promociones vigentes borran antes las demo.
 - `tests/integration/seed.test.ts`: el resultado del seed trae `shopInfoFilled`, `descriptionsFilled` y
   `promotionsCreated`.
 
-**Producción.** No se despliega en esta fase. Al desplegar, `pnpm db:migrate:prod` aplica 0006 (enlaces reales) y
-`pnpm seed:prod` sube el vídeo al Blob propio y rellena textos, descripciones y promociones demo.
+**Producción.** No se despliega en esta fase. Al desplegar, `pnpm db:migrate:prod` aplica 0006 (enlaces reales; v1.0.0
+sigue funcionando sobre la tabla migrada) y `pnpm seed:prod` sube el vídeo al Blob propio y rellena textos, descripciones
+y promociones demo. **Pendiente tras el release v1.1.0 (contract):** una migración que borre `shop_info.whatsapp` y su campo del esquema.

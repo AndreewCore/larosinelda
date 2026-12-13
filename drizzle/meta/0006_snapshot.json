@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "91f33f86-fc4d-4f46-af20-543411416fcd",
+  "id": "d5e8ce1c-6ab2-4e05-8599-0b7a343c4132",
   "prevId": "9e6d1d07-7508-47cd-81df-745eb08cd6d5",
   "tables": {
     "login_failures": {
@@ -480,6 +480,13 @@
         },
         "whatsapp_url": {
           "name": "whatsapp_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "whatsapp": {
+          "name": "whatsapp",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

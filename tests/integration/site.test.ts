@@ -79,8 +79,8 @@ async function call(handler: Handler, { as = "admin", method = "GET", body, id }
 
 const site = () => state.app!.site.publicSite();
 const shopRow = async () => (await t.db.select().from(shopInfo))[0];
-/** Columns the PUT body never carries: the key, the audit pair and the seeded video (D-037). */
-const NOT_IN_FORM = ["id", "updatedAt", "updatedBy", "videoMp4Url", "videoWebmUrl", "videoPosterUrl"];
+/** Columns the PUT body never carries: the key, the audit pair, the seeded video and the obsolete `whatsapp` (D-037). */
+const NOT_IN_FORM = ["id", "updatedAt", "updatedBy", "videoMp4Url", "videoWebmUrl", "videoPosterUrl", "whatsapp"];
 /** The full PUT body for the current row, with `patch` applied. */
 async function shopBody(patch: Record<string, unknown> = {}) {
   const row = await shopRow();
@@ -96,8 +96,8 @@ const FAKE = "https://images.fake.test/";
 
 describe("seed of shop_info (D-031, D-037)", () => {
   it("creates the row with the real data and links, the demo «about», the Copa Frisky photo and that product on the hero, and the video", async () => {
-    const { id, updatedAt, updatedBy, heroImageUrl, featuredProductId, videoMp4Url, videoWebmUrl, videoPosterUrl, ...fields } = await shopRow();
-    expect({ id, updatedBy }).toEqual({ id: 1, updatedBy: null });
+    const { id, updatedAt, updatedBy, heroImageUrl, featuredProductId, videoMp4Url, videoWebmUrl, videoPosterUrl, whatsapp, ...fields } = await shopRow();
+    expect({ id, updatedBy, whatsapp }).toEqual({ id: 1, updatedBy: null, whatsapp: null }); // the obsolete column is never written
     expect(updatedAt).toBeGreaterThan(0);
     expect(fields).toEqual(SHOP_INFO_SEED);
     expect(fields).toMatchObject(SHOP_LINKS);
@@ -255,6 +255,7 @@ describe("shop information (M8)", () => {
     const { shop, video } = await site();
     expect(shop).toMatchObject({ tagline: "Nueva frase", phone: null, ...links });
     expect(video).not.toBeNull(); // a form save leaves the seeded video alone
+    expect((await shopRow()).whatsapp).toBeNull(); // and never writes the obsolete number column
     const row = await shopRow();
     expect(row.updatedBy).not.toBeNull();
   });
@@ -506,7 +507,7 @@ describe("migration 0006_shop_info_links_video on a database with data (D-037)",
   }
   const row = async (client: ReturnType<typeof createClient>) => ({ ...(await client.execute("SELECT * FROM shop_info")).rows[0] });
 
-  it("fills the real links on the seeded row, moves the token, adds empty video columns and drops the number column", async () => {
+  it("fills the real links on the seeded row, moves the token, adds empty video columns and keeps the obsolete number column", async () => {
     const { client, run } = await upTo0005();
     try {
       await client.execute({ sql: "INSERT INTO shop_info (id, name, phone, facebook_url, updated_at) VALUES (1, 'La Rosinelda', '(06) 264-0108', ?, 1000)", args: [LEGACY_FACEBOOK_URL] });
@@ -522,7 +523,8 @@ describe("migration 0006_shop_info_links_video on a database with data (D-037)",
         video_webm_url: null,
         video_poster_url: null,
       });
-      expect(after).not.toHaveProperty("whatsapp");
+      // Additive only (D-037): v1.0.0 still reads and writes `whatsapp` until the deploy.
+      expect(after).toHaveProperty("whatsapp", null);
       expect(Number(after.updated_at)).toBeGreaterThan(1000);
     } finally {
       client.close();
@@ -537,6 +539,7 @@ describe("migration 0006_shop_info_links_video on a database with data (D-037)",
       );
       await run();
       expect(await row(client)).toMatchObject({
+        whatsapp: "+593 (99) 123-4567", // left as v1.0.0 wrote it
         whatsapp_url: "https://wa.me/593991234567",
         facebook_url: "https://www.facebook.com/propia",
         instagram_url: "https://www.instagram.com/propia",
@@ -546,14 +549,17 @@ describe("migration 0006_shop_info_links_video on a database with data (D-037)",
     }
   });
 
-  it("is a no-op on data in a fresh database (no row yet: the seed creates it)", async () => {
+  it("is a no-op on data in a fresh database (no row yet: the seed creates it) and only adds columns", async () => {
     const { client, run } = await upTo0005();
     try {
       await run();
       expect((await client.execute("SELECT count(*) AS n FROM shop_info")).rows[0].n).toBe(0);
       const columns = (await client.execute("PRAGMA table_info(shop_info)")).rows.map((r) => r.name);
       expect(columns).toEqual(expect.arrayContaining(["whatsapp_url", "video_mp4_url", "video_webm_url", "video_poster_url"]));
-      expect(columns).not.toContain("whatsapp");
+      expect(columns).toContain("whatsapp"); // obsolete, dropped after the release
+      // The released app (v1.0.0) keeps working on the migrated table: its write of the number column succeeds.
+      await client.execute("INSERT INTO shop_info (id, name, whatsapp) VALUES (1, 'La Rosinelda', '0992579079')");
+      expect((await client.execute("SELECT whatsapp FROM shop_info")).rows[0].whatsapp).toBe("0992579079");
     } finally {
       client.close();
     }

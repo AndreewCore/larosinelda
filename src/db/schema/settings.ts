@@ -35,6 +35,13 @@ export const shopInfo = sqliteTable(
     phone: text("phone"),
     /** https://wa.me/… chat link (D-037); replaced the bare number column in 0006. */
     whatsappUrl: text("whatsapp_url"),
+    /**
+     * OBSOLETE, unused since D-037: the bare WhatsApp number of v1.0.0,
+     * replaced by whatsapp_url. Expand/contract: kept, never read or written,
+     * so v1.0.0 still works between `db:migrate:prod` and the deploy; dropped
+     * in a migration after the v1.1.0 release.
+     */
+    whatsapp: text("whatsapp"),
     email: text("email"),
     openingHours: text("opening_hours"),
     instagramUrl: text("instagram_url"),
