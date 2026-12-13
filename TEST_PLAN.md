@@ -410,6 +410,19 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
     el escenario mide menos de un tercio de la pantalla y queda a ≤ 16 px de los pasos.
 - Pruebas existentes modificadas: ninguna (D-040).
 
+## Fase 11.3 (distribución de colores, D-041)
+- Unitaria (`brand-contrast.test.ts`): `--band-yellow` (amarillo 45 %), `--band-sky` (celeste 35 %) y `--hero-veil`
+  (marrón 75 % con `transparent`) son mezclas de tokens; `:root` sin funciones de color literales; marrón y marrón claro
+  sobre las dos bandas, rojo de puntero sobre celeste, blanco y amarillo sobre el pie marrón, marrón sobre los botones
+  amarillo y blanco del pie, texto de las tarjetas sobre blanco y bordes marrones ≥ 3:1; el velo, sobre blanco puro
+  (peor caso), deja el texto blanco en 5,12:1 (al 70 % fallaría).
+- E2E nuevo (`home.spec.ts`, escritorio y Pixel 7): cabecera blanca a todo el ancho con borde marrón de 3 px y pie
+  marrón con texto blanco y antetítulo amarillo en `/` y `/carta`; velo marrón con alfa 0,75; constructor sin fondo
+  propio; promociones sobre amarillo diluido con tarjetas blancas y sombra marrón; teaser sobre celeste diluido con
+  tarjetas blancas y sombra roja, pegado al pie.
+- axe limpio (con `color-contrast`) en `/`, `/carta` y `/#arma-tu-helado` (`responsive.spec.ts`).
+- Pruebas existentes modificadas: ninguna (D-041).
+
 ## E2E críticos
 1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).
 2. Venta completa en efectivo → factura → stock descontado → panel actualizado.
@@ -552,3 +565,8 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-13 | 11.2 | `pnpm test:int` | ✅ 365/365 (18 archivos) |
 | 2026-12-13 | 11.2 | `pnpm build` | ✅ exit 0 |
 | 2026-12-13 | 11.2 | `pnpm e2e` (`E2E_PORT=3200`, con build) | ✅ 146/146 + 6 omitidas (nuevo: navigation.spec, 8 pruebas en escritorio y Pixel 7). La primera ejecución de `navigation.spec` falló 3 pruebas por la propia prueba: el router deja en el DOM la página oculta (localizadores filtrados por visibles) y el texto de una sola bola está en singular. Antes de corregir, un diagnóstico con Playwright reprodujo las cuatro causas de D-040. Capturas a 1440, 1024 y Pixel 7 revisadas |
+| 2026-12-13 | 11.3 | `pnpm lint` / `pnpm typecheck` | ✅ exit 0 / exit 0 |
+| 2026-12-13 | 11.3 | `pnpm test` | ✅ 786/786 (29 archivos; ampliado: brand-contrast con bandas, pie y velo) |
+| 2026-12-13 | 11.3 | `pnpm test:int` | ✅ 365/365 (18 archivos) |
+| 2026-12-13 | 11.3 | `pnpm build` | ✅ exit 0 |
+| 2026-12-13 | 11.3 | `pnpm e2e` (`E2E_PORT=3201`, con build) | ✅ 148/148 + 6 omitidas (nueva: colores de la propuesta B en `home.spec`, escritorio y Pixel 7; axe y navigation.spec sin cambios). La primera ejecución falló solo la prueba nueva, por la propia prueba: `site-band` aparece dos veces mientras llega en streaming (el fallback vacío) y Tailwind antepone capas de anillo transparentes al `box-shadow`. Puerto 3201 porque el 3200 lo ocupaba un `pnpm start` huérfano de una ejecución anterior. Capturas a 1440, 1024 y Pixel 7 de `/`, `/carta` y el pie revisadas |

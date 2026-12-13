@@ -37,8 +37,8 @@ export function HomeHero({ shop, video }: { shop: ShopInfo; video: SiteVideo | n
       ) : shop.heroImageUrl ? (
         <Image src={shop.heroImageUrl} alt="" fill preload fetchPriority="high" sizes="100vw" unoptimized className="-z-20 object-cover" />
       ) : null}
-      {/* 75 % brown over any frame keeps white text above 4.5:1 (D-018 tokens only). */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-brand-brown/75" />
+      {/* --hero-veil, 75 % brown: over a pure white frame white text still has 5.12:1 (D-041). */}
+      <div aria-hidden data-testid="hero-veil" className="pointer-events-none absolute inset-0 -z-10 bg-hero-veil" />
       <div className={cn(containerClass, "relative flex flex-col items-center gap-6 py-20 text-center text-brand-white sm:py-24")}>
         {shop.tagline ? <p className={eyebrowClass}>{shop.tagline}</p> : null}
         <h1 id="site-title" className="text-6xl leading-[1.05] tracking-tight sm:text-8xl">
@@ -65,11 +65,12 @@ export function HomeHero({ shop, video }: { shop: ShopInfo; video: SiteVideo | n
  * the promotion's picture or a matching photo of the client's
  * (`promotionPictures`). With none live, the featured product with its
  * price; with no featured product either, a line and the way to the menu.
- * Always present, so the header's link has a target.
+ * Always present, so the header's link has a target. On the diluted yellow
+ * band (the builder's brown rule above, its own below), white cards with brown shadows (D-041).
  */
 export function PromotionsSection({ promotions, pictures, featured }: { promotions: PublicPromotion[]; pictures: (string | null)[]; featured: FeaturedProduct | null }) {
   return (
-    <section id="promociones" aria-labelledby="promociones-title" className="scroll-mt-4 border-b-3 border-brand-brown bg-brand-beige text-brand-brown">
+    <section id="promociones" aria-labelledby="promociones-title" className="scroll-mt-4 border-b-3 border-brand-brown bg-band-yellow text-brand-brown">
       <div className={cn(containerClass, "pt-10 pb-16 sm:pt-14 sm:pb-20")}>
         <p className={eyebrowClass}>Hoy en la casa</p>
         <h2 id="promociones-title" className="mt-1 mb-7 text-4xl font-light tracking-tight sm:text-6xl">
@@ -78,7 +79,7 @@ export function PromotionsSection({ promotions, pictures, featured }: { promotio
         {promotions.length > 0 ? (
           <ul className="grid gap-7 md:grid-cols-2">
             {promotions.map((p, i) => (
-              <li key={p.id} data-testid="site-promotion" data-promotion={p.title} className={cn(cardClass, i % 2 ? shadow.red : shadow.brown, "flex min-w-0 flex-col overflow-hidden rounded-[36px] bg-brand-white")}>
+              <li key={p.id} data-testid="site-promotion" data-promotion={p.title} className={cn(cardClass, shadow.brown, "flex min-w-0 flex-col overflow-hidden rounded-[36px] bg-brand-white")}>
                 {pictures[i] ? (
                   <div className="relative aspect-[16/10] border-b-3 border-brand-brown">
                     <Image src={pictures[i]!} alt={p.title} fill sizes="(max-width: 768px) 100vw, 640px" unoptimized className="object-cover" />
@@ -110,7 +111,7 @@ export function PromotionsSection({ promotions, pictures, featured }: { promotio
 /** The product chosen in the panel, with its photo and catalogue price, when no promotion is live. */
 function FeaturedCard({ product }: { product: FeaturedProduct }) {
   return (
-    <figure data-testid="featured-product" data-product={product.name} className={cn(cardClass, shadow.redLarge, "m-0 grid overflow-hidden rounded-[36px] bg-brand-white md:grid-cols-2")}>
+    <figure data-testid="featured-product" data-product={product.name} className={cn(cardClass, shadow.brownLarge, "m-0 grid overflow-hidden rounded-[36px] bg-brand-white md:grid-cols-2")}>
       <ProductImage src={product.imageUrl} alt={product.name} className="aspect-[4/3] border-brand-brown max-md:border-b-3 md:aspect-auto md:min-h-80 md:border-r-3" sizes="(max-width: 768px) 100vw, 640px" />
       <figcaption className="flex flex-col items-start justify-center gap-4 p-7 sm:p-9">
         <span className={eyebrowClass}>{product.categoryName}</span>
@@ -129,41 +130,44 @@ function FeaturedCard({ product }: { product: FeaturedProduct }) {
 
 /**
  * «La carta en cuatro bocados»: a few products with a photo and the way to
- * the full menu. The featured product, when it is not shown in the
+ * the full menu, on the diluted sky band with white cards and red shadows
+ * (D-041). The featured product, when it is not shown in the
  * promotions, comes first (`featuredId`).
  */
 export function MenuTeaser({ products, featuredId }: { products: FeaturedProduct[]; featuredId: number | null }) {
   if (products.length === 0) return null;
   return (
-    <section aria-labelledby="teaser-title" className={cn(containerClass, "py-16 sm:py-20")}>
-      <div className="mb-7 flex flex-wrap items-baseline justify-between gap-4">
-        <h2 id="teaser-title" className="text-4xl font-light tracking-tight sm:text-6xl">
-          La carta <b className="font-extrabold">{products.length === 4 ? "en cuatro bocados" : "en bocados"}</b>
-        </h2>
-        <Link href="/carta" className="inline-flex items-center gap-2 rounded-md text-lg font-extrabold underline-offset-4 outline-none hover:text-brand-red hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
-          Ver la carta completa {arrow}
-        </Link>
+    <section aria-labelledby="teaser-title" data-testid="menu-teaser" className="bg-band-sky">
+      <div className={cn(containerClass, "py-16 sm:py-20")}>
+        <div className="mb-7 flex flex-wrap items-baseline justify-between gap-4">
+          <h2 id="teaser-title" className="text-4xl font-light tracking-tight sm:text-6xl">
+            La carta <b className="font-extrabold">{products.length === 4 ? "en cuatro bocados" : "en bocados"}</b>
+          </h2>
+          <Link href="/carta" className="inline-flex items-center gap-2 rounded-md text-lg font-extrabold underline-offset-4 outline-none hover:text-brand-red hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
+            Ver la carta completa {arrow}
+          </Link>
+        </div>
+        <ul className="grid gap-7 sm:grid-cols-2 lg:grid-cols-4">
+          {products.map((p) => (
+            <li
+              key={p.id}
+              data-testid="home-product"
+              data-product={p.name}
+              data-featured={p.id === featuredId ? "true" : undefined}
+              className={cn(cardClass, shadow.red, "flex min-w-0 flex-col gap-2.5 bg-brand-white p-3 pb-5")}
+            >
+              <ProductImage src={p.imageUrl} alt={p.name} className="aspect-square rounded-[22px] border-3 border-brand-brown" sizes="(max-width: 640px) 100vw, 320px" />
+              <span className={cn(eyebrowClass, "px-1.5 text-brand-brown-light")}>{p.categoryName}</span>
+              <div className="flex items-center justify-between gap-2 px-1.5">
+                <h3 className="min-w-0 text-xl font-extrabold">{p.name}</h3>
+                <span data-testid="home-price" className={pricePillClass}>
+                  {price(p.priceCents)}
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
       </div>
-      <ul className="grid gap-7 sm:grid-cols-2 lg:grid-cols-4">
-        {products.map((p, i) => (
-          <li
-            key={p.id}
-            data-testid="home-product"
-            data-product={p.name}
-            data-featured={p.id === featuredId ? "true" : undefined}
-            className={cn(cardClass, i % 2 ? shadow.red : shadow.brown, "flex min-w-0 flex-col gap-2.5 bg-brand-white p-3 pb-5")}
-          >
-            <ProductImage src={p.imageUrl} alt={p.name} className="aspect-square rounded-[22px] border-3 border-brand-brown" sizes="(max-width: 640px) 100vw, 320px" />
-            <span className={cn(eyebrowClass, "px-1.5 text-brand-brown-light")}>{p.categoryName}</span>
-            <div className="flex items-center justify-between gap-2 px-1.5">
-              <h3 className="min-w-0 text-xl font-extrabold">{p.name}</h3>
-              <span data-testid="home-price" className={pricePillClass}>
-                {price(p.priceCents)}
-              </span>
-            </div>
-          </li>
-        ))}
-      </ul>
     </section>
   );
 }
