@@ -435,6 +435,10 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
   - el cajón a 768 y en Pixel 7: Esc y clic fuera cierran, el foco vuelve al ☰ y la página no salta. Al seguir un
     enlace, se llega a la sección con el foco en el ☰;
   - axe limpio con la barra desplegada, plegada y el cajón abierto.
+- Cajero en `/admin` (revisión): ningún enlace a `/admin/*` en la barra ni en el cajón (1440, 1280, 1024, 768 y Pixel 7,
+  con el cajón abierto); el administrador sigue viendo las 8 secciones. Unitaria: `adminNavFor` según `can()`.
+- `home.spec.ts` (colores de D-041) estabilizada: un único elemento visible antes de medir y la distancia del teaser al
+  pie con `expect.poll` (D-042); 20/20 con `--repeat-each=10`.
 - Pruebas existentes modificadas: `auth.spec.ts` y `catalog.spec.ts`, cuyos localizadores de `user-name` y `user-role`
   pasan a filtrar los visibles, igual que el logo de `auth.spec.ts` (motivo en D-042).
 

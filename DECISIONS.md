@@ -1662,6 +1662,27 @@ tooltip de Radix a la derecha, al pasar el puntero o con el foco de teclado. El 
 Al pie, plegada, las iniciales sustituyen al nombre, que sigue disponible para los lectores de pantalla, y «Salir» queda
 solo con su icono.
 
+**El cajero no ve el panel (corrección de la revisión).** Un cajero que abría `/admin` a mano veía, junto a «Acceso
+denegado», las 8 secciones del panel en la barra. Ya pasaba con la cabecera vieja, pero con la barra lateral se notaba
+mucho más, y contradecía D-036. No era un agujero de seguridad, porque cada página valida con el DAL.
+- El marco de `/admin` usa ahora `adminNavFor(role)` (`nav-items.ts`): `ADMIN_NAV` si `can(role, "admin.access")` y, si
+  no, `posNavFor(role)`, que da al cajero «Caja» y «Facturas». Decide la política, nunca una comparación de rol
+  (D-020).
+- La navegación se resuelve en la parte que ya lee la sesión (`RoleNav`, dentro de su `Suspense`). El fallback
+  prerenderizado del panel queda vacío (`nav={[]}`), así que ningún enlace del panel parpadea antes de leer la sesión.
+- El logo y el nombre del área enlazan a la primera sección del rol (`HomeLink`): `/admin` para el administrador y
+  `/pos` para el cajero. Hasta leer la sesión, el logo se muestra sin enlace.
+- `StaffShell` recibe `home` explícito en lugar de deducirlo de `nav[0]`.
+- Unitaria (`staff-nav.test.ts`): `adminNavFor` da las 8 secciones al administrador y al cajero ningún enlace a
+  `/admin`, para cada rol según `can()`.
+- E2E (`staff-sidebar.spec.ts`):
+  - a 1440, 1280, 1024 y 768 px, el cajero en `/admin` ve «Acceso denegado» con solo «Caja» y «Facturas», y no queda en
+    el DOM ningún `a[href^="/admin"]` (ni en la barra, ni en la barra superior, ni en un fallback);
+  - en Pixel 7 pasa lo mismo con el cajón abierto;
+  - el administrador sigue viendo las 8 secciones en `/admin/inventario`, en escritorio y en Pixel 7;
+  - como el fallback del panel ya no trae enlaces, el lector de etiquetas de la prueba espera al primer enlace que llega
+    por streaming.
+
 **Colores.** La barra usa los tokens `--sidebar-*` que ya existían, derivados de `--brand-*`, y ya cubiertos por
 `brand-contrast.test.ts`:
 - fondo marrón y texto blanco (10,47:1);
@@ -1694,5 +1715,15 @@ El logo va sobre una pastilla blanca. No hay colores nuevos.
   `.filter({ visible: true }).first()`. **Motivo:** en el marco hay ahora dos logos, el de la barra lateral y el de la
   barra superior. En Pixel 7, el primero del DOM es el de la barra lateral, oculta, y la prueba fallaba en el celular. Se
   sigue exigiendo un logo visible.
+- `home.spec.ts`, la prueba de colores de D-041 (estabilizada, petición de la revisión). **Motivo:** falló de forma
+  intermitente con `boundingBox()` nulo en `menu-teaser` o `contentinfo`. Mientras la página llega por streaming, o
+  cuando el router oculta la página que se deja, hay en el DOM una segunda copia oculta, y el localizador tomaba esa.
+  Además, la distancia entre el teaser y el pie se medía antes de que la maquetación se asentara (7,5 px en una
+  ejecución).
+  - La cabecera, el pie y el teaser pasan por un `onlyVisible()`: `.filter({ visible: true })`, `toHaveCount(1)` y
+    `toBeVisible()` antes de medir.
+  - La distancia del teaser al pie se mide con `expect.poll`, con la misma cota de 1 px.
+  - No se relaja ninguna aserción de color ni de posición. Con `--repeat-each=10` pasa 20 de 20 (escritorio y Pixel 7);
+    antes fallaba 8 de 8 contra la misma base.
 - `pos-nav.spec.ts`, `vibe.spec.ts`, `navigation.spec.ts`, `responsive.spec.ts` y `e2e/support/nav.ts` pasan sin
   cambios. El ☰ sigue siendo `nav-drawer-trigger`, y los enlaces siguen en una navegación «Secciones».

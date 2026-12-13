@@ -30,3 +30,13 @@ const PANEL_LINK: NavItem = { href: "/admin", label: "Panel", icon: "panel" };
 export function posNavFor(role: Role): readonly NavItem[] {
   return can(role, "admin.access") ? [...POS_NAV, PANEL_LINK] : POS_NAV;
 }
+
+/**
+ * Panel navigation for `role`. Whoever may not enter the panel never sees its
+ * sections, even on an /admin page opened by hand (it shows «Acceso denegado»):
+ * they get the till's links instead (D-042). The decision is the policy's, as
+ * in posNavFor (D-020, D-036).
+ */
+export function adminNavFor(role: Role): readonly NavItem[] {
+  return can(role, "admin.access") ? ADMIN_NAV : posNavFor(role);
+}

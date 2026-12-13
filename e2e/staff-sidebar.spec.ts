@@ -81,12 +81,15 @@ async function sectionLabels(page: Page): Promise<string[]> {
   const trigger = drawerTrigger(page);
   if (await trigger.isVisible()) {
     await trigger.click();
+    await expect(page.getByTestId("nav-drawer").getByRole("link").first()).toBeVisible();
     const labels = await page.getByTestId("nav-drawer").getByRole("link").allInnerTexts();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("nav-drawer")).toBeHidden();
     return labels.map((l) => l.trim());
   }
   const links = page.getByTestId("staff-sidebar-nav").getByRole("link");
+  // The panel's fallback has no links until the session is read (D-042): wait for the streamed ones.
+  await expect(links.first()).toBeVisible();
   for (const link of await links.all()) await expect(link).toBeVisible();
   return (await links.allInnerTexts()).map((l) => l.trim());
 }
@@ -255,3 +258,44 @@ test.describe("drawer", () => {
     await visitSections(page, TILL_SECTIONS.cashier, "/pos");
   });
 });
+
+// The panel's frame shows its sections only to whoever may enter it (D-036, D-042): a cashier
+// who opens /admin by hand gets «Acceso denegado» and the till's links, never a link to /admin/*.
+for (const width of [1440, 1280, 1024, 768]) {
+  test(`at ${width} px a cashier on /admin sees no panel section; the administrator sees the 8`, async ({ page, isMobile }) => {
+    test.skip(isMobile, "fixed widths run in the desktop project");
+    await page.setViewportSize({ width, height: 900 });
+    await login(page, "cashier");
+    await page.goto("/admin");
+    await expect(page.getByRole("heading", { level: 1, name: "Acceso denegado" })).toBeVisible();
+    expect(await sectionLabels(page)).toEqual(TILL_SECTIONS.cashier.map(([n]) => n));
+    await expectNoPanelLinks(page);
+  });
+}
+
+test("on a phone a cashier on /admin finds no panel section in the drawer", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Pixel 7");
+  await login(page, "cashier");
+  await page.goto("/admin");
+  await expect(page.getByRole("heading", { level: 1, name: "Acceso denegado" })).toBeVisible();
+  await staffNavSettled(page);
+  await drawerTrigger(page).click();
+  const drawer = page.getByTestId("nav-drawer");
+  await expect(drawer).toBeVisible();
+  expect((await drawer.getByRole("link").allInnerTexts()).map((l) => l.trim())).toEqual(TILL_SECTIONS.cashier.map(([n]) => n));
+  await expect(drawer.locator('a[href^="/admin"]')).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expectNoPanelLinks(page);
+});
+
+test("the administrator still sees the 8 panel sections on /admin, on desktop and phone", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("/admin/inventario");
+  expect(await sectionLabels(page)).toEqual(PANEL_SECTIONS.map(([n]) => n));
+});
+
+/** No link to the panel anywhere in the DOM: not in the sidebar, the top bar or a fallback. */
+async function expectNoPanelLinks(page: Page) {
+  await staffNavSettled(page);
+  await expect(page.locator('a[href="/admin"], a[href^="/admin/"]')).toHaveCount(0);
+}
