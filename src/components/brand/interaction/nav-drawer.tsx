@@ -2,7 +2,7 @@
 
 import { Menu, X } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 type NavDrawerProps = {
@@ -23,15 +23,32 @@ type NavDrawerProps = {
  */
 export function NavDrawer({ title, triggerClassName, children }: NavDrawerProps) {
   const [open, setOpen] = useState(false);
+  const followed = useRef(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   /** Closes the panel when a link inside it is followed. */
   function closeOnLink(event: MouseEvent<HTMLDivElement>) {
-    if ((event.target as Element).closest("a[href]")) setOpen(false);
+    if (!(event.target as Element).closest("a[href]")) return;
+    followed.current = true;
+    setOpen(false);
+  }
+
+  /**
+   * After a link, the focus still goes back to the button, but without
+   * scrolling to it: Radix's own focus scrolled the page back to the top and
+   * undid the jump to /#arma-tu-helado (D-040).
+   */
+  function returnFocus(event: Event) {
+    if (!followed.current) return;
+    followed.current = false;
+    event.preventDefault();
+    triggerRef.current?.focus({ preventScroll: true });
   }
 
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger
+        ref={triggerRef}
         className={cn(
           "inline-flex size-11 items-center justify-center rounded-full text-brand-brown outline-none hover:bg-muted",
           "focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -53,6 +70,7 @@ export function NavDrawer({ title, triggerClassName, children }: NavDrawerProps)
         <Dialog.Content
           aria-describedby={undefined}
           onClick={closeOnLink}
+          onCloseAutoFocus={returnFocus}
           data-testid="nav-drawer"
           className={cn(
             "fixed inset-y-0 right-0 z-50 flex w-[min(20rem,85vw)] flex-col bg-background shadow-xl outline-none",

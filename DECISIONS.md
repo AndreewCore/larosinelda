@@ -1461,3 +1461,87 @@ líneas y descompensaba la cabecera. Ahora lleva `whitespace-nowrap` y, entre lg
 texto `base` y sin flecha. Las columnas laterales de la rejilla pasan a `minmax(0,1fr)`, así que nada en ellas desplaza
 la cápsula del centro. `home.spec.ts` comprueba, a 1024 y 1280, que el texto del CTA es una sola línea
 (`getClientRects().length === 1`), que no se solapa con la cápsula y que esta sigue centrada a ±2 px.
+
+## D-040 · Correcciones del sitio: navegación por anclas, cápsulas de título, bolas sin «Incluida» y constructor compacto (fase 11.2) (2026-12-13)
+**Contexto.** Tras ver la v1.3.0, el participante pidió cuatro correcciones del sitio público. La distribución de
+colores de las secciones queda para la fase siguiente; aquí no cambia ningún color.
+
+### 1 · Navegación de la cabecera
+**Causas encontradas** (reproducidas con Playwright en un servidor de producción, siguiendo `scrollY` y la posición de la
+sección cada 250 ms durante 2 s):
+- **«Inicio» bajaba solo hasta el constructor.** Con `cacheComponents`, el router guarda la página que se deja dentro de
+  un `<Activity>` oculto. Al volver a ella, React vuelve a ejecutar sus efectos. El efecto del constructor que da el foco
+  al título del paso (`moved`) tenía la marca puesta desde que el visitante avanzó un paso. Al volver, el título recibía
+  el foco y el navegador desplazaba la página hasta él, con el margen de celular (`25svh + 6rem`). Por eso «ni siquiera
+  llegaba del todo». Ahora la marca se borra en cuanto se usa.
+- **Los enlaces con ancla desde `/carta` no llegaban.** `#promociones` se quedaba arriba (la sección llega en streaming
+  después del salto del router) y `#contacto` se quedaba a medio camino (el pie crece cuando llegan sus datos).
+  `ScrollToHash` solo cubría `#arma-tu-helado` y solo actuaba al montar.
+- **En el menú lateral, ningún ancla llegaba desde `/`.** Al cerrarse, Radix devuelve el foco al botón del menú, y ese
+  `focus()` desplazaba la página de vuelta arriba.
+- En un navegador real, el cambio a Myriad (`font-display: swap`) y las imágenes mueven el diseño después del salto; en
+  headless Myriad no siempre carga (D-018), así que el e2e no lo reproduce, pero el mismo mecanismo lo cubre.
+
+**Corrección:**
+- `ScrollToHash` (`scroll-to-hash.tsx`) pasa a la cabecera de cada página pública y cubre cualquier ancla. Actúa al
+  montar (carga directa, llegada desde `/carta` o página mostrada de nuevo desde la caché del router), al pulsar un
+  enlace con ancla de la misma página (después del router) y con `popstate` o `hashchange`.
+- Mantiene el borde superior de la sección en su `scroll-margin-top` durante 4 s, cuadro a cuadro y siempre de forma
+  instantánea. Así corrige el streaming, el cambio de fuente y las imágenes. Para en cuanto el visitante desplaza la
+  página (rueda, toque, tecla o puntero) o cuando el ancla cambia. Una sección que no puede subir tanto (el contacto del
+  pie) se queda con la página al final.
+- Los enlaces sin ancla («Inicio») los resuelve el router, que va arriba.
+- `NavDrawer`: al seguir un enlace, el foco vuelve al botón con `preventScroll` (`onCloseAutoFocus`). El foco no cambia
+  para el teclado.
+- El constructor da el foco al título del paso solo una vez por cambio de paso.
+- El hero ya reservaba su alto: `min-h-[min(78svh,760px)]`, el vídeo en `absolute inset-0` y el esqueleto de carga con
+  el mismo alto. El e2e lo comprueba ahora.
+- **«Justo bajo la cabecera».** La cabecera no es fija (D-039), así que la sección queda en su margen de desplazamiento
+  (`scroll-mt-4`, 16 px) y la tolerancia es de ±8 px. `#contacto` está al final de la página y no puede subir hasta
+  ahí: el e2e acepta la página al final con la sección entera en pantalla.
+
+### 2 · Un solo título con cápsula
+- `PillTitle` (`pill-title.tsx`) es el único título con cápsula: lo usan el nombre del hero (`pill-name`), «Arma tu
+  helado» (`pill-builder`) y «La carta» (`pill-carta`). Las palabras finas comparten la línea base con la palabra de la
+  cápsula, como el `PillName` de D-039, que se elimina.
+- **El relleno se calcula con la tinta de la palabra,** no con la caja de línea de la fuente:
+  - la tinta se mide con las métricas del canvas (`actualBoundingBox*`) en la fuente de la cápsula, con su
+    `letter-spacing`;
+  - la línea base, con una sonda de tamaño cero;
+  - con eso se ajusta el relleno de cada lado para que la tinta quede centrada, con al menos 0,16 em arriba y abajo y
+    0,42 em a los lados.
+- Así queda centrada con Myriad y con Open Sans, cuyas cajas de línea difieren. Un relleno fijo solo valía para una
+  fuente y una palabra (en headless se ve Open Sans, D-018).
+- Se vuelve a medir cuando cambia la fuente o el tamaño (`ResizeObserver`, `document.fonts`). Antes del script, la
+  cápsula usa el relleno de D-039 (`pt-[0.2em] pb-[0.08em]`).
+- `h2` y `h1` conservan su nombre accesible («Arma tu helado», «La carta», «La Rosinelda»): un espacio separa las
+  palabras para los lectores de pantalla.
+
+### 3 · Bolas sin «Incluida»
+Las tarjetas de sabor no llevan etiqueta de precio (`unpriced` en lugar de `included`). El texto del paso ya dice que
+la base incluye sus bolas.
+
+### 4 · Constructor más compacto
+No cambian la geometría ni las máscaras de D-039.
+- Sección: `pt-6 pb-10 sm:pt-8 sm:pb-12` (antes `pt-10 pb-16 sm:pt-14 sm:pb-20`), título `text-4xl sm:text-5xl` y menos
+  margen bajo él.
+- Escenario en escritorio: `lg:h-[min(540px,calc(100svh-21rem))]` (antes `min(640px, 100svh-10rem)`). A 1440×900 caben
+  el escenario, el total, los pasos y el primer paso con su «Siguiente».
+- Celular: 12 px entre escenario y opciones (antes 24) y entre los pasos y la tarjeta del paso. El escenario sigue en
+  `25svh`.
+- Tarjetas de opción: imagen de `h-14` (antes `h-20`) o `h-11` en las bolas (antes `h-14`), `px-2 py-1.5` y `gap-1`.
+  La tarjeta del paso pasa de `p-5 sm:p-7` a `p-4 sm:p-5`, y su título de `text-3xl sm:text-4xl` a `text-2xl sm:text-3xl`.
+
+### Pruebas
+- E2E nuevo, `navigation.spec.ts` (escritorio y Pixel 7, 8 pruebas por proyecto):
+  - todos los enlaces de la cabecera y del menú lateral, desde `/` y desde `/carta`, medidos a 1,5 s y otra vez 1 s
+    después;
+  - carga directa de `/#promociones`, `/#arma-tu-helado` y `/#contacto`;
+  - la regresión de «Inicio» tras usar el constructor y visitar `/carta`;
+  - el alto del hero al cargar el vídeo;
+  - el centrado de las tres cápsulas a ±2 px a 1440, 1024 y Pixel 7;
+  - las bolas sin precio ni «Incluida»;
+  - el constructor compacto.
+- Los localizadores de la prueba filtran por visibles: el router mantiene oculta en el DOM la página que se dejó.
+- **Pruebas existentes modificadas: ninguna.** El test de `home.spec` que localiza la línea del nombre
+  (`h1 > span`) sigue valiendo con `PillTitle`.

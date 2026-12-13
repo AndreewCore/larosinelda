@@ -6,6 +6,7 @@ import { ProductImage } from "@/components/catalog/product-image";
 import { cn } from "@/lib/utils";
 import type { MenuSection } from "@/modules/site/domain/menu";
 import { Money } from "@/shared/money";
+import { PillTitle } from "./pill-title";
 import { cardClass, eyebrowClass, pricePillClass, shadow } from "./site-styles";
 
 /** Lower case without accents, so «cafe» finds «Café». */
@@ -46,8 +47,7 @@ export function CartaBrowser({ menu, aside }: { menu: MenuSection[]; aside?: Rea
           <div>
             <p className={eyebrowClass}>Precios sin IVA</p>
             <h1 className="mt-1.5 text-6xl leading-none font-light tracking-tight sm:text-8xl">
-              La{" "}
-              <span className="inline-block rounded-full border-3 border-brand-brown bg-brand-red px-5 pb-2 font-extrabold text-brand-white">carta</span>
+              <PillTitle lead="La" word="carta" testId="pill-carta" />
             </h1>
           </div>
           <div className="flex w-full flex-col gap-2 sm:w-80">

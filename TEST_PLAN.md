@@ -393,6 +393,23 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
   degradado en `/` y `/carta`, tarjetas blancas, nada en `/admin` ni `/pos`).
 - Pruebas existentes modificadas, con su motivo, en D-039.
 
+## Fase 11.2 (correcciones del sitio, D-040)
+- e2e nuevo (`navigation.spec.ts`, escritorio y Pixel 7):
+  - cada enlace de la cabecera (cápsula y botón rojo en escritorio, menú lateral en Pixel 7), desde `/` y desde
+    `/carta`: «Inicio» deja `scrollY = 0`; `#arma-tu-helado` y `#promociones` dejan el borde superior de la sección en
+    su margen de desplazamiento (±8 px); `#contacto`, que está en el pie y no puede subir tanto, deja la página al
+    final con la sección entera en pantalla. Se mide pasados 1,5 s y otra vez 1 s después (sin movimiento);
+  - carga directa de `/#promociones`, `/#arma-tu-helado` y `/#contacto`;
+  - regresión: tras avanzar un paso del constructor, ir a `/carta` y volver con «Inicio» deja la página arriba y el
+    título del paso sin foco;
+  - el hero reserva su alto: no cambia al cargar el vídeo;
+  - cada cápsula de título (`pill-name`, `pill-builder`, `pill-carta`) centra la tinta de su palabra a ±2 px en
+    vertical y horizontal, a 1440 y 1024 (escritorio) y en Pixel 7;
+  - las tarjetas de bola no llevan precio ni «Incluida»;
+  - constructor compacto: a 1440×900 el escenario, los pasos, el total y «Siguiente» caben sin desplazar; en Pixel 7
+    el escenario mide menos de un tercio de la pantalla y queda a ≤ 16 px de los pasos.
+- Pruebas existentes modificadas: ninguna (D-040).
+
 ## E2E críticos
 1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).
 2. Venta completa en efectivo → factura → stock descontado → panel actualizado.
@@ -530,3 +547,8 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-13 | 11.1 B+C | `pnpm e2e` (`E2E_PORT=3200`, con build) | ✅ 129/129 + 5 omitidas (nuevo: home.spec, 5 pruebas en escritorio y Pixel 7, con la cápsula omitida en Pixel 7 por diseño; adaptados: site y builder). Capturas a 1440, 1024 y Pixel 7 revisadas |
 | 2026-12-13 | 11.1 corrección CTA | `pnpm lint` / `pnpm typecheck` / `pnpm test` | ✅ exit 0 / exit 0 / 767/767 |
 | 2026-12-13 | 11.1 corrección CTA | e2e `home.spec` + `site.spec` (`E2E_PORT=3200`, con build) | ✅ 32/32 + 2 omitidas (nueva: CTA en una línea y sin solaparse con la cápsula a 1024 y 1280) |
+| 2026-12-13 | 11.2 | `pnpm lint` / `pnpm typecheck` | ✅ exit 0 / exit 0 |
+| 2026-12-13 | 11.2 | `pnpm test` | ✅ 769/769 (29 archivos) |
+| 2026-12-13 | 11.2 | `pnpm test:int` | ✅ 365/365 (18 archivos) |
+| 2026-12-13 | 11.2 | `pnpm build` | ✅ exit 0 |
+| 2026-12-13 | 11.2 | `pnpm e2e` (`E2E_PORT=3200`, con build) | ✅ 146/146 + 6 omitidas (nuevo: navigation.spec, 8 pruebas en escritorio y Pixel 7). La primera ejecución de `navigation.spec` falló 3 pruebas por la propia prueba: el router deja en el DOM la página oculta (localizadores filtrados por visibles) y el texto de una sola bola está en singular. Antes de corregir, un diagnóstico con Playwright reprodujo las cuatro causas de D-040. Capturas a 1440, 1024 y Pixel 7 revisadas |

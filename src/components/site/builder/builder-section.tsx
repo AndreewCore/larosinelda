@@ -3,7 +3,7 @@ import { ArrowRight } from "lucide-react";
 import type { BuilderMenu } from "@/modules/site/domain/ice-cream-builder";
 import { cn } from "@/lib/utils";
 import { cardClass, containerClass, eyebrowClass, pillButtonClass, shadow } from "../site-styles";
-import { ScrollToHash } from "../scroll-to-hash";
+import { PillTitle } from "../pill-title";
 import { IceCreamBuilder } from "./ice-cream-builder";
 
 /**
@@ -14,13 +14,11 @@ import { IceCreamBuilder } from "./ice-cream-builder";
 export function BuilderSection({ menu }: { menu: BuilderMenu | null }) {
   return (
     <section id="arma-tu-helado" aria-labelledby="builder-title" className="scroll-mt-4 border-b-3 border-brand-brown text-brand-brown">
-      <ScrollToHash id="arma-tu-helado" />
-      <div className={cn(containerClass, "pt-10 pb-16 sm:pt-14 sm:pb-20")}>
-        <div className="mb-8 flex flex-col gap-2">
+      <div className={cn(containerClass, "pt-6 pb-10 sm:pt-8 sm:pb-12")}>
+        <div className="mb-4 flex flex-col gap-1.5 lg:mb-5">
           <p className={eyebrowClass}>Paso a paso · Precios sin IVA</p>
-          <h2 id="builder-title" className="text-5xl leading-none font-light tracking-tight sm:text-6xl">
-            Arma tu{" "}
-            <span className="inline-block rounded-full border-3 border-brand-brown bg-brand-red px-5 pb-2 font-extrabold text-brand-white">helado</span>
+          <h2 id="builder-title" className="text-4xl leading-none font-light tracking-tight sm:text-5xl">
+            <PillTitle lead="Arma tu" word="helado" testId="pill-builder" />
           </h2>
         </div>
         {menu ? (
