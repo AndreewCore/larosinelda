@@ -173,10 +173,10 @@ test("the cashier gets 403 from the catalogue and settings APIs by direct fetch,
 for (const role of ["admin", "cashier"] as const) {
   test(`the header shows the ${role}'s name and role on every screen size`, async ({ page }) => {
     await login(page, role);
-    await expect(page.getByTestId("user-name")).toBeVisible();
-    await expect(page.getByTestId("user-name")).toHaveText(E2E_USERS[role].name);
-    await expect(page.getByTestId("user-role")).toBeVisible();
-    await expect(page.getByTestId("user-role")).toHaveText(role === "admin" ? "Administrador" : "Cajero");
+    await expect(page.getByTestId("user-name").filter({ visible: true })).toBeVisible();
+    await expect(page.getByTestId("user-name").filter({ visible: true })).toHaveText(E2E_USERS[role].name);
+    await expect(page.getByTestId("user-role").filter({ visible: true })).toBeVisible();
+    await expect(page.getByTestId("user-role").filter({ visible: true })).toHaveText(role === "admin" ? "Administrador" : "Cajero");
     await expect(page.getByRole("button", { name: "Salir" })).toBeVisible();
   });
 }

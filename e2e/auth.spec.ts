@@ -24,7 +24,7 @@ test("admin logs in, lands on /admin with the brand layout, and logs out", async
   await login(page, E2E_USERS.admin);
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("heading", { level: 1, name: "Panel de administración" })).toBeVisible();
-  await expect(page.getByTestId("user-name")).toHaveText(E2E_USERS.admin.name);
+  await expect(page.getByTestId("user-name").filter({ visible: true })).toHaveText(E2E_USERS.admin.name);
   await expect(logo(page)).toBeVisible();
 
   await page.getByRole("button", { name: "Salir" }).click();
@@ -37,7 +37,7 @@ test("cashier logs in and lands on /pos with the brand layout", async ({ page })
   await login(page, E2E_USERS.cashier);
   await expect(page).toHaveURL(/\/pos$/);
   await expect(page.getByRole("heading", { level: 1, name: "Caja" })).toBeVisible();
-  await expect(page.getByTestId("user-name")).toHaveText(E2E_USERS.cashier.name);
+  await expect(page.getByTestId("user-name").filter({ visible: true })).toHaveText(E2E_USERS.cashier.name);
   await expect(logo(page)).toBeVisible();
 });
 

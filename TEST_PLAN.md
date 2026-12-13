@@ -423,6 +423,21 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
 - axe limpio (con `color-contrast`) en `/`, `/carta` y `/#arma-tu-helado` (`responsive.spec.ts`).
 - Pruebas existentes modificadas: ninguna (D-041).
 
+## Fase 11.4 (barra lateral del personal, D-042)
+- E2E nuevo (`staff-sidebar.spec.ts`, administrador y cajero, a 1440, 1280, 1024 y 768 px y en Pixel 7):
+  - sin scroll horizontal (`scrollWidth ≤ clientWidth`) en `/admin`, cada sección del panel, `/pos` y `/pos/facturas`;
+  - todas las secciones visibles y alcanzables desde la barra o el cajón: 8 en el panel, y en la caja 3 para el
+    administrador y 2 para el cajero;
+  - el marco según el ancho: desplegado (≥ 1280), plegado a iconos (1024–1279) o cajón (< 1024), con el nombre y el rol
+    siempre visibles y `aria-current="page"` en la sección actual;
+  - plegar y desplegar en escritorio (1440 y 1280), con la elección recordada tras recargar y sin parpadeo (ancho medido
+    en `DOMContentLoaded`), y el tooltip con la barra plegada. En tableta (1024) empieza plegada y se despliega;
+  - el cajón a 768 y en Pixel 7: Esc y clic fuera cierran, el foco vuelve al ☰ y la página no salta. Al seguir un
+    enlace, se llega a la sección con el foco en el ☰;
+  - axe limpio con la barra desplegada, plegada y el cajón abierto.
+- Pruebas existentes modificadas: `auth.spec.ts` y `catalog.spec.ts`, cuyos localizadores de `user-name` y `user-role`
+  pasan a filtrar los visibles (motivo en D-042).
+
 ## E2E críticos
 1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).
 2. Venta completa en efectivo → factura → stock descontado → panel actualizado.

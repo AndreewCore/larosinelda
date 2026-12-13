@@ -20,7 +20,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   // Myriad Pro comes from our Blob store (D-018): open the connection before the CSS asks for it.
   preconnect(new URL(BRAND_FONT_URL).origin, { crossOrigin: "anonymous" });
   return (
-    <html lang="es-EC" className={`${openSans.variable} h-full antialiased`}>
+    // suppressHydrationWarning: the staff sidebar's boot script may set its state attribute here before hydration (D-042).
+    <html lang="es-EC" className={`${openSans.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );
