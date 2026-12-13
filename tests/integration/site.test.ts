@@ -6,7 +6,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { categories, products, promotions, shopInfo } from "@/db/schema";
 import { fileSeedAssets, runSeed, seedConfigFromEnv } from "@/db/seed";
-import { HERO_IMAGE_PATHNAME, LEGACY_HERO_IMAGE_PATHNAME, SHOP_INFO_SEED } from "@/db/seed-site";
+import { DEMO_ABOUT, DEMO_PROMOTIONS, HERO_IMAGE_PATHNAME, LEGACY_FACEBOOK_URL, LEGACY_HERO_IMAGE_PATHNAME, SHOP_INFO_SEED, SHOP_LINKS, SITE_VIDEO_SEED } from "@/db/seed-site";
 import { ScryptPasswordHasher } from "@/modules/auth/infrastructure/scrypt-password-hasher";
 import type { Promotion } from "@/modules/promotions/domain/promotion";
 import type { ShopInfo } from "@/modules/site/domain/shop-info";
@@ -79,10 +79,12 @@ async function call(handler: Handler, { as = "admin", method = "GET", body, id }
 
 const site = () => state.app!.site.publicSite();
 const shopRow = async () => (await t.db.select().from(shopInfo))[0];
+/** Columns the PUT body never carries: the key, the audit pair and the seeded video (D-037). */
+const NOT_IN_FORM = ["id", "updatedAt", "updatedBy", "videoMp4Url", "videoWebmUrl", "videoPosterUrl"];
 /** The full PUT body for the current row, with `patch` applied. */
 async function shopBody(patch: Record<string, unknown> = {}) {
   const row = await shopRow();
-  const fields = Object.fromEntries(Object.entries(row).filter(([key]) => !["id", "updatedAt", "updatedBy"].includes(key)));
+  const fields = Object.fromEntries(Object.entries(row).filter(([key]) => !NOT_IN_FORM.includes(key)));
   return { expectedUpdatedAt: row.updatedAt, ...fields, ...patch };
 }
 async function insertPromotion(values: Partial<typeof promotions.$inferInsert> & { title: string }) {
@@ -90,12 +92,25 @@ async function insertPromotion(values: Partial<typeof promotions.$inferInsert> &
   return row.id;
 }
 
-describe("seed of shop_info (D-031)", () => {
-  it("creates the row with only the confirmed public data, the Copa Frisky photo and that product on the hero", async () => {
-    const { id, updatedAt, updatedBy, heroImageUrl, featuredProductId, ...fields } = await shopRow();
+const FAKE = "https://images.fake.test/";
+
+describe("seed of shop_info (D-031, D-037)", () => {
+  it("creates the row with the real data and links, the demo «about», the Copa Frisky photo and that product on the hero, and the video", async () => {
+    const { id, updatedAt, updatedBy, heroImageUrl, featuredProductId, videoMp4Url, videoWebmUrl, videoPosterUrl, ...fields } = await shopRow();
     expect({ id, updatedBy }).toEqual({ id: 1, updatedBy: null });
     expect(updatedAt).toBeGreaterThan(0);
     expect(fields).toEqual(SHOP_INFO_SEED);
+    expect(fields).toMatchObject(SHOP_LINKS);
+    expect({ videoMp4Url, videoWebmUrl, videoPosterUrl }).toEqual({
+      videoMp4Url: FAKE + SITE_VIDEO_SEED.mp4.pathname,
+      videoWebmUrl: FAKE + SITE_VIDEO_SEED.webm.pathname,
+      videoPosterUrl: FAKE + SITE_VIDEO_SEED.poster.pathname,
+    });
+    for (const v of Object.values(SITE_VIDEO_SEED)) expect(images.files.get(v.pathname)?.contentType, v.pathname).toBe(v.contentType);
+    // The committed renditions are the light ones of D-037, not an original from the zip.
+    expect(images.files.get(SITE_VIDEO_SEED.mp4.pathname)!.data.byteLength).toBeLessThan(1_000_000);
+    expect(images.files.get(SITE_VIDEO_SEED.webm.pathname)!.data.byteLength).toBeLessThan(1_000_000);
+    expect((await site()).video).toEqual({ mp4Url: videoMp4Url, webmUrl: videoWebmUrl, posterUrl: videoPosterUrl });
     expect(heroImageUrl).toBe(`https://images.fake.test/${HERO_IMAGE_PATHNAME}`);
     expect(images.files.has(HERO_IMAGE_PATHNAME)).toBe(true);
     const [frisky] = await t.db.select({ id: products.id }).from(products).where(eq(products.name, "Copa Frisky"));
@@ -131,9 +146,54 @@ describe("seed of shop_info (D-031)", () => {
     expect(images.files.size).toBe(0);
   });
 
-  it("seeds no promotions: there are no real ones to publish", async () => {
-    expect(await t.db.select().from(promotions)).toEqual([]);
-    expect((await site()).promotions).toEqual([]);
+  it("seeds the demo promotions once, each saying it is a demo, and they show on the site", async () => {
+    const titles = DEMO_PROMOTIONS.map((p) => p.title);
+    expect((await site()).promotions.map((p) => p.title)).toEqual(titles);
+    for (const p of (await site()).promotions) expect(p.description).toMatch(/demostración\.$/);
+    expect((await runSeed(t, config, hasher, { images, assets })).promotionsCreated).toBe(0);
+    expect(await t.db.select().from(promotions)).toHaveLength(titles.length);
+  });
+
+  it("a re-run fills the empty public fields, the old Facebook link and a missing video, moving the token; panel values stay", async () => {
+    await t.db.update(shopInfo).set({
+      about: null,
+      whatsappUrl: null,
+      instagramUrl: null,
+      facebookUrl: LEGACY_FACEBOOK_URL,
+      phone: null,
+      tagline: "Frase del panel",
+      videoMp4Url: null,
+      videoWebmUrl: null,
+      videoPosterUrl: null,
+    });
+    const [fresas] = await t.db.select().from(products).where(eq(products.name, "Fresas con crema"));
+    const [latte] = await t.db.select().from(products).where(eq(products.name, "Latte frío"));
+    await t.db.update(products).set({ description: null }).where(eq(products.id, fresas.id));
+    await t.db.update(products).set({ description: "Escrita en el panel" }).where(eq(products.id, latte.id));
+    const before = await shopRow();
+    images.files.clear();
+
+    const result = await runSeed(t, config, hasher, { images, assets });
+    expect(result).toMatchObject({ shopInfoCreated: false, shopInfoFilled: true, descriptionsFilled: 1, promotionsCreated: 0 });
+    const after = await shopRow();
+    expect(after).toMatchObject({ about: DEMO_ABOUT, phone: SHOP_INFO_SEED.phone, tagline: "Frase del panel", email: null, tiktokUrl: null, ...SHOP_LINKS });
+    expect(after.videoMp4Url).toBe(FAKE + SITE_VIDEO_SEED.mp4.pathname);
+    expect(after.updatedAt).toBeGreaterThan(before.updatedAt);
+    expect(images.files.size).toBe(3); // the video again, not the hero
+    const descriptions = await t.db.select({ id: products.id, description: products.description, version: products.version }).from(products);
+    expect(descriptions.find((p) => p.id === fresas.id)).toMatchObject({ description: "Fresas frescas con crema batida.", version: fresas.version });
+    expect(descriptions.find((p) => p.id === latte.id)?.description).toBe("Escrita en el panel");
+
+    // Nothing left to fill: the row and its token stay.
+    expect((await runSeed(t, config, hasher, { images, assets })).shopInfoFilled).toBe(false);
+    expect(await shopRow()).toEqual(after);
+  });
+
+  it("a Facebook link set in the panel is never replaced by the seed", async () => {
+    const own = "https://www.facebook.com/otra-pagina";
+    await t.db.update(shopInfo).set({ facebookUrl: own });
+    await runSeed(t, config, hasher, { images, assets });
+    expect((await shopRow()).facebookUrl).toBe(own);
   });
 });
 
@@ -141,7 +201,7 @@ describe("authorisation of the site and promotion routes (site.manage, D-020)", 
   const writes: [string, Handler, string, () => Promise<unknown>][] = [
     ["PUT /site/shop-info", shopInfoRoute.PUT, "PUT", () => shopBody({ tagline: "Cambiada" })],
     ["POST /promotions", promotionsRoute.POST, "POST", async () => ({ title: "Nueva" })],
-    ["PATCH /promotions/:id", promotionRoute.PATCH, "PATCH", async () => ({ expectedUpdatedAt: (await t.db.select().from(promotions))[0].updatedAt, active: false })],
+    ["PATCH /promotions/:id", promotionRoute.PATCH, "PATCH", async () => ({ expectedUpdatedAt: (await t.db.select().from(promotions).where(eq(promotions.title, "Existente")))[0].updatedAt, active: false })],
   ];
 
   it.each(writes)("%s: 401 anonymous, 403 cashier with nothing written, 2xx admin", async (_name, handler, method, body) => {
@@ -187,11 +247,14 @@ describe("authorisation of the site and promotion routes (site.manage, D-020)", 
 
 describe("shop information (M8)", () => {
   it("an admin edit shows on the public site, and a blank field is cleared and hidden", async () => {
-    const res = await call(shopInfoRoute.PUT, { method: "PUT", body: await shopBody({ tagline: "Nueva frase", phone: "  ", whatsapp: "593 99 123 4567" }) });
+    const links = { facebookUrl: "https://www.facebook.com/rosinelda.demo", instagramUrl: "https://instagram.com/rosinelda.demo", whatsappUrl: "https://wa.me/593990000000" };
+    const res = await call(shopInfoRoute.PUT, { method: "PUT", body: await shopBody({ tagline: "Nueva frase", phone: "  ", ...links }) });
     expect(res.status).toBe(200);
-    expect(res.body.shopInfo).toMatchObject({ tagline: "Nueva frase", phone: null, whatsapp: "593 99 123 4567" });
-    const { shop } = await site();
-    expect(shop).toMatchObject({ tagline: "Nueva frase", phone: null, whatsapp: "593 99 123 4567" });
+    expect(res.body.shopInfo).toMatchObject({ tagline: "Nueva frase", phone: null, ...links });
+    expect(res.body.shopInfo).not.toHaveProperty("videoMp4Url"); // the form never sees the video
+    const { shop, video } = await site();
+    expect(shop).toMatchObject({ tagline: "Nueva frase", phone: null, ...links });
+    expect(video).not.toBeNull(); // a form save leaves the seeded video alone
     const row = await shopRow();
     expect(row.updatedBy).not.toBeNull();
   });
@@ -223,6 +286,21 @@ describe("shop information (M8)", () => {
     const invalid = await call(shopInfoRoute.PUT, { method: "PUT", body: await shopBody({ facebookUrl: "https://example.com/x", email: "x@" }) });
     expect(invalid.status).toBe(422);
     expect(invalid.body.error?.issues?.map((i) => i.path).sort()).toEqual(["email", "facebookUrl"]);
+    expect(await shopRow()).toEqual(before);
+  });
+
+  it.each([
+    ["Facebook over http", { facebookUrl: "http://www.facebook.com/rosineldaec" }, "facebookUrl"],
+    ["Facebook on fb.com", { facebookUrl: "https://fb.com/rosineldaec" }, "facebookUrl"],
+    ["Facebook behind credentials", { facebookUrl: "https://www.facebook.com@evil.test/x" }, "facebookUrl"],
+    ["Instagram on a look-alike", { instagramUrl: "https://instagram.com.evil.test/rosinelda_ec" }, "instagramUrl"],
+    ["WhatsApp on api.whatsapp.com", { whatsappUrl: "https://api.whatsapp.com/send?phone=593992579079" }, "whatsappUrl"],
+    ["WhatsApp as javascript:", { whatsappUrl: "javascript:alert(1)//wa.me" }, "whatsappUrl"],
+  ])("refuses %s with 422 and writes nothing (D-037)", async (_label, patch, path) => {
+    const before = await shopRow();
+    const res = await call(shopInfoRoute.PUT, { method: "PUT", body: await shopBody(patch) });
+    expect(res.status).toBe(422);
+    expect(res.body.error?.issues?.map((i) => i.path)).toEqual([path]);
     expect(await shopRow()).toEqual(before);
   });
 });
@@ -293,6 +371,11 @@ describe("public menu follows the catalogue (M8: a panel change shows on the sit
 });
 
 describe("promotions (M8)", () => {
+  // These cases count the live promotions exactly; start without the seeded demo ones (D-037).
+  beforeEach(async () => {
+    await t.db.delete(promotions);
+  });
+
   it("created by the admin, shown on the site; deactivated, hidden; reactivated, shown again", async () => {
     const created = await call(promotionsRoute.POST, { method: "POST", body: { title: "  2x1 en copas ", description: "Solo los martes." } });
     expect(created.status).toBe(201);
@@ -400,6 +483,77 @@ describe("migration 0005_shop_info_featured_product on a database with data", ()
       await client.execute("INSERT INTO shop_info (id, name) VALUES (1, 'La Rosinelda')");
       await run();
       expect((await client.execute("SELECT featured_product_id FROM shop_info")).rows[0].featured_product_id).toBeNull();
+    } finally {
+      client.close();
+    }
+  });
+});
+
+describe("migration 0006_shop_info_links_video on a database with data (D-037)", () => {
+  /** Applies 0000–0005 on a fresh file; `run` applies 0006. */
+  async function upTo0005() {
+    const migrations = fileURLToPath(new URL("../../drizzle", import.meta.url));
+    const dir = t.url.slice("file:".length).replace(/test\.db$/, "");
+    const client = createClient({ url: `file:${join(dir, `mig6-${Date.now()}-${Math.random().toString(36).slice(2)}.db`)}` });
+    await client.execute("PRAGMA foreign_keys = ON");
+    const apply = async (file: string) => {
+      for (const statement of readFileSync(join(migrations, file), "utf8").split("--> statement-breakpoint")) if (statement.trim()) await client.execute(statement);
+    };
+    for (const file of ["0000_init_schema.sql", "0001_append_only_triggers.sql", "0002_supplies_version.sql", "0003_shop_info_city.sql", "0004_login_failures.sql", "0005_shop_info_featured_product.sql"]) {
+      await apply(file);
+    }
+    return { client, run: () => apply("0006_shop_info_links_video.sql") };
+  }
+  const row = async (client: ReturnType<typeof createClient>) => ({ ...(await client.execute("SELECT * FROM shop_info")).rows[0] });
+
+  it("fills the real links on the seeded row, moves the token, adds empty video columns and drops the number column", async () => {
+    const { client, run } = await upTo0005();
+    try {
+      await client.execute({ sql: "INSERT INTO shop_info (id, name, phone, facebook_url, updated_at) VALUES (1, 'La Rosinelda', '(06) 264-0108', ?, 1000)", args: [LEGACY_FACEBOOK_URL] });
+      await run();
+      const after = await row(client);
+      expect(after).toMatchObject({
+        name: "La Rosinelda",
+        phone: "(06) 264-0108",
+        facebook_url: SHOP_LINKS.facebookUrl,
+        instagram_url: SHOP_LINKS.instagramUrl,
+        whatsapp_url: SHOP_LINKS.whatsappUrl,
+        video_mp4_url: null,
+        video_webm_url: null,
+        video_poster_url: null,
+      });
+      expect(after).not.toHaveProperty("whatsapp");
+      expect(Number(after.updated_at)).toBeGreaterThan(1000);
+    } finally {
+      client.close();
+    }
+  });
+
+  it("keeps links set in the panel and turns a typed WhatsApp number into its wa.me link", async () => {
+    const { client, run } = await upTo0005();
+    try {
+      await client.execute(
+        "INSERT INTO shop_info (id, name, whatsapp, facebook_url, instagram_url) VALUES (1, 'La Rosinelda', '+593 (99) 123-4567', 'https://www.facebook.com/propia', 'https://www.instagram.com/propia')",
+      );
+      await run();
+      expect(await row(client)).toMatchObject({
+        whatsapp_url: "https://wa.me/593991234567",
+        facebook_url: "https://www.facebook.com/propia",
+        instagram_url: "https://www.instagram.com/propia",
+      });
+    } finally {
+      client.close();
+    }
+  });
+
+  it("is a no-op on data in a fresh database (no row yet: the seed creates it)", async () => {
+    const { client, run } = await upTo0005();
+    try {
+      await run();
+      expect((await client.execute("SELECT count(*) AS n FROM shop_info")).rows[0].n).toBe(0);
+      const columns = (await client.execute("PRAGMA table_info(shop_info)")).rows.map((r) => r.name);
+      expect(columns).toEqual(expect.arrayContaining(["whatsapp_url", "video_mp4_url", "video_webm_url", "video_poster_url"]));
+      expect(columns).not.toContain("whatsapp");
     } finally {
       client.close();
     }
