@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { mapsHref, telHref } from "@/modules/site/domain/shop-info";
 import { getContainer } from "@/shared/container";
 import { containerClass, eyebrowClass, pillButtonClass } from "./site-styles";
+import { ScrollToHash } from "./scroll-to-hash";
 import { externalLinkProps, NEW_TAB, socialNetworks, WhatsAppFloat } from "./social-links";
 
 /** Notice required on every public page: the site and its prices are a demo (D-021, D-031). */
@@ -70,6 +71,7 @@ export function SiteBandFrame({ children }: { children?: ReactNode }) {
 export function SiteHeader({ current }: { current: SitePage }) {
   return (
     <header className={cn(containerClass, "grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 py-4")}>
+      <ScrollToHash />
       <div className="flex items-center gap-3 justify-self-start sm:gap-4">
         <NavDrawer
           title="Menú"

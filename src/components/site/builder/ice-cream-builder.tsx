@@ -63,10 +63,15 @@ export function IceCreamBuilder({ menu }: { menu: BuilderMenu }) {
   const description = describeIceCream(built);
 
   // Moves focus to the new step's title so keyboard and screen reader users start there; not on the first render.
+  // The flag is spent at once (D-040): the router keeps the home page alive in a hidden <Activity> while /carta
+  // is shown, and re-runs this effect when it comes back; a flag left on focused the title and scrolled the
+  // page down to it after «Inicio».
   const headingRef = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
   useEffect(() => {
-    if (moved.current) headingRef.current?.focus();
+    if (!moved.current) return;
+    moved.current = false;
+    headingRef.current?.focus();
   }, [stepIndex]);
   const goTo = (index: number) => {
     moved.current = true;
@@ -75,12 +80,12 @@ export function IceCreamBuilder({ menu }: { menu: BuilderMenu }) {
   const update = (next: Partial<BuilderSelection>) => setSelection((s) => normalizeSelection(menu, { ...s, ...next }));
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-10">
+    <div className="grid gap-3 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-8">
       <div className="sticky top-2 z-10 lg:top-6 lg:self-start">
         <Stage built={built} description={description} total={total} />
       </div>
 
-      <div className="flex min-w-0 flex-col gap-6">
+      <div className="flex min-w-0 flex-col gap-3 lg:gap-4">
         {/* One scrolling row on phones, so the steps do not push the options down; the row scrolls, not the page. */}
         <nav aria-label="Pasos" className="-mx-1 overflow-x-auto px-1 py-1 lg:mx-0 lg:overflow-visible lg:p-0">
           <ol className="flex gap-2 lg:flex-wrap">
@@ -105,7 +110,7 @@ export function IceCreamBuilder({ menu }: { menu: BuilderMenu }) {
           </ol>
         </nav>
 
-        <section aria-labelledby="builder-step-title" className={cn(cardClass, shadow.brown, "flex flex-col gap-5 bg-brand-white p-5 sm:p-7")} data-testid="builder-step" data-step={step}>
+        <section aria-labelledby="builder-step-title" className={cn(cardClass, shadow.brown, "flex flex-col gap-4 bg-brand-white p-4 sm:p-5")} data-testid="builder-step" data-step={step}>
           {step === "final" ? (
             <Summary built={built} description={description} total={total} headingRef={headingRef} onRestart={() => { setSelection(initialSelection(menu)); goTo(0); }} onEdit={() => goTo(0)} />
           ) : (
@@ -126,7 +131,7 @@ export function IceCreamBuilder({ menu }: { menu: BuilderMenu }) {
                       selected={[flavourId]}
                       onPick={(id) => id !== null && update({ flavourIds: selection.flavourIds.map((f, j) => (j === i ? id : f)) })}
                       pieceOf={(o) => o.piece}
-                      included
+                      unpriced
                       compact
                     />
                   ))
@@ -146,7 +151,7 @@ export function IceCreamBuilder({ menu }: { menu: BuilderMenu }) {
               {step === "cherry" && menu.cherry ? (
                 <OptionGroup legend="Adorno" options={[menu.cherry]} type="checkbox" selected={selection.cherry ? [menu.cherry.productId] : []} onPick={() => update({ cherry: !selection.cherry })} pieceOf={(o) => o.piece} />
               ) : null}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t-3 border-brand-beige pt-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t-3 border-brand-beige pt-4">
                 {stepIndex > 0 ? (
                   <button type="button" onClick={() => goTo(stepIndex - 1)} className={pillButtonClass("white")}>
                     <ArrowLeft className="size-5" strokeWidth={3} aria-hidden />
@@ -196,7 +201,7 @@ function StepTitle({ index, hint, children, headingRef }: { index: number; hint:
   return (
     <div className="flex flex-col gap-1">
       <span className={eyebrowClass}>Paso {index + 1}</span>
-      <h3 id="builder-step-title" ref={headingRef} tabIndex={-1} className="scroll-mt-[calc(25svh+6rem)] text-3xl leading-tight font-extrabold tracking-tight outline-none sm:text-4xl lg:scroll-mt-6">
+      <h3 id="builder-step-title" ref={headingRef} tabIndex={-1} className="scroll-mt-[calc(25svh+6rem)] text-2xl leading-tight font-extrabold tracking-tight outline-none sm:text-3xl lg:scroll-mt-6">
         {children}
       </h3>
       <p className="text-base text-brand-brown-light">{hint}</p>
@@ -206,7 +211,8 @@ function StepTitle({ index, hint, children, headingRef }: { index: number; hint:
 
 /**
  * Radio or checkbox cards with the piece's picture, the product's name and
- * its price from the database (or «Incluida» for a scoop). `noneLabel`
+ * its price from the database. Scoops are `unpriced`: the base's price
+ * already includes them, as the step's hint says (D-040). `noneLabel`
  * adds a first radio that clears the choice.
  */
 function OptionGroup({
@@ -218,7 +224,7 @@ function OptionGroup({
   pieceOf,
   noneLabel,
   note,
-  included = false,
+  unpriced = false,
   compact = false,
 }: {
   legend: string;
@@ -229,18 +235,18 @@ function OptionGroup({
   pieceOf: (o: BuilderOption) => PieceId;
   noneLabel?: string;
   note?: (o: BuilderOption) => string;
-  included?: boolean;
+  unpriced?: boolean;
   compact?: boolean;
 }) {
   const name = useId();
   const cards: { id: number | null; label: string; piece: PieceId | null; priceLabel: string | null; extra?: string }[] = [
     ...(noneLabel ? [{ id: null, label: noneLabel, piece: null, priceLabel: null }] : []),
-    ...options.map((o) => ({ id: o.productId, label: o.name, piece: pieceOf(o), priceLabel: included ? "Incluida" : price(o.priceCents), extra: note?.(o) })),
+    ...options.map((o) => ({ id: o.productId, label: o.name, piece: pieceOf(o), priceLabel: unpriced ? null : price(o.priceCents), extra: note?.(o) })),
   ];
   return (
-    <fieldset className="flex min-w-0 flex-col gap-3">
-      <legend className={cn(eyebrowClass, "mb-3")}>{legend}</legend>
-      <div className={cn("grid gap-2.5", compact ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2 sm:grid-cols-3")}>
+    <fieldset className="flex min-w-0 flex-col gap-2">
+      <legend className={cn(eyebrowClass, "mb-2")}>{legend}</legend>
+      <div className={cn("grid gap-2", compact ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2 sm:grid-cols-3")}>
         {cards.map((card) => {
           const checked = selected.includes(card.id);
           return (
@@ -248,7 +254,7 @@ function OptionGroup({
               key={card.id ?? "none"}
               data-testid="builder-option"
               className={cn(
-                "relative flex min-h-12 cursor-pointer flex-col items-center gap-1.5 rounded-[22px] border-3 border-brand-brown p-2.5 text-center text-brand-brown",
+                "relative flex min-h-12 cursor-pointer flex-col items-center gap-1 rounded-[20px] border-3 border-brand-brown px-2 py-1.5 text-center text-brand-brown",
                 "has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50",
                 checked ? "bg-brand-yellow shadow-[3px_3px_0_var(--brand-brown)]" : "bg-brand-white hover:bg-muted",
               )}
@@ -261,11 +267,11 @@ function OptionGroup({
                 className="sr-only"
               />
               {card.piece ? (
-                <span className={cn("flex w-full items-end justify-center", compact ? "h-14" : "h-20")}>
+                <span className={cn("flex w-full items-end justify-center", compact ? "h-11" : "h-14")}>
                   <Image src={pieceSrc(card.piece)} alt="" width={PIECE_SIZES[card.piece][0]} height={PIECE_SIZES[card.piece][1]} unoptimized className="h-full w-auto max-w-full object-contain" />
                 </span>
               ) : (
-                <span aria-hidden className={cn("flex w-full items-center justify-center font-heading text-3xl font-extrabold", compact ? "h-14" : "h-20")}>
+                <span aria-hidden className={cn("flex w-full items-center justify-center font-heading text-3xl font-extrabold", compact ? "h-11" : "h-14")}>
                   –
                 </span>
               )}
@@ -303,7 +309,7 @@ function Stage({ built, description, total }: { built: ReturnType<typeof buildIc
       <div className={cn("relative", stageBackdropClass)}>
         {/* The counter's front edge: the base stands on it. */}
         <div aria-hidden className={cn("absolute inset-x-0 bottom-0 h-[11%]", counterClass)} />
-        <div className="relative mx-auto aspect-[4/5] h-[25svh] min-h-40 [container-type:inline-size] lg:h-[min(640px,calc(100svh-10rem))]" role="img" aria-label={description} data-testid="builder-stage">
+        <div className="relative mx-auto aspect-[4/5] h-[25svh] min-h-40 [container-type:inline-size] lg:h-[min(540px,calc(100svh-21rem))]" role="img" aria-label={description} data-testid="builder-stage">
           <div
             aria-hidden
             data-testid="builder-shadow"
