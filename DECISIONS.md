@@ -1022,3 +1022,153 @@ siguen en `responsive.spec.ts` y en las pruebas del sitio.
 **Producción.** No se despliega en esta fase. Al desplegar, `pnpm db:migrate:prod` aplica 0006 (enlaces reales; v1.0.0
 sigue funcionando sobre la tabla migrada) y `pnpm seed:prod` sube el vídeo al Blob propio y rellena textos, descripciones
 y promociones demo. **Pendiente tras el release v1.1.0 (contract):** una migración que borre `shop_info.whatsapp` y su campo del esquema.
+
+## D-038 · «Arma tu helado»: constructor paso a paso con precios de la BD, y contract de `shop_info.whatsapp` (fase 11) (2026-12-13)
+**Contexto.** D-035 dejó fuera la pantalla «Arma tu helado» del lienzo (`Constructor.dc.html`) y sustituyó sus tres
+accesos (botón de cabecera, tarjeta del bento y texto de la portada). El participante armó un prototipo en
+`prototypes/constructor-helados/` (HTML y JS sin framework, sin versionar) con 26 ilustraciones recortadas y precios
+fijos en el cliente. Además, D-037 dejó pendiente el paso *contract* de la columna `shop_info.whatsapp`, que ya se
+puede borrar porque v1.1.0, que nunca la lee ni la escribe, está en producción.
+
+**Ilustraciones (inventario aprobado por el participante y el revisor el 2026-12-13).**
+- Se versionan **solo las 26 piezas WebP** en `public/brand/builder/`, con los nombres del prototipo, sin volver a
+  codificarlas (ya eran WebP con alfa, 720 KB en total). **Son ilustraciones generadas con IA, no fotos de los productos
+  del local.**
+  - **Google Gemini (22):** `bola-{vainilla,chocolate,frutilla,mora,naranjilla,taxo,guanabana,coco}`,
+    `salsa-{chocolate,frutilla}`, `top-{chispas,galleta,barquillo,fresa,kiwi,frambuesa}`, `crema`, `crema-chocolate`,
+    `cereza`, `canasta`, `vaso` y `copa`. Se recortaron de ocho láminas `Gemini_Generated_Image_*.png`.
+  - **ChatGPT/OpenAI (4):** `cono-0` (cono vacío) y `cono-1`…`cono-3` (miniaturas con 1–3 bolas), recortados de
+    `assets-source/Helados.png` (1536 × 1024).
+  - Los originales (las láminas de Gemini y `Helados.png`) **siguen sin versionarse**: `assets-source/` está en
+    `.gitignore`.
+  - Antes de versionar se comprobó que ninguna pieza lleva la marca de agua visible de Gemini (la estrella de la esquina),
+    texto ni marcas reales. Las piezas de Gemini llevan la marca invisible SynthID.
+- No se añaden el logo ni las fuentes del prototipo, que son copias idénticas (mismo sha256) de `public/brand/` y
+  `assets/fonts/`. El código del prototipo no se reutiliza: el constructor se escribió desde cero en Next. Solo se
+  tomó del prototipo la idea de apilar las piezas.
+
+**Composición: qué es de código y qué es de la BD.**
+- **Todo precio sale de `products.price_cents`.** El cliente recibe las opciones ya resueltas en el servidor, y en el
+  código no hay ninguna constante de precio (`ice-cream-builder.test.ts` lo vigila). El código
+  (`src/modules/site/domain/ice-cream-builder.ts`, dominio puro) fija solo la *composición*:
+  - qué producto va en cada paso, identificado por **slug de categoría + nombre**, la misma identidad que usan el seed y
+    las recetas;
+  - cuántas bolas lleva cada base;
+  - con qué ilustración se dibuja.
+- **Bases** (la base incluye sus bolas, como en la caja, donde un «Cono doble» se cobra solo): Cono simple (1), Cono
+  doble (2), **Cono triple** (3), Canasta de waffle (2, como dice su descripción sembrada), **Vaso de helado** (2) y
+  **Copa de cristal** (3).
+- **Sabores:** los productos activos de `sabores` que tienen ilustración `bola-<slug del nombre>`. Son los 8 sembrados.
+  No suman precio porque son las bolas de la base. Un sabor nuevo sin ilustración no aparece (limitación aceptada: no se
+  dibuja con la pieza de otro sabor).
+- **Extras:** cada uno es un producto de `toppings` con su precio. Salsa (una): chocolate y frutilla. Toppings (varios):
+  chispas, galleta, barquillo, fresa picada, kiwi picado y frambuesa. Corona (una): crema chantilly y crema con
+  chocolate. Adorno: cereza.
+- **Lectura:** `SiteService.builderMenu()` lee en cada petición los productos activos de categorías activas
+  (`listBuilderCatalog`) y `resolveBuilderMenu` los cruza con la composición.
+  - Un producto desactivado, renombrado o movido de categoría en el panel quita su opción.
+  - Un paso sin opciones se salta.
+  - Sin bases o sin sabores no hay constructor: la página muestra un aviso y enlaza a la carta.
+- **Total** = suma de las **líneas que cobra la caja**: la base y cada extra, una unidad. Es exactamente el subtotal de
+  `quoteOrder` para esas líneas (prueba unitaria). Es el precio sin IVA, como en todo el sitio (D-028/D-035).
+
+**Catálogo: el constructor no se limita.** El seed añade, en una base nueva o ya sembrada:
+- **Cono triple** (en `conos`).
+- La categoría **«Vasos y copas»** (`vasos-y-copas`, orden 85) con **Vaso de helado** y **Copa de cristal**.
+- En `toppings`: **Salsa de frutilla, Barquillo, Fresa picada, Kiwi picado, Frambuesa, Crema con chocolate y Cereza**.
+- 4 insumos (Barquillo, Kiwi, Frambuesa y Cereza en almíbar) y la receta de cada producto nuevo.
+- Precios de demostración (D-021) y descripciones marcadas con `demo()` (D-037).
+- Pasa de 9 a 10 categorías, de 37 a 47 productos y de 32 a 36 insumos.
+
+Como siempre, el seed inserta con `ON CONFLICT DO NOTHING`, así que en producción **crea lo que falta y no pisa nada**
+editado en el panel (precio, activo, versión ni recetas). Lo comprueba `seed.test.ts` con un catálogo sembrado como
+v1.1.0 y editado.
+
+**Pantalla `/arma-tu-helado`** (`src/components/site/builder/`):
+- **Pasos:** Base → Sabores (un grupo de radios por bola) → Salsa → Toppings → Corona → Adorno → «Tu helado».
+  - Los pasos están en una navegación con `aria-current="step"`.
+  - Cada opción es un radio o checkbox real dentro de su tarjeta, con la ilustración, el nombre y el precio de la BD
+    («Incluida» en las bolas).
+  - Al cambiar de paso, el foco va al título del paso.
+- **Dibujo** (`builder-layout.ts`, puro):
+  - Las piezas se apilan en unidades, se escalan para llenar un escenario 4:5 y se colocan en porcentajes: sin
+    JavaScript de medidas y animables con CSS.
+  - Cono: las bolas van delante.
+  - Canasta: la bola de abajo va detrás de la pared de waffle.
+  - Vaso y copa: las ilustraciones no son transparentes, así que el recipiente va detrás de las bolas y una copia al 40 %
+    de opacidad va delante como pared de cristal.
+  - Es una sola imagen para lectores de pantalla (`role="img"`), con el nombre del helado («Copa de cristal de Mora y
+    Coco con salsa de chocolate…»). Las piezas llevan `alt=""`.
+- **Precio en vivo:** `<output aria-live="polite">` en el pie de la imagen, que es fija (sticky).
+  - En celular ocupa una franja de `25svh`.
+  - En escritorio mide `min(640px, 100svh − 10rem)`, para que el total nunca quede fuera de una pantalla baja.
+  - Nunca se usa `100vh`.
+- **Movimiento:** las piezas caen (`animate-in` de tw-animate-css) y se reacomodan con una transición, ambas **solo
+  con `motion-safe`**. Con `prefers-reduced-motion: reduce` aparecen en su sitio. No hay ningún otro atajo.
+- **Final:** «Así queda tu helado · Pídelo así en la caja».
+  - Muestra la frase del helado, las líneas con su precio (la base con sus bolas por nombre) y el total sin IVA.
+  - Botones: «Cambiar algo», «Empezar de nuevo» y «Ver la carta».
+  - No hay carrito, «Agregar», pedido en línea, «N.º», número de pedido, formulario ni cuentas de cliente.
+- Solo los 7 tokens de D-018 y las recetas de `site-styles.ts`; `:root` no gana colores. Títulos, botones, pasos y
+  precios en Myriad Pro (`font-heading`); el texto corrido en Open Sans. `noindex` heredado (D-031); canonical
+  `/arma-tu-helado`; sin sitemap. La página tiene prerender parcial (◐).
+
+**Accesos recuperados** (los que D-035 había sustituido):
+- La cabecera vuelve a llevar el botón rojo «Arma tu helado» en `/` y `/carta`. En el constructor, ese botón es «Ver la
+  carta», y en `/carta` sustituye a «Cómo llegar».
+- La portada añade el botón «Arma tu helado» junto a «Ver la carta».
+- La primera tarjeta del bento pasa a ser «Arma tu helado» (amarilla, con el cono de dos bolas). El total de productos y
+  categorías se muestra ahora dentro de la tarjeta marrón de la carta.
+- El menú lateral y el pie incluyen «Arma tu helado». La cápsula de escritorio no lo incluye, porque ya está el botón
+  rojo y cinco enlaces no caben a 1024 px.
+
+**Migración `0007_shop_info_drop_whatsapp` (contract de D-037).** Contiene un solo `ALTER TABLE shop_info DROP COLUMN
+whatsapp`, generado por drizzle-kit con un comentario añadido. SQLite lo hace en el sitio: la columna no tiene índice
+ni restricciones, así que la tabla conserva sus `CHECK` y la FK de `featured_product_id`. El esquema de Drizzle ya no
+tiene el campo.
+- Orden en producción: primero `pnpm db:migrate:prod` y después desplegar.
+- v1.1.0 sigue funcionando sobre la tabla migrada, porque no selecciona la columna (el repositorio lista sus columnas)
+  y su PUT estricto no la acepta.
+- `seed:prod` después del despliegue añade el catálogo del constructor.
+
+**Seed.** `pnpm seed` y `pnpm seed:prod` imprimen además `shopInfoFilled`, `heroImageReplaced`, `descriptionsFilled`
+y `promotionsCreated` (`seedSiteReport`), también cuando valen «no» o 0.
+
+**Pruebas.**
+- **Unitarias** (`ice-cream-builder.test.ts`):
+  - toda referencia del constructor existe en `CATALOG_SEED`;
+  - menú resuelto con 6 bases, 8 sabores y los extras, con los precios del seed;
+  - un precio cambiado es el de la opción;
+  - opciones que caen si el producto se desactiva, se renombra o cambia de categoría; un sabor sin ilustración; `null`
+    sin bases o sin sabores; pasos vacíos;
+  - selección inicial, cambio de base (recorta o rellena sabores) y normalización de ids;
+  - líneas de caja y total igual al subtotal de `quoteOrder`, y frase del helado;
+  - las 26 ilustraciones son las piezas conocidas, con sus medidas reales leídas con `sharp`;
+  - cada base con todo encima cabe en el escenario, y el orden de capas de cono, canasta y cristal;
+  - ninguna constante de precio en los archivos del constructor;
+  - `seedSiteReport`.
+- **Integración:**
+  - `site.test.ts`: `builderMenu()` con los ids y precios de `products`; un precio y una desactivación hechos por la ruta
+    del panel cambian el menú; una categoría desactivada quita sus opciones y, sin sabores, no hay constructor;
+    migración 0007 sobre datos (solo cae `whatsapp`, de 21 a 20 columnas, los demás valores y el token intactos, conteos
+    de `shop_info`, `products` y `promotions` iguales, FK y `CHECK` vigentes, no-op en una base vacía); la base de
+    prueba migrada no tiene la columna y el panel guarda la fila.
+  - `seed.test.ts`: sobre un catálogo v1.1.0 editado, el seed crea 1 categoría, 10 productos, 4 insumos con su
+    movimiento `INITIAL` y 10 recetas, deja idéntico cada producto existente y una tercera ejecución no cambia nada.
+- **E2E** (`builder.spec.ts`, escritorio y Pixel 7):
+  - la portada, el bento y la cabecera (el menú lateral en celular) llevan al constructor, que es noindex;
+  - recorrido completo con el total igual a la suma de los precios de la API del catálogo, el número de piezas dibujadas
+    y el resumen con sus 6 líneas;
+  - sin textos de carrito, pedido ni cuenta, sin `<form>` y medios solo del origen propio;
+  - un precio editado y un topping desactivado en el panel se ven en el constructor (y se restauran);
+  - teclado: radios con flechas, checkbox con espacio, y el foco en el título del paso;
+  - cada paso sin scroll horizontal y sin errores de axe;
+  - con movimiento reducido, `animation: none` y transición de 0 s; con movimiento permitido, las piezas se animan;
+  - la imagen fija cabe en la pantalla.
+  - `responsive.spec.ts` añade `/arma-tu-helado` al recorrido sin scroll horizontal y a axe.
+
+**Pruebas existentes modificadas** (ninguna se debilita):
+- `tests/integration/site.test.ts`: `NOT_IN_FORM` y la prueba de la fila sembrada ya no nombran `whatsapp`, que no
+  existe. Se quita la comprobación de que un guardado no la escribe: ahora la cubre la prueba de 0007, que verifica que
+  la columna no existe. Las pruebas de 0006 siguen aplicando 0000–0006 y comprueban que la columna existía en ese punto.
+- `tests/unit/seed-inventory.test.ts`: 47 productos en vez de 37, cada uno con su receta.

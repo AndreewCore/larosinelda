@@ -122,19 +122,22 @@ pnpm prepare-images [zip]    # fotos del zip de marca → assets/images/** (WebP
 El zip de la raíz (`Rosinelda -20261211T054808Z-1-001.zip`, ignorado) solo se lee; se extraen las fotos elegidas a una
 carpeta temporal del sistema y se borra al terminar (requiere `unzip`). Los WebP generados (31 imágenes, 2,63 MB) sí
 se versionan, igual que la decoración del sitio (23 KB) y los íconos (19 KB); nunca los originales (D-031). `pnpm seed` sube la variante de 480 px de cada producto por `ImageStorage` (solo
-para productos que aún no existen) y crea 9 categorías y 37 productos; sin foto → placeholder de marca. Los precios
+para productos que aún no existen) y crea 10 categorías y 47 productos (incluidas las bases y los toppings de «Arma tu helado», D-038); sin foto → placeholder de marca. Los precios
 son de demostración (D-021) y se editan en **/admin/catalogo**; el IVA en **/admin/ajustes**.
 
 ### Inventario
 **/admin/inventario**: insumos con stock y mínimo (unidad base entera: g, ml o unidades), ingresos con motivo,
 historial de movimientos (solo se agregan) y alerta de stock bajo (también en **/admin**). La receta de cada producto se
-edita en **/admin/catalogo/:id/receta**. El seed crea 32 insumos con su stock inicial y las recetas de los 37 productos;
+edita en **/admin/catalogo/:id/receta**. El seed crea 36 insumos con su stock inicial y las recetas de los 47 productos;
 las cantidades son de demostración (D-024) y el seed no cambia stock ni recetas que ya existan.
 
 ### Sitio público
 **/** (sin login): portada con la foto y el producto elegido en el panel (nombre y precio del catálogo), «Hoy en la
 casa», una muestra de la carta, promociones vigentes y contacto; **/carta**: todos los productos a la venta con filtro
-por categoría y búsqueda. Todo se lee de la base en cada visita y lo que está vacío no se muestra. Diseño «Audaz
+por categoría y búsqueda; **/arma-tu-helado**: constructor paso a paso (base, sabores, salsa, toppings, corona y
+cereza) con el precio en vivo leído del catálogo, que termina en «Así queda tu helado · Pídelo así en la caja» (sin
+carrito ni pedido en línea, D-038). Sus 26 ilustraciones están generadas con IA (Gemini y ChatGPT) y lo declara
+[AI_USAGE.md](AI_USAGE.md). Todo se lee de la base en cada visita y lo que está vacío no se muestra. Diseño «Audaz
 cálido» con los 7 colores oficiales (D-035). La información del local se edita en **/admin/sitio** y las promociones en **/admin/promociones**
 (solo administración; activas y dentro de sus fechas, días de Ecuador incluidos). El seed carga solo datos públicos del
 local con su fuente en D-031 (del horario solo se publica el cierre confirmado; apertura y días los completa el administrador). Los precios son de demostración.
