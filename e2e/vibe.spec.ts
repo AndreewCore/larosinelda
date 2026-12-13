@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { drawerTrigger, staffNavSettled } from "./support/nav";
 import { E2E_USERS } from "./support/users";
 
 // Phase 8 (R11, D-032): the Vibe Pack micro-interaction. On phones the site
@@ -18,7 +19,8 @@ async function login(page: Page, role: "admin" | "cashier") {
   await expect(page).toHaveURL(role === "admin" ? /\/admin$/ : /\/pos$/);
 }
 
-const trigger = (page: Page) => page.getByTestId("nav-drawer-trigger");
+// Visible only: see drawerTrigger in support/nav.ts (the /pos header streams, D-036).
+const trigger = drawerTrigger;
 const drawer = (page: Page) => page.getByTestId("nav-drawer");
 
 /** Whether the focused element is inside `container`. */
@@ -90,6 +92,7 @@ test.describe("side drawer on phones", () => {
     await page.getByRole("button", { name: "Salir" }).click();
     await expect(page).toHaveURL(/\/login$/);
     await login(page, "cashier");
+    await staffNavSettled(page);
     await trigger(page).click();
     await expect(drawer(page).getByRole("link")).toHaveText(["Caja", "Facturas"]);
   });

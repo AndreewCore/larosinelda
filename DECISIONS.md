@@ -909,3 +909,20 @@ manifiesto hasta que `prepare-images` deje de generarlo.
   sin `<video>` ni `<iframe>`). El vídeo llega en la fase 10.1.
 - **Limpieza de huérfanos (fase 13, D-031).** El prefijo `brand/fonts/` no lo referencia ninguna tabla, así que el script
   de limpieza debe **excluirlo** explícitamente (junto con `catalog/seed/` y `site/seed/`, sembrados), o borraría la fuente.
+
+## D-036 · Enlace «Panel» en la caja para quien puede entrar al panel (fase 10.0) (2026-12-13)
+**Contexto.** Bug de producción: el administrador que abría la caja (`/pos`) solo veía «Caja» y «Facturas», sin forma de
+volver al panel, y parecía que su rol había cambiado (no cambiaba). `src/app/pos/layout.tsx` pasaba `POS_NAV` fijo a
+`StaffShell` para todos los roles.
+
+**Decisión.**
+- `posNavFor(role)` (`src/components/staff/nav-items.ts`) devuelve `POS_NAV` y, si `can(role, "admin.access")` (D-020),
+  añade al final «Panel» → `/admin`. No se compara el rol a mano: un rol futuro hereda el enlace de la matriz. El cajero
+  sigue viendo solo «Caja» y «Facturas», y `/admin` le sigue respondiendo «Acceso denegado»: el enlace no autoriza nada.
+- `StaffShell` acepta `navFor`. Lee la sesión, así que la barra y el drawer (D-032) se resuelven dentro de sus
+  `<Suspense>` con `getSessionUser()` (en caché por petición, D-025: `io()` suspende al prerenderizar); `POS_NAV` es el
+  respaldo prerenderizado y lo que se muestra sin sesión. `/pos` sigue con prerender parcial (◐) y `/admin` no cambia.
+  Barra y drawer usan la misma lista.
+- Efecto visible: durante el streaming el administrador ve un instante la navegación base y luego aparece «Panel»; React
+  mantiene el contenido resuelto en un `<div hidden>` hasta revelarlo, así que el DOM tiene un momento dos botones de menú
+  (uno oculto). Los e2e localizan solo el botón visible (`drawerTrigger`) y esperan a que quede uno (`staffNavSettled`).

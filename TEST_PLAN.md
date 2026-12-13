@@ -281,6 +281,20 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
   `/carta` toda imagen y fondo es del origen propio, ninguno de Facebook, y no hay `<video>` ni `<iframe>`. Smoke (fuera
   del CI): la fuente responde 200 con `font/woff2` y CORS `*` desde el almacén propio; comprobado a mano con `curl`.
 
+## Fase 10.0 (enlace «Panel» en la caja, D-036)
+- Unitarias (`staff-nav.test.ts`): `posNavFor` da al administrador «Caja», «Facturas» y «Panel» → `/admin`; al cajero
+  exactamente `POS_NAV`, sin enlaces a `/admin`; para cada rol de `ROLES`, «Panel» aparece si y solo si
+  `can(role, "admin.access")`; las secciones de la caja van primero y sin cambios; `POS_NAV` no se muta.
+- E2E (`pos-nav.spec.ts`, escritorio y Pixel 7): el administrador ve en `/pos` «Caja», «Facturas», «Panel» (en celular,
+  dentro del drawer), sigue el enlace y llega a `/admin` con su rol intacto; el cajero ve solo «Caja» y «Facturas» y
+  `/admin` le sigue dando «Acceso denegado»; axe sin violaciones WCAG A/AA en `/pos` para los dos roles, y en celular
+  también con el drawer abierto.
+- Pruebas existentes modificadas (ninguna se debilita): `e2e/support/nav.ts` (`goToSection` espera a que el encabezado
+  transmitido sustituya al respaldo y usa solo el botón de menú visible) y `e2e/vibe.spec.ts` (mismo localizador visible
+  y espera antes de abrir el drawer del cajero en `/pos`). Motivo: con la navegación por rol, React deja un instante el
+  encabezado resuelto en un `<div hidden>` junto al respaldo y `getByTestId("nav-drawer-trigger")` encontraba dos
+  botones (violación de modo estricto). Las aserciones no cambian.
+
 ## E2E críticos
 1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).
 2. Venta completa en efectivo → factura → stock descontado → panel actualizado.
@@ -383,3 +397,8 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-13 | 10 (revisión PR #12) | `pnpm build` | ✅ exit 0 |
 | 2026-12-13 | 10 (revisión PR #12) | `pnpm e2e` | ✅ 93/93 + 3 omitidas por diseño; pasó también mientras el Blob bloqueaba esta máquina (la fuente cae a Open Sans por `swap`) |
 | 2026-12-13 | 10 (revisión PR #12) | `curl` a la fuente en Blob | ✅ 200, `font/woff2`, CORS `*` (también con `Origin`); Chrome headless recibe 403 `x-vercel-mitigated: challenge` |
+| 2026-12-13 | 10.0 | `pnpm lint` / `pnpm typecheck` | ✅ exit 0 / exit 0 |
+| 2026-12-13 | 10.0 | `pnpm test` | ✅ 709/709 (28 archivos; nuevo: staff-nav) |
+| 2026-12-13 | 10.0 | `pnpm test:int` | ✅ 341/341 |
+| 2026-12-13 | 10.0 | `pnpm build` | ✅ exit 0, sin errores registrados; `/pos` sigue con prerender parcial (◐) |
+| 2026-12-13 | 10.0 | `pnpm e2e` | ✅ 101/101 + 3 omitidas por diseño (nuevo: pos-nav). La primera ejecución falló 5 pruebas (4 de pos-nav y la del drawer del personal en vibe) por dos botones de menú durante el streaming de `/pos`; corregidos los localizadores (D-036). `pos-nav` y `vibe` pasaron después 3 veces seguidas (`--repeat-each=3`) |
