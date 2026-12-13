@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { categories, inventoryMovements, invoiceSequence, products, recipeItems, settings, shopInfo, supplies, users } from "@/db/schema";
 import { fileSeedAssets, runSeed, seedConfigFromEnv, type SeedConfig, type SeedOptions } from "@/db/seed";
@@ -157,6 +157,49 @@ describe("seed: catalogue (R9)", () => {
     await runSeed(t, config, hasher, options);
     const [row] = await t.db.select({ priceCents: products.priceCents }).from(products).where(eq(products.name, "Copa Mix"));
     expect(row.priceCents).toBe(999);
+  });
+
+  it("on a catalogue seeded before the builder (v1.1.0), adds its bases, toppings, supplies and recipes and leaves the rest as edited (D-038)", async () => {
+    const BUILDER_PRODUCTS = new Set([
+      "conos/Cono triple",
+      "vasos-y-copas/Vaso de helado",
+      "vasos-y-copas/Copa de cristal",
+      ...["Salsa de frutilla", "Barquillo", "Fresa picada", "Kiwi picado", "Frambuesa", "Crema con chocolate", "Cereza"].map((n) => `toppings/${n}`),
+    ]);
+    const NEW_SUPPLIES = new Set(["Barquillo", "Kiwi", "Frambuesa", "Cereza en almíbar"]);
+    const before: CatalogSeed = CATALOG_SEED.filter((c) => c.slug !== "vasos-y-copas").map((c) => ({ ...c, products: c.products.filter((p) => !BUILDER_PRODUCTS.has(`${c.slug}/${p.name}`)) }));
+    const oldRecipes = Object.fromEntries(Object.entries(RECIPE_SEED).filter(([key]) => !BUILDER_PRODUCTS.has(key)));
+    await runSeed(t, config, hasher, { ...options, catalog: before, inventory: { supplies: SUPPLY_SEED.filter((s) => !NEW_SUPPLIES.has(s.name)), recipes: oldRecipes } });
+    expect((await counts()).products).toBe(PRODUCT_COUNT - BUILDER_PRODUCTS.size);
+    // The administrator edits an existing base and an existing topping in the panel.
+    await t.db.update(products).set({ priceCents: 260, version: 2 }).where(eq(products.name, "Canasta de waffle"));
+    await t.db.update(products).set({ active: false, version: 2 }).where(eq(products.name, "Galleta"));
+    const untouched = await t.db.select().from(products).orderBy(asc(products.id));
+
+    const result = await runSeed(t, config, hasher, options); // pnpm seed:prod after the deploy
+    expect(result).toMatchObject({
+      categoriesCreated: 1,
+      productsCreated: BUILDER_PRODUCTS.size,
+      suppliesCreated: NEW_SUPPLIES.size,
+      initialMovements: NEW_SUPPLIES.size,
+      recipesCreated: BUILDER_PRODUCTS.size,
+      usersCreated: [],
+      shopInfoCreated: false,
+    });
+    expect(await counts()).toMatchObject({ categories: CATALOG_SEED.length, products: PRODUCT_COUNT, supplies: SUPPLY_SEED.length });
+    // Every product that existed is exactly as it was: prices, activation and versions edited in the panel included.
+    const after = await t.db.select().from(products).orderBy(asc(products.id));
+    expect(after.slice(0, untouched.length)).toEqual(untouched);
+    const added = await t.db
+      .select({ slug: categories.slug, name: products.name, version: products.version, active: products.active })
+      .from(products)
+      .innerJoin(categories, eq(categories.id, products.categoryId))
+      .where(sql`${products.id} > ${untouched.at(-1)!.id}`);
+    expect(added.map((p) => `${p.slug}/${p.name}`).sort()).toEqual([...BUILDER_PRODUCTS].sort());
+    expect(added.every((p) => p.version === 1 && p.active)).toBe(true);
+    await assertLedgerConsistent(t.db);
+    // A further run changes nothing.
+    expect(await runSeed(t, config, hasher, options)).toMatchObject({ productsCreated: 0, suppliesCreated: 0, recipesCreated: 0 });
   });
 
   it("a failure in the middle of the transaction rolls everything back, users and settings included", async () => {

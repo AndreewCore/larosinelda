@@ -3,15 +3,15 @@ import { CATALOG_SEED } from "@/db/seed-catalog";
 import { RECIPE_SEED, SUPPLY_SEED } from "@/db/seed-inventory";
 import { lowStockAlerts, MAX_QUANTITY } from "@/modules/inventory/domain/supply";
 
-// The demo inventory must stay coherent with the 37 seeded products (R9, D-024).
+// The demo inventory must stay coherent with the 47 seeded products (R9, D-024).
 
 const productKeys = CATALOG_SEED.flatMap((c) => c.products.map((p) => `${c.slug}/${p.name}`));
 const supplyNames = new Set(SUPPLY_SEED.map((s) => s.name));
 const isQuantity = (n: number, min: number) => Number.isSafeInteger(n) && n >= min && n <= MAX_QUANTITY;
 
 describe("demo supplies and recipes", () => {
-  it("every one of the 37 products has a recipe, and every recipe names a seeded product", () => {
-    expect(productKeys).toHaveLength(37);
+  it("every one of the 47 products has a recipe, and every recipe names a seeded product", () => {
+    expect(productKeys).toHaveLength(47);
     expect(Object.keys(RECIPE_SEED).sort()).toEqual([...productKeys].sort());
   });
 

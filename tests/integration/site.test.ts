@@ -79,8 +79,8 @@ async function call(handler: Handler, { as = "admin", method = "GET", body, id }
 
 const site = () => state.app!.site.publicSite();
 const shopRow = async () => (await t.db.select().from(shopInfo))[0];
-/** Columns the PUT body never carries: the key, the audit pair, the seeded video and the obsolete `whatsapp` (D-037). */
-const NOT_IN_FORM = ["id", "updatedAt", "updatedBy", "videoMp4Url", "videoWebmUrl", "videoPosterUrl", "whatsapp"];
+/** Columns the PUT body never carries: the key, the audit pair and the seeded video (D-037). */
+const NOT_IN_FORM = ["id", "updatedAt", "updatedBy", "videoMp4Url", "videoWebmUrl", "videoPosterUrl"];
 /** The full PUT body for the current row, with `patch` applied. */
 async function shopBody(patch: Record<string, unknown> = {}) {
   const row = await shopRow();
@@ -96,8 +96,8 @@ const FAKE = "https://images.fake.test/";
 
 describe("seed of shop_info (D-031, D-037)", () => {
   it("creates the row with the real data and links, the demo «about», the Copa Frisky photo and that product on the hero, and the video", async () => {
-    const { id, updatedAt, updatedBy, heroImageUrl, featuredProductId, videoMp4Url, videoWebmUrl, videoPosterUrl, whatsapp, ...fields } = await shopRow();
-    expect({ id, updatedBy, whatsapp }).toEqual({ id: 1, updatedBy: null, whatsapp: null }); // the obsolete column is never written
+    const { id, updatedAt, updatedBy, heroImageUrl, featuredProductId, videoMp4Url, videoWebmUrl, videoPosterUrl, ...fields } = await shopRow();
+    expect({ id, updatedBy }).toEqual({ id: 1, updatedBy: null });
     expect(updatedAt).toBeGreaterThan(0);
     expect(fields).toEqual(SHOP_INFO_SEED);
     expect(fields).toMatchObject(SHOP_LINKS);
@@ -255,7 +255,6 @@ describe("shop information (M8)", () => {
     const { shop, video } = await site();
     expect(shop).toMatchObject({ tagline: "Nueva frase", phone: null, ...links });
     expect(video).not.toBeNull(); // a form save leaves the seeded video alone
-    expect((await shopRow()).whatsapp).toBeNull(); // and never writes the obsolete number column
     const row = await shopRow();
     expect(row.updatedBy).not.toBeNull();
   });
@@ -490,6 +489,41 @@ describe("migration 0005_shop_info_featured_product on a database with data", ()
   });
 });
 
+describe("ice cream builder (D-038)", () => {
+  const builder = () => state.app!.site.builderMenu();
+  const productByName = async (name: string) => (await t.db.select().from(products).where(eq(products.name, name)))[0];
+
+  it("offers the seeded bases, flavours and extras with the prices stored in products", async () => {
+    const menu = (await builder())!;
+    expect(menu.bases.map((b) => b.name)).toEqual(["Cono simple", "Cono doble", "Cono triple", "Canasta de waffle", "Vaso de helado", "Copa de cristal"]);
+    expect(menu.flavours).toHaveLength(8);
+    for (const o of [...menu.bases, ...menu.flavours, ...menu.sauces, ...menu.toppings, ...menu.crowns, menu.cherry!]) {
+      const row = await productByName(o.name);
+      expect({ id: o.productId, price: o.priceCents }, o.name).toEqual({ id: row.id, price: row.priceCents });
+    }
+  });
+
+  it("a price or an activation changed through the panel's route is the builder's on the next read", async () => {
+    const doble = await productByName("Cono doble");
+    expect((await call(productRoute.PATCH, { method: "PATCH", id: doble.id, body: { expectedVersion: doble.version, priceCents: 215 } })).status).toBe(200);
+    const kiwi = await productByName("Kiwi picado");
+    expect((await call(productRoute.PATCH, { method: "PATCH", id: kiwi.id, body: { expectedVersion: kiwi.version, active: false } })).status).toBe(200);
+    const menu = (await builder())!;
+    expect(menu.bases.find((b) => b.name === "Cono doble")!.priceCents).toBe(215);
+    expect(menu.toppings.map((t) => t.name)).not.toContain("Kiwi picado");
+  });
+
+  it("a deactivated category takes its options away; without flavours there is no builder", async () => {
+    const [toppings] = await t.db.select().from(categories).where(eq(categories.slug, "toppings"));
+    expect((await call(categoryRoute.PATCH, { method: "PATCH", id: toppings.id, body: { active: false } })).status).toBe(200);
+    const menu = (await builder())!;
+    expect([menu.sauces, menu.toppings, menu.crowns, menu.cherry]).toEqual([[], [], [], null]);
+    const [sabores] = await t.db.select().from(categories).where(eq(categories.slug, "sabores"));
+    expect((await call(categoryRoute.PATCH, { method: "PATCH", id: sabores.id, body: { active: false } })).status).toBe(200);
+    expect(await builder()).toBeNull();
+  });
+});
+
 describe("migration 0006_shop_info_links_video on a database with data (D-037)", () => {
   /** Applies 0000–0005 on a fresh file; `run` applies 0006. */
   async function upTo0005() {
@@ -563,5 +597,88 @@ describe("migration 0006_shop_info_links_video on a database with data (D-037)",
     } finally {
       client.close();
     }
+  });
+});
+
+describe("migration 0007_shop_info_drop_whatsapp on a database with data (D-038)", () => {
+  /** Applies 0000–0006 on a fresh file; `run` applies 0007. */
+  async function upTo0006() {
+    const migrations = fileURLToPath(new URL("../../drizzle", import.meta.url));
+    const dir = t.url.slice("file:".length).replace(/test\.db$/, "");
+    const client = createClient({ url: `file:${join(dir, `mig7-${Date.now()}-${Math.random().toString(36).slice(2)}.db`)}` });
+    await client.execute("PRAGMA foreign_keys = ON");
+    const apply = async (file: string) => {
+      for (const statement of readFileSync(join(migrations, file), "utf8").split("--> statement-breakpoint")) if (statement.trim()) await client.execute(statement);
+    };
+    const before = [
+      "0000_init_schema.sql",
+      "0001_append_only_triggers.sql",
+      "0002_supplies_version.sql",
+      "0003_shop_info_city.sql",
+      "0004_login_failures.sql",
+      "0005_shop_info_featured_product.sql",
+      "0006_shop_info_links_video.sql",
+    ];
+    for (const file of before) await apply(file);
+    return { client, run: () => apply("0007_shop_info_drop_whatsapp.sql") };
+  }
+  const columns = async (client: ReturnType<typeof createClient>) =>
+    (await client.execute("PRAGMA table_info(shop_info)")).rows.map((r) => String(r.name));
+  const count = async (client: ReturnType<typeof createClient>, table: string) =>
+    Number((await client.execute(`SELECT count(*) AS n FROM "${table}"`)).rows[0].n);
+
+  it("drops only the obsolete number column: every other value, the token and the other tables stay as they were", async () => {
+    const { client, run } = await upTo0006();
+    try {
+      await client.execute("INSERT INTO categories (id, name, slug) VALUES (1, 'Copas', 'copas')");
+      await client.execute("INSERT INTO products (id, category_id, name, price_cents) VALUES (1, 1, 'Copa Frisky', 425)");
+      await client.execute("INSERT INTO promotions (title) VALUES ('Promo')");
+      await client.execute({
+        sql: `INSERT INTO shop_info (id, name, tagline, about, address, city, phone, whatsapp, whatsapp_url, email, opening_hours,
+              instagram_url, facebook_url, tiktok_url, hero_image_url, featured_product_id, video_mp4_url, video_webm_url, video_poster_url, updated_at)
+              VALUES (1, 'La Rosinelda', 'Frase', 'Sobre', 'Calle 1', 'Ibarra', '(06) 264-0108', '0992579079', ?, NULL, '09:00–19:00',
+              ?, ?, NULL, 'https://h/hero.webp', 1, 'https://h/v.mp4', 'https://h/v.webm', 'https://h/p.webp', 4242)`,
+        args: [SHOP_LINKS.whatsappUrl, SHOP_LINKS.instagramUrl, SHOP_LINKS.facebookUrl],
+      });
+      const cols = await columns(client);
+      const { whatsapp, ...kept } = { ...(await client.execute("SELECT * FROM shop_info")).rows[0] };
+      expect(whatsapp).toBe("0992579079");
+
+      await run();
+
+      expect(await columns(client)).toEqual(cols.filter((c) => c !== "whatsapp"));
+      expect([cols.length, (await columns(client)).length]).toEqual([21, 20]);
+      expect({ ...(await client.execute("SELECT * FROM shop_info")).rows[0] }).toEqual(kept); // updated_at 4242 included: nothing else moved
+      expect([await count(client, "shop_info"), await count(client, "products"), await count(client, "promotions")]).toEqual([1, 1, 1]);
+      // The constraints of the rebuilt-in-place table still hold.
+      await expect(client.execute("UPDATE shop_info SET featured_product_id = 999 WHERE id = 1")).rejects.toThrow(/FOREIGN KEY constraint failed/);
+      await expect(client.execute("UPDATE shop_info SET name = '  ' WHERE id = 1")).rejects.toThrow(/CHECK constraint failed/);
+      await expect(client.execute("INSERT INTO shop_info (id, name) VALUES (2, 'Otra')")).rejects.toThrow(/CHECK constraint failed/);
+      await expect(client.execute("SELECT whatsapp FROM shop_info")).rejects.toThrow(/no such column/);
+    } finally {
+      client.close();
+    }
+  });
+
+  it("is a no-op on data in a fresh database and leaves the table usable by the current code", async () => {
+    const { client, run } = await upTo0006();
+    try {
+      await run();
+      expect(await count(client, "shop_info")).toBe(0);
+      expect(await columns(client)).not.toContain("whatsapp");
+      expect(await columns(client)).toEqual(expect.arrayContaining(["whatsapp_url", "video_mp4_url", "featured_product_id"]));
+      await client.execute({ sql: "INSERT INTO shop_info (id, name, whatsapp_url) VALUES (1, 'La Rosinelda', ?)", args: [SHOP_LINKS.whatsappUrl] });
+      expect((await client.execute("SELECT whatsapp_url FROM shop_info")).rows[0].whatsapp_url).toBe(SHOP_LINKS.whatsappUrl);
+    } finally {
+      client.close();
+    }
+  });
+
+  it("the migrated test database (every migration) has no whatsapp column and the app reads and saves the row", async () => {
+    const cols = (await t.client.execute("PRAGMA table_info(shop_info)")).rows.map((r) => String(r.name));
+    expect(cols).not.toContain("whatsapp");
+    const res = await call(shopInfoRoute.PUT, { method: "PUT", body: await shopBody({ tagline: "Tras 0007" }) });
+    expect(res.status).toBe(200);
+    expect((await site()).shop.tagline).toBe("Tras 0007");
   });
 });
