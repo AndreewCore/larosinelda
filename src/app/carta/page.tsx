@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { CartaBrowser } from "@/components/site/carta-browser";
 import { SiteBand, SiteBandFrame, SiteFooter, SiteHeader } from "@/components/site/site-chrome";
-import { cardClass, containerClass, eyebrowClass, shadow } from "@/components/site/site-styles";
+import { cardClass, containerClass, eyebrowClass, shadow, skyAfternoonBgClass } from "@/components/site/site-styles";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { ShopInfo } from "@/modules/site/domain/shop-info";
@@ -20,7 +20,7 @@ export const metadata: Metadata = { title: "Carta · La Rosinelda", alternates: 
  */
 export default function CartaPage() {
   return (
-    <div className="flex min-h-full flex-1 flex-col bg-brand-white text-brand-brown">
+    <div data-testid="public-page" className={cn("flex min-h-full flex-1 flex-col text-brand-brown", skyAfternoonBgClass)}>
       <Suspense fallback={<SiteBandFrame />}>
         <SiteBand />
       </Suspense>

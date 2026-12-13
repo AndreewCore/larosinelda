@@ -132,11 +132,15 @@ edita en **/admin/catalogo/:id/receta**. El seed crea 36 insumos con su stock in
 las cantidades son de demostración (D-024) y el seed no cambia stock ni recetas que ya existan.
 
 ### Sitio público
-**/** (sin login): portada con la foto y el producto elegido en el panel (nombre y precio del catálogo), «Hoy en la
-casa», una muestra de la carta, promociones vigentes y contacto; **/carta**: todos los productos a la venta con filtro
-por categoría y búsqueda; **/arma-tu-helado**: constructor paso a paso (base, sabores, salsa, toppings, corona y
-cereza) con el precio en vivo leído del catálogo, que termina en «Así queda tu helado · Pídelo así en la caja» (sin
-carrito ni pedido en línea, D-038). Sus 26 ilustraciones están generadas con IA (Gemini y ChatGPT) y lo declara
+**/** (sin login, D-039): hero con el vídeo de presentación a lo ancho (póster, botón de pausa y sin reproducción
+automática con «reducir movimiento»); la sección **«Arma tu helado»** (`/#arma-tu-helado`), un constructor paso a paso
+(base, sabores, salsa, toppings, corona y cereza) dibujado con la geometría del prototipo y con el precio en vivo leído
+del catálogo, que termina en «Así queda tu helado · Pídelo así en la caja» (sin carrito ni pedido en línea, D-038);
+las promociones vigentes con su imagen o una foto del cliente acorde (sin promociones, el producto elegido en el panel
+con su precio); y «La carta en cuatro bocados». El contacto está en el pie de todas las páginas públicas y WhatsApp es
+un botón flotante. **/carta**: todos los productos a la venta con filtro por categoría y búsqueda.
+`/arma-tu-helado` redirige (308) a `/#arma-tu-helado`. Fondo «Tarde de cielo» (degradado diluido de celeste a amarillo
+con los tokens). Las 26 ilustraciones del constructor están generadas con IA (Gemini y ChatGPT) y lo declara
 [AI_USAGE.md](AI_USAGE.md). Todo se lee de la base en cada visita y lo que está vacío no se muestra. Diseño «Audaz
 cálido» con los 7 colores oficiales (D-035). La información del local se edita en **/admin/sitio** y las promociones en **/admin/promociones**
 (solo administración; activas y dentro de sus fechas, días de Ecuador incluidos). El seed carga solo datos públicos del
@@ -194,6 +198,19 @@ pnpm db:migrate:prod   # aplica drizzle/ a Turso; falla nombrando la variable qu
 pnpm seed:prod         # idempotente: no pisa usuarios, precios, stock ni datos del local existentes
 PLAYWRIGHT_BASE_URL=https://<proyecto>.vercel.app pnpm smoke   # smoke de solo lectura (D-033)
 ```
+
+**Release v1.3.0 (fase 11.1, D-039)**, en este orden y desde la máquina del participante. No hay migración nueva y
+no hay ensayo aparte: `.env.turso-dev` apunta a la misma base que producción (`larosinelda-dev-andreewcore`), así que el
+ensayo de los cambios del seed son las pruebas de integración de `seed.test.ts`.
+1. **Deploy** de `main` (v1.3.0).
+2. `pnpm seed:prod`:
+   - sube la variante de 1600 px de cada foto del catálogo y cambia solo las URL que siguen apuntando a la foto sembrada
+     de 480 px (`photosSharpened`; una foto puesta en el panel no se toca);
+   - pasa la «Canasta de waffle» a 3 bolas solo si su descripción y su receta siguen como se sembraron
+     (`basketUpgraded`; sube la versión, el precio no cambia).
+   Si el seed corriera antes del deploy, v1.2.0 seguiría funcionando: las URL nuevas son fotos y la receta nueva vale
+   para cualquier versión.
+3. **Smoke** (`pnpm smoke`): comprueba además el 308 de `/arma-tu-helado` y el constructor dentro de `/`.
 
 **Release v1.2.0 (fase 11, D-038)**, en este orden y desde la máquina del participante:
 1. **Ensayo de la 0007** contra `larosinelda-dev` con `.env.turso-dev`: aplicar las migraciones pendientes y comprobar

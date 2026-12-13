@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { ImageManifest } from "@/db/image-manifest";
 import { DB_NOW_MS } from "@/db/schema/_columns";
 import { categories, invoiceSequence, products, promotions, recipeItems, settings, shopInfo, supplies, users } from "@/db/schema";
-import { CATALOG_SEED, type CatalogSeed } from "@/db/seed-catalog";
+import { BASKET_DESCRIPTION, CATALOG_SEED, LEGACY_BASKET, type CatalogSeed } from "@/db/seed-catalog";
 import {
   DEMO_PROMOTIONS,
   FEATURED_PRODUCT_SEED,
@@ -19,7 +19,7 @@ import {
   SHOP_LINKS,
   SITE_VIDEO_SEED,
 } from "@/db/seed-site";
-import { RECIPE_SEED, SUPPLY_SEED, type RecipeSeed, type SupplySeed } from "@/db/seed-inventory";
+import { BASKET_THIRD_SCOOP, LEGACY_BASKET_RECIPE, RECIPE_SEED, SUPPLY_SEED, type RecipeSeed, type SupplySeed } from "@/db/seed-inventory";
 import { ILLUSTRATION_PREFIX } from "@/modules/catalog/domain/product-image";
 import type { PieceId } from "@/modules/site/domain/ice-cream-builder";
 import { LoginSchema } from "@/modules/auth/application/login.dto";
@@ -72,11 +72,13 @@ export type SeedResult = {
   /**
    * Pictures uploaded through ImageStorage: photos and illustrations of new
    * products, plus the illustrations of existing products still without a
-   * picture (D-038).
+   * picture (D-038) and the 1600 px photos replacing seeded 480 px ones (D-039).
    */
   imagesUploaded: number;
   /** Existing products whose NULL image_url received their illustration (D-038); a picture set in the panel is kept. */
   imagesFilled: number;
+  /** Existing products whose seeded 480 px photo became the 1600 px one (D-039); a picture set in the panel is kept. */
+  photosSharpened: number;
   suppliesCreated: number;
   /** INITIAL movements recorded for the opening stock of new supplies. */
   initialMovements: number;
@@ -92,6 +94,8 @@ export type SeedResult = {
   descriptionsFilled: number;
   /** Demo promotions created (D-037); none when a promotion with the same title exists. */
   promotionsCreated: number;
+  /** The seeded two-scoop waffle basket became the three-scoop one (D-039): description, recipe and version. */
+  basketUpgraded: boolean;
 };
 
 /** Where the seed finds the catalogue pictures prepared by scripts/prepare-images.ts. */
@@ -114,13 +118,25 @@ export type SeedOptions = {
   inventory?: { supplies: readonly SupplySeed[]; recipes: RecipeSeed };
 };
 
-/** Variant of each picture stored for a product: cards and lists never need more than 480 px. */
-const PRODUCT_IMAGE_WIDTH = 480;
+/**
+ * Variant of each picture stored for a product: 1600 px (D-039). The 480 px
+ * one looked pixelated stretched over the home page's wide tiles; the 1600
+ * px WebP weighs about 55 KB.
+ */
+const PRODUCT_IMAGE_WIDTH = 1600;
 
 /** Pathname of a seeded product picture; stable, so a re-run overwrites instead of duplicating. */
-function seedImagePathname(categorySlug: string, productName: string): string {
+export function seedImagePathname(categorySlug: string, productName: string): string {
+  return `catalog/seed/${categorySlug}/${slugify(productName)}-${PRODUCT_IMAGE_WIDTH}.webp`;
+}
+
+/** Pathname the seed used for the 480 px picture before D-039. */
+export function legacySeedImagePathname(categorySlug: string, productName: string): string {
   return `catalog/seed/${categorySlug}/${slugify(productName)}.webp`;
 }
+
+/** Whether `url` (on Blob or the local /uploads) is the file at `pathname`. */
+const isFileAt = (url: string | null | undefined, pathname: string) => !!url && new URL(url, "http://local").pathname.endsWith(`/${pathname}`);
 
 /** Pathname of a seeded product illustration (D-038): fixed, under its own prefix so the UI can draw it whole. */
 export function seedIllustrationPathname(categorySlug: string, productName: string): string {
@@ -147,11 +163,23 @@ async function uploadMissingImages(database: Database, catalog: CatalogSeed, { i
   const byId = new Map(assets.manifest.images.map((image) => [image.id, image]));
   const created = new Map<string, string>();
   const fill = new Map<string, string>();
+  const sharper = new Map<string, { from: string; to: string }>();
   for (const category of catalog) {
     for (const product of category.products) {
       const key = `${category.slug}/${product.name}`;
       const exists = existing.has(key);
-      if (product.image && !exists) {
+      const current = existing.get(key);
+      if (product.image && exists && isFileAt(current, legacySeedImagePathname(category.slug, product.name))) {
+        // Still the seeded 480 px photo (D-039): upload the 1600 px one; the UPDATE is conditional on this URL.
+        const image = byId.get(product.image);
+        if (!image) throw new Error(`Seed image "${product.image}" is not in assets/images/manifest.json; run pnpm prepare-images`);
+        const { url } = await images.put({
+          pathname: seedImagePathname(category.slug, product.name),
+          data: await assets.read(image.variants[PRODUCT_IMAGE_WIDTH].path),
+          contentType: "image/webp",
+        });
+        sharper.set(key, { from: current!, to: url });
+      } else if (product.image && !exists) {
         const image = byId.get(product.image);
         if (!image) throw new Error(`Seed image "${product.image}" is not in assets/images/manifest.json; run pnpm prepare-images`);
         const { url } = await images.put({
@@ -170,7 +198,28 @@ async function uploadMissingImages(database: Database, catalog: CatalogSeed, { i
       }
     }
   }
-  return { created, fill };
+  return { created, fill, sharper };
+}
+
+/**
+ * Swaps the seeded 480 px photos for the 1600 px ones (D-039), each UPDATE
+ * conditional on the old URL, so a picture set in the panel meanwhile is
+ * kept. A picture, not a price, name or recipe: the version stays (D-011).
+ */
+async function sharpenPhotos(tx: Tx, sharper: ReadonlyMap<string, { from: string; to: string }>, categoryIds: Map<string, number>): Promise<number> {
+  let sharpened = 0;
+  for (const [key, { from, to }] of sharper) {
+    const [slug, ...name] = key.split("/");
+    const categoryId = categoryIds.get(slug);
+    if (categoryId === undefined) continue;
+    const result = await tx
+      .update(products)
+      .set({ imageUrl: to, updatedAt: sql`MAX(${DB_NOW_MS}, ${products.updatedAt} + 1)` })
+      .where(and(eq(products.categoryId, categoryId), eq(products.name, name.join("/")), eq(products.imageUrl, from)))
+      .run();
+    sharpened += result.rowsAffected;
+  }
+  return sharpened;
 }
 
 /**
@@ -286,6 +335,40 @@ async function fillDescriptions(tx: Tx, catalog: CatalogSeed, categoryIds: Map<s
   return filled;
 }
 
+/**
+ * Turns the seeded two-scoop waffle basket into the three-scoop one (D-039):
+ * new description, a third scoop in its recipe and the version bumped, as a
+ * recipe change (D-011); the price stays. Only while both its description and
+ * its recipe are still exactly the seeded ones, so anything edited in the
+ * panel is kept; a second run finds nothing to do. A basket created by this
+ * very run already is the current seed's.
+ */
+async function upgradeBasket(tx: Tx, createdProductIds: ReadonlySet<number>): Promise<boolean> {
+  const [basket] = await tx
+    .select({ id: products.id, description: products.description })
+    .from(products)
+    .innerJoin(categories, eq(categories.id, products.categoryId))
+    .where(and(eq(categories.slug, LEGACY_BASKET.categorySlug), eq(products.name, LEGACY_BASKET.name)));
+  if (!basket || createdProductIds.has(basket.id) || basket.description !== LEGACY_BASKET.description) return false;
+  const recipe = await tx
+    .select({ name: supplies.name, quantity: recipeItems.quantity })
+    .from(recipeItems)
+    .innerJoin(supplies, eq(supplies.id, recipeItems.supplyId))
+    .where(eq(recipeItems.productId, basket.id));
+  const asText = (lines: readonly (readonly [string, number])[]) => lines.map(([name, quantity]) => `${name}=${quantity}`).sort().join("|");
+  if (asText(recipe.map((r) => [r.name, r.quantity] as const)) !== asText(LEGACY_BASKET_RECIPE)) return false;
+  const [third] = await tx.select({ id: supplies.id }).from(supplies).where(eq(supplies.name, BASKET_THIRD_SCOOP[0]));
+  if (!third) return false;
+  const updated = await tx
+    .update(products)
+    .set({ description: BASKET_DESCRIPTION, version: sql`${products.version} + 1`, updatedAt: sql`MAX(${DB_NOW_MS}, ${products.updatedAt} + 1)` })
+    .where(and(eq(products.id, basket.id), eq(products.description, LEGACY_BASKET.description)))
+    .run();
+  if (updated.rowsAffected !== 1) return false;
+  await tx.insert(recipeItems).values({ productId: basket.id, supplyId: third.id, quantity: BASKET_THIRD_SCOOP[1] });
+  return true;
+}
+
 /** Creates the demo promotions whose title does not exist yet (D-037), active and with no window. */
 async function seedDemoPromotions(tx: Tx): Promise<number> {
   const titles: string[] = DEMO_PROMOTIONS.map((p) => p.title);
@@ -364,9 +447,11 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
     const filled = shop.length === 0 && (await fillShopInfo(tx, video));
     const descriptionsFilled = await fillDescriptions(tx, catalog, ids);
     const imagesFilled = await fillImages(tx, imageUrls.fill, ids);
+    const photosSharpened = await sharpenPhotos(tx, imageUrls.sharper, ids);
     const promotionsCreated = await seedDemoPromotions(tx);
 
     const inventory = await seedInventory(tx, options.inventory ?? { supplies: SUPPLY_SEED, recipes: RECIPE_SEED }, new Set(newProducts.map((p) => p.id)));
+    const basketUpgraded = await upgradeBasket(tx, new Set(newProducts.map((p) => p.id)));
 
     return {
       ...inventory,
@@ -378,10 +463,12 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
       shopInfoFilled: filled,
       descriptionsFilled,
       promotionsCreated,
+      basketUpgraded,
       categoriesCreated: newCategories.length,
       productsCreated: newProducts.length,
-      imagesUploaded: imageUrls.created.size + imageUrls.fill.size,
+      imagesUploaded: imageUrls.created.size + imageUrls.fill.size + imageUrls.sharper.size,
       imagesFilled,
+      photosSharpened,
     };
   });
 }
