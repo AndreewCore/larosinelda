@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { POS_NAV, posNavFor } from "@/components/staff/nav-items";
+import { ADMIN_NAV, adminNavFor, POS_NAV, posNavFor } from "@/components/staff/nav-items";
 import { can } from "@/modules/auth/domain/policy";
 import { ROLES } from "@/modules/auth/domain/roles";
 
@@ -29,5 +29,23 @@ describe("posNavFor", () => {
   it("does not mutate the shared POS_NAV list", () => {
     posNavFor("ADMIN");
     expect(POS_NAV.map((i) => i.label)).toEqual(["Caja", "Facturas"]);
+  });
+});
+
+// Phase 11.4 (D-042): the panel's frame shows its sections only to whoever may enter it.
+describe("adminNavFor", () => {
+  it("gives the administrator the 8 panel sections", () => {
+    expect(adminNavFor("ADMIN")).toEqual(ADMIN_NAV);
+    expect(adminNavFor("ADMIN")).toHaveLength(8);
+  });
+
+  it("gives the cashier the till's links and no /admin link", () => {
+    expect(adminNavFor("CASHIER")).toEqual(posNavFor("CASHIER"));
+    expect(adminNavFor("CASHIER").some((i) => i.href.startsWith("/admin"))).toBe(false);
+  });
+
+  it.each(ROLES)("shows the panel sections to %s exactly when the policy grants admin.access", (role) => {
+    expect(adminNavFor(role) === ADMIN_NAV).toBe(can(role, "admin.access"));
+    if (!can(role, "admin.access")) expect(adminNavFor(role).some((i) => i.href.startsWith("/admin"))).toBe(false);
   });
 });

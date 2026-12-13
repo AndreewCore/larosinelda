@@ -77,6 +77,8 @@ test.describe("side drawer on phones", () => {
 
   test("staff area: the drawer lists the sections, marks the current one and navigates", async ({ page }) => {
     await login(page, "admin");
+    // The panel's links now stream with the session like the till's (D-042): wait for the real ☰.
+    await staffNavSettled(page);
     await expectKeyboardDrawer(page, ["Panel", "Catálogo", "Inventario", "Facturas", "Sitio", "Promociones", "Ajustes", "Caja"]);
 
     await trigger(page).click();

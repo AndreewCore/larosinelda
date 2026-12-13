@@ -4,23 +4,23 @@ import type { NavItem } from "./staff-nav";
 
 // Only sections that exist; each phase adds its own link (no placeholder screens).
 export const ADMIN_NAV: readonly NavItem[] = [
-  { href: "/admin", label: "Panel", exact: true },
-  { href: "/admin/catalogo", label: "Catálogo" },
-  { href: "/admin/inventario", label: "Inventario" },
-  { href: "/admin/facturas", label: "Facturas" },
-  { href: "/admin/sitio", label: "Sitio" },
-  { href: "/admin/promociones", label: "Promociones" },
-  { href: "/admin/ajustes", label: "Ajustes" },
-  { href: "/pos", label: "Caja" },
+  { href: "/admin", label: "Panel", icon: "panel", exact: true },
+  { href: "/admin/catalogo", label: "Catálogo", icon: "catalog" },
+  { href: "/admin/inventario", label: "Inventario", icon: "inventory" },
+  { href: "/admin/facturas", label: "Facturas", icon: "invoices" },
+  { href: "/admin/sitio", label: "Sitio", icon: "site" },
+  { href: "/admin/promociones", label: "Promociones", icon: "promotions" },
+  { href: "/admin/ajustes", label: "Ajustes", icon: "settings" },
+  { href: "/pos", label: "Caja", icon: "till" },
 ];
 
 /** The till's own sections, the same for every role. */
 export const POS_NAV: readonly NavItem[] = [
-  { href: "/pos", label: "Caja", exact: true },
-  { href: "/pos/facturas", label: "Facturas" },
+  { href: "/pos", label: "Caja", icon: "till", exact: true },
+  { href: "/pos/facturas", label: "Facturas", icon: "invoices" },
 ];
 
-const PANEL_LINK: NavItem = { href: "/admin", label: "Panel" };
+const PANEL_LINK: NavItem = { href: "/admin", label: "Panel", icon: "panel" };
 
 /**
  * Till navigation for `role`. Whoever may enter the panel also gets a way
@@ -29,4 +29,14 @@ const PANEL_LINK: NavItem = { href: "/admin", label: "Panel" };
  */
 export function posNavFor(role: Role): readonly NavItem[] {
   return can(role, "admin.access") ? [...POS_NAV, PANEL_LINK] : POS_NAV;
+}
+
+/**
+ * Panel navigation for `role`. Whoever may not enter the panel never sees its
+ * sections, even on an /admin page opened by hand (it shows «Acceso denegado»):
+ * they get the till's links instead (D-042). The decision is the policy's, as
+ * in posNavFor (D-020, D-036).
+ */
+export function adminNavFor(role: Role): readonly NavItem[] {
+  return can(role, "admin.access") ? ADMIN_NAV : posNavFor(role);
 }

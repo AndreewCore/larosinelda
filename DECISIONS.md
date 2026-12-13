@@ -1624,3 +1624,111 @@ del vídeo, más oscuro que el blanco puro, así que también pasa.
 
 **Pruebas existentes modificadas: ninguna.** Ninguna prueba miraba `bg-brand-beige` ni la sombra alterna.
 `navigation.spec.ts` (F11.2) pasa sin cambios.
+
+## D-042 · Barra lateral del personal en `/admin` y `/pos` (fase 11.4) (2026-12-13)
+**Contexto.** La cabecera del panel tenía scroll horizontal y no mostraba sus 8 enlaces (`ADMIN_NAV`). El participante
+pidió una barra lateral izquierda, también en la caja. No cambian el sitio público, las páginas del personal, la
+autorización (cada página sigue comprobando el acceso, D-020) ni la decisión de mostrar «Panel» en la caja, que sigue
+siendo `can(role, "admin.access")` (D-036).
+
+**Comportamiento por ancho** (`StaffShell`, `src/components/staff/staff-shell.tsx`):
+1. **Escritorio (≥ 1280 px):** barra desplegada (256 px) con logo, nombre del área, enlaces con icono y, al pie, nombre,
+   rol y «Salir». El botón de plegado (`PanelLeftClose`/`PanelLeftOpen`, con `aria-expanded` y `aria-controls`) la deja
+   en solo iconos (72 px). La elección se guarda en `localStorage` (`staff-sidebar`).
+2. **Tableta horizontal (1024–1279 px):** empieza plegada para dejar sitio a la cuadrícula y al carrito de `/pos`. Se
+   puede desplegar, pero solo durante la visita: al recargar vuelve a plegarse.
+3. **Celular y tableta vertical (< 1024 px):** sin barra fija. Una barra superior mínima (logo, nombre y rol, «Salir» y
+   ☰) abre los mismos enlaces en el cajón de Radix de D-032, ahora desde la izquierda (`side="left"`). Esc y tocar fuera
+   cierran. Al cerrar por cualquier vía, el foco vuelve al ☰ con `preventScroll`, de modo que la página no salta. Antes,
+   esto solo pasaba al seguir un enlace (D-040). El sitio público hereda el cambio sin efecto visible.
+4. El contenido ocupa el resto. Desde 1024 px tiene su propio scroll vertical (`main` con `overflow-y-auto` dentro de un
+   marco de `100svh`), y la barra no se mueve. Por debajo, la página desplaza la ventana y la barra superior es
+   `sticky`. Las tablas anchas conservan su scroll dentro de su caja. Al imprimir, el marco vuelve a ser un bloque normal y
+   la barra se oculta, así que el ticket de D-029 no cambia.
+
+**Sin parpadeo al cargar.** El ancho se decide en CSS con la variante `sidebar-collapsed` de `globals.css`, a partir de
+dos atributos de `<html>`: `data-staff-sidebar="collapsed"` (la elección del escritorio) y
+`data-staff-sidebar-tablet="expanded"` (la tableta desplegada). Un `<script>` en línea dentro del marco, antes de la
+barra, lee `localStorage` y pone el atributo mientras se analiza el HTML, antes de pintar. Al entrar por navegación de
+cliente, donde ese script no se ejecuta, lo aplica un `useLayoutEffect` del botón de plegado. `<html>` lleva
+`suppressHydrationWarning` porque ese atributo puede existir antes de hidratar. El marco sigue siendo estático
+(prerenderizado): leer una cookie lo habría vuelto dinámico.
+
+**Enlaces.** `NavItem` gana `icon`, el nombre de un icono de `lucide-react`. Va por nombre porque los elementos pasan de
+servidor a cliente y no pueden llevar componentes: Panel `LayoutDashboard`, Catálogo `IceCreamCone`, Inventario `Boxes`,
+Facturas `ReceiptText`, Sitio `Globe`, Promociones `BadgePercent`, Ajustes `Settings` y Caja `Store`. Los iconos son
+decorativos (`aria-hidden`). Con la barra plegada, el texto queda como nombre accesible (`sr-only`) y aparece como
+tooltip de Radix a la derecha, al pasar el puntero o con el foco de teclado. El enlace activo lleva `aria-current="page"`.
+Al pie, plegada, las iniciales sustituyen al nombre, que sigue disponible para los lectores de pantalla, y «Salir» queda
+solo con su icono.
+
+**El cajero no ve el panel (corrección de la revisión).** Un cajero que abría `/admin` a mano veía, junto a «Acceso
+denegado», las 8 secciones del panel en la barra. Ya pasaba con la cabecera vieja, pero con la barra lateral se notaba
+mucho más, y contradecía D-036. No era un agujero de seguridad, porque cada página valida con el DAL.
+- El marco de `/admin` usa ahora `adminNavFor(role)` (`nav-items.ts`): `ADMIN_NAV` si `can(role, "admin.access")` y, si
+  no, `posNavFor(role)`, que da al cajero «Caja» y «Facturas». Decide la política, nunca una comparación de rol
+  (D-020).
+- La navegación se resuelve en la parte que ya lee la sesión (`RoleNav`, dentro de su `Suspense`). El fallback
+  prerenderizado del panel queda vacío (`nav={[]}`), así que ningún enlace del panel parpadea antes de leer la sesión.
+- El logo y el nombre del área enlazan a la primera sección del rol (`HomeLink`): `/admin` para el administrador y
+  `/pos` para el cajero. Hasta leer la sesión, el logo se muestra sin enlace.
+- `StaffShell` recibe `home` explícito en lugar de deducirlo de `nav[0]`.
+- Unitaria (`staff-nav.test.ts`): `adminNavFor` da las 8 secciones al administrador y al cajero ningún enlace a
+  `/admin`, para cada rol según `can()`.
+- E2E (`staff-sidebar.spec.ts`):
+  - a 1440, 1280, 1024 y 768 px, el cajero en `/admin` ve «Acceso denegado» con solo «Caja» y «Facturas», y no queda en
+    el DOM ningún `a[href^="/admin"]` (ni en la barra, ni en la barra superior, ni en un fallback);
+  - en Pixel 7 pasa lo mismo con el cajón abierto;
+  - el administrador sigue viendo las 8 secciones en `/admin/inventario`, en escritorio y en Pixel 7;
+  - como el fallback del panel ya no trae enlaces, el lector de etiquetas de la prueba espera al primer enlace que llega
+    por streaming.
+
+**Colores.** La barra usa los tokens `--sidebar-*` que ya existían, derivados de `--brand-*`, y ya cubiertos por
+`brand-contrast.test.ts`:
+- fondo marrón y texto blanco (10,47:1);
+- enlace activo amarillo con texto marrón (7,26:1);
+- puntero sobre marrón claro con texto blanco;
+- anillo de foco amarillo.
+
+El logo va sobre una pastilla blanca. No hay colores nuevos.
+
+**Pruebas:**
+- E2E nuevo (`staff-sidebar.spec.ts`), con administrador y cajero:
+  - a 1440, 1280, 1024 y 768 px en el proyecto de escritorio, y en Pixel 7, cada sección se sigue desde la barra o el
+    cajón y la página no tiene scroll horizontal. Son 8 secciones del panel y 3 de la caja para el administrador, y 2
+    para el cajero;
+  - el marco corresponde al ancho: desplegado en 1440 y 1280, plegado en 1024 y cajón en 768. El nombre y el rol están
+    visibles en todos los anchos, y la caja lleva `aria-current`;
+  - a 1440 y 1280, plegar y desplegar. La elección se conserva tras recargar, y el ancho medido en `DOMContentLoaded`
+    (antes de hidratar) ya es el correcto. También se comprueba el tooltip;
+  - a 1024, empieza plegada, se despliega y vuelve a plegarse al recargar;
+  - a 768 y en Pixel 7, el cajón: Esc y clic fuera lo cierran, el foco vuelve al ☰ y `scrollY` no cambia. Al seguir un
+    enlace, se llega a la sección con el foco en el ☰;
+  - axe limpio con la barra desplegada, plegada (también sobre `/pos`) y con el cajón abierto.
+
+**Pruebas existentes modificadas** (solo localizadores; ninguna aserción se debilita):
+- `auth.spec.ts` (2 líneas) y `catalog.spec.ts` (4 líneas): `getByTestId("user-name")` y `getByTestId("user-role")`
+  pasan a `.filter({ visible: true })`. **Motivo:** el nombre y el rol están ahora en la barra lateral y en la barra
+  superior del celular, y siempre hay una de las dos oculta con `display: none`. El localizador estricto encontraba dos
+  elementos. Se sigue exigiendo el nombre y el rol visibles con el texto exacto, como ya hacía `pos-nav.spec.ts`.
+- `auth.spec.ts`, el localizador `logo()`: `getByTestId("brand-logo").first()` pasa a
+  `.filter({ visible: true }).first()`. **Motivo:** en el marco hay ahora dos logos, el de la barra lateral y el de la
+  barra superior. En Pixel 7, el primero del DOM es el de la barra lateral, oculta, y la prueba fallaba en el celular. Se
+  sigue exigiendo un logo visible.
+- `home.spec.ts`, la prueba de colores de D-041 (estabilizada, petición de la revisión). **Motivo:** falló de forma
+  intermitente con `boundingBox()` nulo en `menu-teaser` o `contentinfo`. Mientras la página llega por streaming, o
+  cuando el router oculta la página que se deja, hay en el DOM una segunda copia oculta, y el localizador tomaba esa.
+  Además, la distancia entre el teaser y el pie se medía antes de que la maquetación se asentara (7,5 px en una
+  ejecución).
+  - La cabecera, el pie y el teaser pasan por un `onlyVisible()`: `.filter({ visible: true })`, `toHaveCount(1)` y
+    `toBeVisible()` antes de medir.
+  - La distancia del teaser al pie se mide con `expect.poll`, con la misma cota de 1 px.
+  - No se relaja ninguna aserción de color ni de posición. Con `--repeat-each=10` pasa 20 de 20 (escritorio y Pixel 7);
+    antes fallaba 8 de 8 contra la misma base.
+- `vibe.spec.ts`, la prueba del cajón del personal: tras el login como administrador, se añade
+  `await staffNavSettled(page)` antes de abrir el ☰, igual que ya hacía con el cajero en `/pos`. **Motivo:** con
+  `adminNavFor`, los enlaces del panel llegan por streaming con la sesión, como los de la caja. La prueba pulsaba el ☰
+  del fallback justo antes de que React lo sustituyera, y el cajón no llegaba a abrirse (falló una vez en Pixel 7).
+  Las aserciones no cambian.
+- `pos-nav.spec.ts`, `navigation.spec.ts`, `responsive.spec.ts` y `e2e/support/nav.ts` pasan sin
+  cambios. El ☰ sigue siendo `nav-drawer-trigger`, y los enlaces siguen en una navegación «Secciones».

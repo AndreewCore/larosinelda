@@ -10,6 +10,8 @@ type NavDrawerProps = {
   title: string;
   /** Extra classes for the trigger, e.g. "sm:hidden" so it only shows on phones. */
   triggerClassName?: string;
+  /** Edge the panel slides from: the site's menu comes from the right, the staff menu from the left (D-042). */
+  side?: "left" | "right";
   /** The panel's content: usually a <nav> with links. */
   children: ReactNode;
 };
@@ -18,29 +20,26 @@ type NavDrawerProps = {
  * Animated side menu for phones (Vibe Pack, D-032). Radix Dialog provides the
  * behaviour: focus trapped inside while open and returned to the button on
  * close, Esc and a tap outside close it, aria-expanded/aria-controls on the
- * button. The panel slides in from the right; with prefers-reduced-motion it
+ * button. The panel slides in from `side`; with prefers-reduced-motion it
  * just appears. Following a link closes it.
  */
-export function NavDrawer({ title, triggerClassName, children }: NavDrawerProps) {
+export function NavDrawer({ title, triggerClassName, side = "right", children }: NavDrawerProps) {
   const [open, setOpen] = useState(false);
-  const followed = useRef(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   /** Closes the panel when a link inside it is followed. */
   function closeOnLink(event: MouseEvent<HTMLDivElement>) {
     if (!(event.target as Element).closest("a[href]")) return;
-    followed.current = true;
     setOpen(false);
   }
 
   /**
-   * After a link, the focus still goes back to the button, but without
-   * scrolling to it: Radix's own focus scrolled the page back to the top and
-   * undid the jump to /#arma-tu-helado (D-040).
+   * However it closes (a link, Esc, a tap outside), the focus goes back to the
+   * button without scrolling to it: Radix's own focus scrolled the page back to
+   * the top and undid the jump to /#arma-tu-helado (D-040), and on a long staff
+   * page it would jump away from where the user was (D-042).
    */
   function returnFocus(event: Event) {
-    if (!followed.current) return;
-    followed.current = false;
     event.preventDefault();
     triggerRef.current?.focus({ preventScroll: true });
   }
@@ -73,9 +72,11 @@ export function NavDrawer({ title, triggerClassName, children }: NavDrawerProps)
           onCloseAutoFocus={returnFocus}
           data-testid="nav-drawer"
           className={cn(
-            "fixed inset-y-0 right-0 z-50 flex w-[min(20rem,85vw)] flex-col bg-background shadow-xl outline-none",
-            "duration-300 ease-out data-[state=open]:animate-in data-[state=open]:slide-in-from-right",
-            "data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=closed]:duration-200",
+            "fixed inset-y-0 z-50 flex w-[min(20rem,85vw)] flex-col bg-background shadow-xl outline-none",
+            "duration-300 ease-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-200",
+            side === "right"
+              ? "right-0 data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right"
+              : "left-0 data-[state=open]:slide-in-from-left data-[state=closed]:slide-out-to-left",
             "motion-reduce:animate-none!", // must beat the data-[state] selectors above
           )}
         >

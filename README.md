@@ -93,7 +93,10 @@ erDiagram
 8. **Sitio** (`/admin/sitio`, `/admin/promociones`): un cambio (frase, contacto, producto de la portada, promoción)
    aparece en `/` al recargar.
 
-En el celular la navegación es un menú lateral animado y la espiral del logo se «sirve» al cargar (Vibe Pack, D-032).
+El panel y la caja se recorren con una barra lateral izquierda con iconos (D-042). En escritorio está desplegada y se
+puede plegar a solo iconos (se recuerda la elección). En una tableta horizontal empieza plegada para dejar sitio a la caja.
+En el celular y en la tableta vertical, el botón ☰ abre un menú lateral animado. La espiral del logo se «sirve» al cargar
+(Vibe Pack, D-032).
 
 ## Desarrollo local
 ```bash
