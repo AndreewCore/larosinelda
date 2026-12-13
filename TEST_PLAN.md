@@ -295,6 +295,27 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
   encabezado resuelto en un `<div hidden>` junto al respaldo y `getByTestId("nav-drawer-trigger")` encontraba dos
   botones (violación de modo estricto). Las aserciones no cambian.
 
+## Fase 10.1 (redes reales, vídeo y ningún campo vacío, D-037)
+- Unitarias (`site.test.ts`): `UpdateShopInfoSchema` con `whatsappUrl`; rechaza Facebook en `fb.com`, Instagram en el
+  host de Facebook, WhatsApp en `api.whatsapp.com`, por http o como número suelto, y el campo viejo `whatsapp`; acepta los
+  enlaces reales recortados. `isUrlOnHost` rechaza credenciales, puerto explícito, `javascript:`, `data:` y URL sin
+  esquema. El seed: enlaces reales válidos por la regla del panel, `SHOP_INFO_FILLABLE` sin correo ni TikTok, promociones
+  demo marcadas, todos los productos con descripción, rutas y tipos del vídeo.
+- Integración (`site.test.ts`, `seed.test.ts`): la fila sembrada con enlaces, `about` demo y vídeo (tres archivos con su
+  `content-type`, cada vídeo < 1 MB) que `publicSite()` devuelve; seis enlaces inválidos → 422 con el campo y la fila
+  intacta; un guardado del panel cambia los enlaces y deja el vídeo; el seed rellena una fila con huecos, el Facebook
+  viejo, el vídeo y una descripción `null` moviendo el token, sin pisar la frase ni la descripción del panel, y una
+  segunda ejecución no cambia nada; un Facebook del panel se conserva; promociones demo una sola vez; migración 0006 sobre
+  datos (relleno, número → `wa.me`, enlaces propios conservados, `whatsapp` conservada con su valor y escribible como lo
+  hace v1.0.0, no-op sin fila); ni el seed ni un guardado del panel escriben la columna obsoleta.
+- E2E (`site.spec.ts`, escritorio y Pixel 7): enlaces reales con `target="_blank"` y `rel="noopener noreferrer"` en
+  cabecera (WhatsApp), contacto (Facebook, Instagram, WhatsApp) y pie (Facebook, Instagram); correo y TikTok ausentes;
+  texto y promociones demo visibles; el vídeo se carga (≤ 1280 × 720), va silenciado, arranca y se pausa y reanuda con su
+  botón; con movimiento reducido no arranca; un Facebook editado en `/admin/sitio` aparece en el contacto y el pie de `/`
+  y en el pie de `/carta`, y uno en `fb.com` muestra el error del campo sin guardarse. Medios solo del origen propio y sin
+  `<iframe>`; axe (`responsive.spec.ts`) y sin scroll horizontal en `/` y `/carta`.
+- Pruebas existentes modificadas, con su motivo, en D-037.
+
 ## E2E críticos
 1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).
 2. Venta completa en efectivo → factura → stock descontado → panel actualizado.
@@ -402,3 +423,12 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-13 | 10.0 | `pnpm test:int` | ✅ 341/341 |
 | 2026-12-13 | 10.0 | `pnpm build` | ✅ exit 0, sin errores registrados; `/pos` sigue con prerender parcial (◐) |
 | 2026-12-13 | 10.0 | `pnpm e2e` | ✅ 101/101 + 3 omitidas por diseño (nuevo: pos-nav). La primera ejecución falló 5 pruebas (4 de pos-nav y la del drawer del personal en vibe) por dos botones de menú durante el streaming de `/pos`; corregidos los localizadores (D-036). `pos-nav` y `vibe` pasaron después 3 veces seguidas (`--repeat-each=3`) |
+| 2026-12-13 | 10.1 | `pnpm lint` / `pnpm typecheck` | ✅ exit 0 / exit 0 |
+| 2026-12-13 | 10.1 | `pnpm test` | ✅ 730/730 (28 archivos; ampliado: site) |
+| 2026-12-13 | 10.1 | `pnpm test:int` | ✅ 352/352 (18 archivos; ampliados: site, seed). La primera ejecución falló 15 pruebas esperadas por el cambio de contrato (campo `whatsapp`, promociones demo, resultado del seed); actualizadas según D-037 |
+| 2026-12-13 | 10.1 | `pnpm build` | ✅ exit 0; `/carta` sigue con prerender parcial (◐) |
+| 2026-12-13 | 10.1 | `pnpm e2e` | ✅ 107/107 + 3 omitidas por diseño (nuevas en site.spec: vídeo, vídeo con movimiento reducido y enlace editado en el panel) |
+| 2026-12-13 | 10.1 (revisión: 0006 aditiva) | `pnpm check` (lint, typecheck, unitarias e integración) | ✅ exit 0; 1082/1082 (730 unitarias + 352 integración) |
+| 2026-12-13 | 10.1 (revisión: 0006 aditiva) | `drizzle-kit generate` | ✅ sin deriva («No schema changes») |
+| 2026-12-13 | 10.1 (revisión: 0006 aditiva) | `pnpm build` | ✅ exit 0 |
+| 2026-12-13 | 10.1 (revisión: 0006 aditiva) | `pnpm e2e` | ✅ 107/107 + 3 omitidas por diseño, sobre una base e2e nueva: `data/e2e.db` tenía aplicada la 0006 anterior (con `DROP`), que nunca salió de esta rama, y el puerto 3100 lo ocupaba otro servidor. Se usó una copia temporal de la configuración (puerto 3200, `data/e2e-101.db`), borrada después |

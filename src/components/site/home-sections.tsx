@@ -5,10 +5,12 @@ import { ProductImage } from "@/components/catalog/product-image";
 import { cn } from "@/lib/utils";
 import type { PublicPromotion } from "@/modules/promotions/domain/promotion";
 import type { FeaturedProduct, MenuSection } from "@/modules/site/domain/menu";
-import { hasContact, telHref, whatsappHref, type ShopInfo } from "@/modules/site/domain/shop-info";
+import { hasContact, telHref, type ShopInfo, type SiteVideo } from "@/modules/site/domain/shop-info";
 import { Money } from "@/shared/money";
 import { Fruit } from "./decor";
+import { PresentationVideo } from "./presentation-video";
 import { cardClass, containerClass, eyebrowClass, pillButtonClass, pricePillClass, shadow, tagClass } from "./site-styles";
+import { externalLinkProps, NEW_TAB, socialNetworks, WhatsAppButton } from "./social-links";
 
 const untilDay = new Intl.DateTimeFormat("es-EC", { day: "numeric", month: "long", timeZone: "America/Guayaquil" });
 const price = (cents: number) => Money.fromCents(cents).format();
@@ -193,6 +195,27 @@ export function TodayBento({ shop, menu, highlights }: { shop: ShopInfo; menu: M
   );
 }
 
+/**
+ * The presentation video (D-037) beside a short text: the client's own clip,
+ * served from our storage, muted, looping, with a pause control. Nothing
+ * when shop_info has no video.
+ */
+export function PresentationSection({ shop, video }: { shop: ShopInfo; video: SiteVideo | null }) {
+  if (!video) return null;
+  return (
+    <section aria-labelledby="video-title" className={cn(containerClass, "grid items-center gap-8 pt-16 sm:pt-20 lg:grid-cols-[1fr_1.6fr] lg:gap-12")}>
+      <div className="flex flex-col gap-4">
+        <p className={eyebrowClass}>En la casa</p>
+        <h2 id="video-title" className="text-4xl font-light tracking-tight sm:text-6xl">
+          Recién <b className="font-extrabold">servida</b>
+        </h2>
+        <p className="max-w-[46ch] text-lg leading-relaxed">Así sale una copa del mostrador de {shop.name}: helado, fruta y salsa, armados al momento.</p>
+      </div>
+      <PresentationVideo video={video} label={`Vídeo de presentación de ${shop.name}: se sirve una copa de helado con fruta`} />
+    </section>
+  );
+}
+
 /** «La carta en cuatro bocados»: a few products with a photo and the way to the full menu. */
 export function MenuTeaser({ products }: { products: FeaturedProduct[] }) {
   if (products.length === 0) return null;
@@ -267,7 +290,7 @@ export function PromotionsAndContact({ shop, promotions }: { shop: ShopInfo; pro
   );
 }
 
-type ContactRow = { key: string; label: string; value: string; href?: string; external?: boolean };
+type ContactRow = { key: string; label: string; value: string; href?: string };
 
 /** Contact details that exist; null fields are left out, and so is the card when nothing remains. */
 function ContactCard({ shop }: { shop: ShopInfo }) {
@@ -277,13 +300,8 @@ function ContactCard({ shop }: { shop: ShopInfo }) {
   else if (shop.city) rows.push({ key: "city", label: "Ciudad", value: shop.city });
   if (shop.openingHours) rows.push({ key: "hours", label: "Horario", value: shop.openingHours });
   if (shop.phone) rows.push({ key: "phone", label: "Teléfono", value: shop.phone, href: telHref(shop.phone) });
-  if (shop.whatsapp) rows.push({ key: "whatsapp", label: "WhatsApp", value: shop.whatsapp, href: whatsappHref(shop.whatsapp), external: true });
   if (shop.email) rows.push({ key: "email", label: "Correo", value: shop.email, href: `mailto:${shop.email}` });
-  const socials = [
-    ["Facebook", shop.facebookUrl],
-    ["Instagram", shop.instagramUrl],
-    ["TikTok", shop.tiktokUrl],
-  ].filter((entry): entry is [string, string] => entry[1] !== null);
+  const socials = socialNetworks(shop);
   const maps = mapsHref(shop);
   return (
     <section id="contacto" aria-labelledby="contacto-title" className={cn(cardClass, shadow.redLarge, "flex scroll-mt-4 flex-col gap-5 rounded-[36px] bg-brand-sky p-7 text-brand-brown sm:p-8")}>
@@ -294,13 +312,13 @@ function ContactCard({ shop }: { shop: ShopInfo }) {
         </h2>
       </div>
       <dl className="grid gap-x-4 gap-y-3 text-lg sm:grid-cols-[auto_1fr]">
-        {rows.map(({ key, label, value, href, external }) => (
+        {rows.map(({ key, label, value, href }) => (
           // A <dl> group may only hold <dt>/<dd> (axe «dlitem»).
           <div key={key} data-testid={`contact-${key}`} className="min-w-0 sm:col-span-2 sm:grid sm:grid-cols-subgrid">
             <dt className="font-extrabold">{label}</dt>
             <dd className="break-words">
               {href ? (
-                <a href={href} className="underline underline-offset-4 outline-none hover:text-brand-red focus-visible:ring-3 focus-visible:ring-ring/50" {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
+                <a href={href} className="underline underline-offset-4 outline-none hover:text-brand-red focus-visible:ring-3 focus-visible:ring-ring/50">
                   {value}
                 </a>
               ) : (
@@ -312,19 +330,20 @@ function ContactCard({ shop }: { shop: ShopInfo }) {
       </dl>
       {socials.length > 0 ? (
         <ul className="flex flex-wrap gap-3" aria-label="Redes sociales">
-          {socials.map(([name, url]) => (
-            <li key={name}>
-              <a href={url} target="_blank" rel="noopener noreferrer" data-testid={`social-${name.toLowerCase()}`} className={cn(pillButtonClass("white"), "min-h-11 px-5")}>
+          {socials.map(({ key, name, url, Icon }) => (
+            <li key={key}>
+              <a href={url} {...externalLinkProps} data-testid={`social-${key}`} className={cn(pillButtonClass("white"), "min-h-11 px-5")}>
+                {Icon ? <Icon className="size-5 shrink-0" /> : null}
                 {name}
-                <ExternalLink className="size-4" aria-hidden />
-                <span className="sr-only">(se abre en otra pestaña)</span>
+                <span className="sr-only">{NEW_TAB}</span>
               </a>
             </li>
           ))}
         </ul>
       ) : null}
-      {shop.phone || maps ? (
+      {shop.phone || maps || shop.whatsappUrl ? (
         <div className="mt-auto flex flex-wrap gap-3">
+          {shop.whatsappUrl ? <WhatsAppButton url={shop.whatsappUrl} testId="contact-whatsapp" /> : null}
           {shop.phone ? (
             <a href={telHref(shop.phone)} className={pillButtonClass("brown")}>
               <Phone className="size-5" aria-hidden />

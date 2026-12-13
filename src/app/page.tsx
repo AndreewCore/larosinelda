@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { ChocolateDrip } from "@/components/site/decor";
-import { HomeHero, MenuTeaser, PromotionsAndContact, TodayBento } from "@/components/site/home-sections";
+import { HomeHero, MenuTeaser, PresentationSection, PromotionsAndContact, TodayBento } from "@/components/site/home-sections";
 import { SiteBand, SiteBandFrame, SiteFooter, SiteHeader } from "@/components/site/site-chrome";
 import { containerClass } from "@/components/site/site-styles";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,7 +20,7 @@ const TEASER_PHOTOS = 4;
 
 /**
  * Public promotional site (M8), no login. The frame is static; everything the
- * shop edits (information, hero product, menu, prices, promotions) is read
+ * shop edits (information, links, hero product, menu, prices, promotions, video) is read
  * from the database on each request, so a change in the panel shows on the
  * next visit. Look: «bold warm» redesign (D-035).
  */
@@ -44,7 +44,7 @@ export default function Home() {
 /** Reads the site at request time and renders its sections, plus the IceCreamShop JSON-LD. */
 async function HomeContent() {
   await connection(); // never prerendered: prices and promotions must be current
-  const { shop, menu, promotions, featured } = await getContainer().site.publicSite();
+  const { shop, menu, promotions, featured, video } = await getContainer().site.publicSite();
   const jsonLd = buildIceCreamShopJsonLd(shop, resolveSiteUrl(process.env).href);
   const photos = pickHighlights(menu, BENTO_PHOTOS + TEASER_PHOTOS, featured?.id ?? null);
   return (
@@ -53,6 +53,7 @@ async function HomeContent() {
       <HomeHero shop={shop} featured={featured} />
       <ChocolateDrip belowClassName="bg-brand-beige" />
       <TodayBento shop={shop} menu={menu} highlights={photos.slice(0, BENTO_PHOTOS)} />
+      <PresentationSection shop={shop} video={video} />
       <MenuTeaser products={photos.slice(BENTO_PHOTOS)} />
       <PromotionsAndContact shop={shop} promotions={promotions} />
     </>

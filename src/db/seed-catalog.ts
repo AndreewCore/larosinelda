@@ -17,6 +17,13 @@ export type ProductSeed = {
 export type CategorySeed = { slug: string; name: string; sortOrder: number; products: ProductSeed[] };
 export type CatalogSeed = readonly CategorySeed[];
 
+/**
+ * Marks a description invented for the demonstration (D-037): the client's
+ * material names the products but does not describe them. Returns the text
+ * unchanged; it exists so every demo text is visible and greppable here.
+ */
+const demo = (text: string): string => text;
+
 const flavour = (name: string): ProductSeed => ({ name, priceCents: 100, description: "Una bola de helado artesanal." });
 
 export const CATALOG_SEED: CatalogSeed = [
@@ -61,8 +68,8 @@ export const CATALOG_SEED: CatalogSeed = [
     name: "Frutas con crema",
     sortOrder: 20,
     products: [
-      { name: "Fresas con crema", priceCents: 350, image: "products/fresas-con-crema/p1146045" },
-      { name: "Duraznos con crema", priceCents: 325, image: "products/duraznos-con-crema/p1146166" },
+      { name: "Fresas con crema", priceCents: 350, description: demo("Fresas frescas con crema batida."), image: "products/fresas-con-crema/p1146045" },
+      { name: "Duraznos con crema", priceCents: 325, description: demo("Duraznos en almíbar con crema batida."), image: "products/duraznos-con-crema/p1146166" },
       { name: "Ensalada de frutas", priceCents: 350, description: "Frutas de temporada con helado.", image: "products/ensalada-de-frutas/p1144718" },
     ],
   },
@@ -71,11 +78,11 @@ export const CATALOG_SEED: CatalogSeed = [
     name: "Toppings",
     sortOrder: 90,
     products: [
-      { name: "Crema chantilly", priceCents: 50 },
-      { name: "Salsa de chocolate", priceCents: 50 },
-      { name: "Chispas de colores", priceCents: 40 },
-      { name: "Galleta", priceCents: 50 },
-      { name: "Fruta picada", priceCents: 75 },
+      { name: "Crema chantilly", priceCents: 50, description: demo("Una porción de crema batida.") },
+      { name: "Salsa de chocolate", priceCents: 50, description: demo("Un chorrito de salsa de chocolate.") },
+      { name: "Chispas de colores", priceCents: 40, description: demo("Chispas de azúcar de colores.") },
+      { name: "Galleta", priceCents: 50, description: demo("Una galleta crocante para acompañar.") },
+      { name: "Fruta picada", priceCents: 75, description: demo("Fruta fresca de temporada, picada.") },
     ],
   },
   {
@@ -83,8 +90,8 @@ export const CATALOG_SEED: CatalogSeed = [
     name: "Bebidas",
     sortOrder: 40,
     products: [
-      { name: "Frozen de sabores", priceCents: 325, image: "products/frozen-de-sabores/p1144761" },
-      { name: "Granizado de sabores", priceCents: 250, image: "products/granizados-de-sabores/p1146120-granizados-de-sabores" },
+      { name: "Frozen de sabores", priceCents: 325, description: demo("Bebida helada y batida en el sabor que elijas."), image: "products/frozen-de-sabores/p1144761" },
+      { name: "Granizado de sabores", priceCents: 250, description: demo("Hielo raspado con jarabe del sabor que elijas."), image: "products/granizados-de-sabores/p1146120-granizados-de-sabores" },
       { name: "Granizado natural", priceCents: 275, description: "Con fruta natural.", image: "products/granizado-natural/p1146110-granizados-de-sabores" },
     ],
   },
@@ -94,8 +101,8 @@ export const CATALOG_SEED: CatalogSeed = [
     sortOrder: 50,
     products: [
       { name: "Affogato", priceCents: 275, description: "Espresso sobre helado de vainilla.", image: "products/afogato/p1144877" },
-      { name: "Latte frío", priceCents: 275, image: "products/late-frio/p1144848" },
-      { name: "Mocaccino", priceCents: 250, image: "arts/mocaccino/arte" },
+      { name: "Latte frío", priceCents: 275, description: demo("Espresso con leche fría y hielo."), image: "products/late-frio/p1144848" },
+      { name: "Mocaccino", priceCents: 250, description: demo("Espresso, chocolate y leche espumada."), image: "arts/mocaccino/arte" },
     ],
   },
   {
@@ -105,7 +112,7 @@ export const CATALOG_SEED: CatalogSeed = [
     products: [
       { name: "Crepe", priceCents: 375, description: "Con helado, frutas y chocolate.", image: "products/crepes/p1146006" },
       { name: "Waffle", priceCents: 375, description: "Con helado y frutas.", image: "products/waffles/p1145909" },
-      { name: "Sánduche", priceCents: 300, image: "products/sanduches/p1144837" },
+      { name: "Sánduche", priceCents: 300, description: demo("Pan de la casa con jamón y queso."), image: "products/sanduches/p1144837" },
       { name: "Desayuno", priceCents: 450, description: "Café o jugo, pan y huevos.", image: "products/desayuno/p1160659" },
     ],
   },

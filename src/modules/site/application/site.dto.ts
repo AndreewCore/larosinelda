@@ -34,7 +34,7 @@ export const UpdateShopInfoSchema = z.strictObject({
   address: text(200),
   city: text(80),
   phone: phone("Teléfono"),
-  whatsapp: phone("WhatsApp"),
+  whatsappUrl: social("whatsappUrl", "WhatsApp"),
   email: text(200).refine((v) => v === null || z.email().safeParse(v).success, { error: "Escribe un correo válido." }),
   openingHours: text(200),
   instagramUrl: social("instagramUrl", "Instagram"),

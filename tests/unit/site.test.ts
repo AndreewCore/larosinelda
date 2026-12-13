@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { FEATURED_PRODUCT_SEED, HERO_IMAGE_ID, SHOP_INFO_SEED } from "@/db/seed-site";
+import { DEMO_ABOUT, DEMO_PROMOTIONS, FEATURED_PRODUCT_SEED, HERO_IMAGE_ID, SHOP_INFO_FILLABLE, SHOP_INFO_SEED, SHOP_LINKS, SITE_VIDEO_SEED } from "@/db/seed-site";
+import { CATALOG_SEED } from "@/db/seed-catalog";
 import { CreatePromotionSchema, UpdatePromotionSchema } from "@/modules/promotions/application/promotions.dto";
 import { boundToDay, promotionStatus, windowEndMs, windowStartMs } from "@/modules/promotions/domain/promotion";
 import { UpdateShopInfoSchema } from "@/modules/site/application/site.dto";
 import { groupMenu, pickFeatured, pickHighlights } from "@/modules/site/domain/menu";
-import { buildIceCreamShopJsonLd, hasContact, isUrlOnHost, serializeJsonLd, telHref, whatsappHref, type ShopInfoFields } from "@/modules/site/domain/shop-info";
+import { buildIceCreamShopJsonLd, hasContact, isUrlOnHost, serializeJsonLd, SOCIAL_HOSTS, telHref, type ShopInfoFields } from "@/modules/site/domain/shop-info";
 
 const EMPTY: ShopInfoFields = {
   name: "La Rosinelda",
@@ -13,7 +14,7 @@ const EMPTY: ShopInfoFields = {
   address: null,
   city: null,
   phone: null,
-  whatsapp: null,
+  whatsappUrl: null,
   email: null,
   openingHours: null,
   instagramUrl: null,
@@ -33,18 +34,18 @@ describe("IceCreamShop JSON-LD (D-031)", () => {
     });
   });
 
-  it("with the seeded data: address, phone and Facebook; no opening hours (free text), no country or coordinates", () => {
+  it("with the seeded data: about, address, phone and the networks (not WhatsApp); no opening hours (free text), no country or coordinates", () => {
     const jsonLd = buildIceCreamShopJsonLd({ ...SHOP_INFO_SEED, heroImageUrl: "/uploads/site/seed/copa-frisky.webp", featuredProductId: 7 }, "https://larosinelda.vercel.app/");
     expect(jsonLd).toEqual({
       "@context": "https://schema.org",
       "@type": "IceCreamShop",
       name: "La Rosinelda",
       url: "https://larosinelda.vercel.app/",
-      description: "Heladería, cafetería y frutería en Ibarra desde 1988",
+      description: DEMO_ABOUT,
       image: "https://larosinelda.vercel.app/uploads/site/seed/copa-frisky.webp",
       telephone: "(06) 264-0108",
       address: { "@type": "PostalAddress", streetAddress: "Bartolomé García 345 y Av. Teodoro Gómez, Ibarra", addressLocality: "Ibarra" },
-      sameAs: ["https://www.facebook.com/rosineldaec/"],
+      sameAs: ["https://www.instagram.com/rosinelda_ec", "https://www.facebook.com/rosineldaec"],
     });
   });
 
@@ -55,20 +56,20 @@ describe("IceCreamShop JSON-LD (D-031)", () => {
   });
 });
 
-describe("seeded shop information (D-031: only confirmed public data)", () => {
-  it("has exactly the published data and null for everything unknown", () => {
+describe("seeded shop information (D-031, D-037: real contact data, demo texts marked)", () => {
+  it("has the real address, phone and networks, the demo «about», and null only where nothing real exists", () => {
     expect(SHOP_INFO_SEED).toEqual({
       name: "La Rosinelda",
       tagline: "Heladería, cafetería y frutería en Ibarra desde 1988",
-      about: null,
+      about: DEMO_ABOUT,
       address: "Bartolomé García 345 y Av. Teodoro Gómez, Ibarra",
       city: "Ibarra",
       phone: "(06) 264-0108",
-      whatsapp: null,
+      whatsappUrl: "https://wa.me/593992579079?text=Hola%2C%20Rosinelda",
       email: null,
       openingHours: "Cierra a las 19:00",
-      instagramUrl: null,
-      facebookUrl: "https://www.facebook.com/rosineldaec/",
+      instagramUrl: "https://www.instagram.com/rosinelda_ec",
+      facebookUrl: "https://www.facebook.com/rosineldaec",
       tiktokUrl: null,
     });
     // D-035: the hero is the clean Copa Frisky photo, named with its live price from the catalogue.
@@ -77,11 +78,35 @@ describe("seeded shop information (D-031: only confirmed public data)", () => {
   });
 });
 
+describe("seeded demo content and video (D-037)", () => {
+  it("the real links pass the panel's own host rule", () => {
+    for (const key of ["facebookUrl", "instagramUrl", "whatsappUrl"] as const) expect(isUrlOnHost(SHOP_LINKS[key], SOCIAL_HOSTS[key]), key).toBe(true);
+  });
+
+  it("fills only fields with a real or demo value: never email or TikTok", () => {
+    for (const key of SHOP_INFO_FILLABLE) expect(SHOP_INFO_SEED[key], key).not.toBeNull();
+    expect(SHOP_INFO_FILLABLE).not.toContain("email");
+    expect(SHOP_INFO_FILLABLE).not.toContain("tiktokUrl");
+  });
+
+  it("every demo promotion says it is a demo, and every seeded product has a description", () => {
+    for (const p of DEMO_PROMOTIONS) expect(p.description, p.title).toMatch(/demostración\.$/);
+    for (const category of CATALOG_SEED) for (const p of category.products) expect(p.description, p.name).toBeTruthy();
+  });
+
+  it("the video is uploaded under site/seed/ as MP4, WebM and a WebP poster", () => {
+    expect(Object.values(SITE_VIDEO_SEED).map((v) => [v.pathname, v.contentType])).toEqual([
+      ["site/seed/presentacion-720.mp4", "video/mp4"],
+      ["site/seed/presentacion-720.webm", "video/webm"],
+      ["site/seed/presentacion-poster.webp", "image/webp"],
+    ]);
+  });
+});
+
 describe("contact helpers", () => {
-  it("builds tel: and wa.me links from what the shop typed", () => {
+  it("builds tel: links from what the shop typed", () => {
     expect(telHref("(06) 264-0108")).toBe("tel:062640108");
     expect(telHref("+593 6 264 0108")).toBe("tel:+59362640108");
-    expect(whatsappHref("+593 99 123 4567")).toBe("https://wa.me/593991234567");
   });
 
   it("accepts social links only over https on the network's own host", () => {
@@ -90,6 +115,18 @@ describe("contact helpers", () => {
     expect(isUrlOnHost("https://facebook.com.evil.test/x", ["facebook.com"])).toBe(false);
     expect(isUrlOnHost("https://notfacebook.com/x", ["facebook.com"])).toBe(false);
     expect(isUrlOnHost("not a url", ["facebook.com"])).toBe(false);
+    expect(isUrlOnHost("https://wa.me/593992579079?text=Hola%2C%20Rosinelda", ["wa.me"])).toBe(true);
+  });
+
+  it.each([
+    ["credentials before the host", "https://facebook.com@evil.test/x"],
+    ["a user on the real host", "https://user:pw@www.facebook.com/x"],
+    ["an explicit port", "https://www.facebook.com:8443/x"],
+    ["javascript:", "javascript:alert(1)//facebook.com"],
+    ["a data: URL", "data:text/html,facebook.com"],
+    ["a protocol-relative URL", "//www.facebook.com/x"],
+  ])("refuses %s", (_label, url) => {
+    expect(isUrlOnHost(url, ["facebook.com"])).toBe(false);
   });
 
   it("knows when the contact section has nothing to show", () => {
@@ -165,7 +202,12 @@ describe("shop information DTO (T3)", () => {
   const valid = { expectedUpdatedAt: 1, ...SHOP_INFO_SEED, heroImageUrl: null, featuredProductId: null };
 
   it("accepts the seeded data and turns blank fields into null", () => {
-    expect(UpdateShopInfoSchema.parse({ ...valid, tagline: "   ", phone: "" })).toMatchObject({ tagline: null, phone: null });
+    expect(UpdateShopInfoSchema.parse({ ...valid, tagline: "   ", phone: "", whatsappUrl: " " })).toMatchObject({ tagline: null, phone: null, whatsappUrl: null });
+  });
+
+  it("keeps the real links as typed, trimmed", () => {
+    const parsed = UpdateShopInfoSchema.parse({ ...valid, facebookUrl: `  ${SHOP_LINKS.facebookUrl} ` });
+    expect(parsed).toMatchObject(SHOP_LINKS);
   });
 
   it.each([
@@ -174,6 +216,12 @@ describe("shop information DTO (T3)", () => {
     ["an invalid email", { email: "rosinelda@" }],
     ["Facebook on another host", { facebookUrl: "https://example.com/rosineldaec" }],
     ["Instagram over http", { instagramUrl: "http://instagram.com/x" }],
+    ["Facebook on fb.com (only facebook.com, D-037)", { facebookUrl: "https://fb.com/rosineldaec" }],
+    ["Instagram on Facebook's host", { instagramUrl: "https://www.facebook.com/rosinelda_ec" }],
+    ["WhatsApp on api.whatsapp.com (only wa.me)", { whatsappUrl: "https://api.whatsapp.com/send?phone=593992579079" }],
+    ["WhatsApp over http", { whatsappUrl: "http://wa.me/593992579079" }],
+    ["WhatsApp as a bare number (the column before 0006)", { whatsappUrl: "0992579079" }],
+    ["the old whatsapp field", { whatsappUrl: undefined, whatsapp: "0992579079" }],
     ["an unknown field", { website: "https://x.test" }],
     ["a missing field", { tagline: undefined }],
     ["a featured product id that is not a positive integer", { featuredProductId: 1.5 }],

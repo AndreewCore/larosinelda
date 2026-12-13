@@ -39,21 +39,31 @@ const unique = (label: string, project: string) => `${label} ${project} ${Date.n
 
 /**
  * Media come only from the client's zips, stored by ImageStorage on our own
- * origin (local) or Blob: no picture from Facebook or another site, no video
- * yet (F10.1). Locally every image is same-origin.
+ * origin (local) or Blob: no picture or video from Facebook or another site,
+ * and no embed. Locally every image, video, source and poster is same-origin
+ * (D-035, D-037); an <iframe> is never accepted.
  */
 async function expectOwnMediaOnly(page: Page) {
   const sources = await page.evaluate(() => [
     ...[...document.images].map((img) => img.currentSrc || img.src),
     ...[...document.querySelectorAll<HTMLElement>("[style*='background-image']")].map((el) => getComputedStyle(el).backgroundImage.replace(/^url\("?|"?\)$/g, "")),
-  ]);
+    ...[...document.querySelectorAll("video")].flatMap((v) => [v.currentSrc, v.getAttribute("src"), v.poster]),
+    ...[...document.querySelectorAll("video source")].map((source) => source.getAttribute("src")),
+  ].filter((src): src is string => Boolean(src)));
   expect(sources.length).toBeGreaterThan(0);
   const origin = new URL(page.url()).origin;
   for (const src of sources) {
-    expect(src, src).not.toMatch(/facebook|fbcdn|instagram/i);
+    expect(src, src).not.toMatch(/facebook|fbcdn|instagram|youtube|vimeo/i);
     expect(new URL(src, origin).origin, src).toBe(origin);
   }
-  await expect(page.locator("video, iframe")).toHaveCount(0);
+  await expect(page.locator("iframe, embed, object")).toHaveCount(0);
+}
+
+/** Every external link of the site opens a new tab without handing over `window.opener` or the referrer. */
+async function expectSafeExternalLink(link: Locator, href: string) {
+  await expect(link).toHaveAttribute("href", href);
+  await expect(link).toHaveAttribute("target", "_blank");
+  await expect(link).toHaveAttribute("rel", "noopener noreferrer");
 }
 
 /** No horizontal scroll: the page fits the viewport (desktop and Pixel 7). */
@@ -62,10 +72,16 @@ async function expectNoOverflow(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
+/** The shop's real links (D-037, src/db/seed-site.ts). */
+const LINKS = {
+  facebookUrl: "https://www.facebook.com/rosineldaec",
+  instagramUrl: "https://www.instagram.com/rosinelda_ec",
+  whatsappUrl: "https://wa.me/593992579079?text=Hola%2C%20Rosinelda",
+};
 /** Seeded values this spec edits (src/db/seed-site.ts); put back even if an assertion fails. */
-const SEEDED = { tagline: "Heladería, cafetería y frutería en Ibarra desde 1988", phone: "(06) 264-0108" };
+const SEEDED = { tagline: "Heladería, cafetería y frutería en Ibarra desde 1988", phone: "(06) 264-0108", ...LINKS };
 
-/** Restores the seeded tagline, phone and hero product through the API, with the current concurrency token. */
+/** Restores the seeded tagline, phone, links and hero product through the API, with the current concurrency token. */
 async function restoreShopInfo(page: Page) {
   const { shopInfo } = (await browserFetch(page, "/api/site/shop-info", { method: "GET" })).body;
   const { updatedAt, ...fields } = shopInfo;
@@ -75,7 +91,7 @@ async function restoreShopInfo(page: Page) {
   expect(res.status).toBe(200);
 }
 
-test("the public site opens without login, shows the seeded shop data and hides what is unknown", async ({ page }) => {
+test("the public site opens without login, shows the seeded shop data and real links, and hides what is unknown", async ({ page }) => {
   const response = await page.goto("/");
   expect(response?.status()).toBe(200);
   expect(response?.headers()["x-robots-tag"]).toBe("noindex, nofollow");
@@ -93,8 +109,22 @@ test("the public site opens without login, shows the seeded shop data and hides 
   await expect(contact.getByTestId("contact-address")).toContainText("Bartolomé García 345");
   await expect(contact.getByTestId("contact-hours")).toContainText("Cierra a las 19:00");
   await expect(contact.getByRole("link", { name: "(06) 264-0108" })).toHaveAttribute("href", "tel:062640108");
-  await expect(contact.getByTestId("social-facebook")).toHaveAttribute("href", "https://www.facebook.com/rosineldaec/");
-  for (const hidden of ["contact-whatsapp", "contact-email", "social-instagram", "social-tiktok"]) await expect(page.getByTestId(hidden)).toHaveCount(0);
+  // D-037: Facebook and Instagram in the contact and the footer, WhatsApp in the header and the contact.
+  await expectSafeExternalLink(contact.getByTestId("social-facebook"), LINKS.facebookUrl);
+  await expectSafeExternalLink(contact.getByTestId("social-instagram"), LINKS.instagramUrl);
+  await expectSafeExternalLink(contact.getByTestId("contact-whatsapp"), LINKS.whatsappUrl);
+  await expectSafeExternalLink(page.getByTestId("header-whatsapp"), LINKS.whatsappUrl);
+  await expectSafeExternalLink(page.getByTestId("footer-facebook"), LINKS.facebookUrl);
+  await expectSafeExternalLink(page.getByTestId("footer-instagram"), LINKS.instagramUrl);
+  for (const id of ["header-whatsapp", "contact-whatsapp", "social-facebook", "social-instagram", "footer-facebook", "footer-instagram"]) {
+    await expect(page.getByTestId(id), id).toBeVisible();
+  }
+  await expect(page.getByRole("link", { name: /^WhatsApp/ }).first()).toBeVisible(); // named even when only the icon shows (phone header)
+  await expect(page.getByRole("contentinfo").getByRole("link", { name: /^Facebook/ })).toBeVisible();
+  // D-037: no public field is empty; email and TikTok have no real value and are left out, never shown blank.
+  for (const hidden of ["contact-email", "social-tiktok", "footer-tiktok"]) await expect(page.getByTestId(hidden)).toHaveCount(0);
+  await expect(page.getByText(/Desde 1988 servimos helados artesanales/)).toBeVisible(); // demo «about» (seed)
+  await expect(page.getByTestId("site-promotion").first()).toContainText("Promoción de demostración.");
 
   await expect(page.getByTestId("demo-notice")).toHaveText("Sitio de demostración (VibeThon 2026). Precios ilustrativos");
   await expect(page.locator("html")).toHaveAttribute("lang", "es-EC");
@@ -274,6 +304,73 @@ test("the shop's information edited in the panel shows on the site; a cleared fi
   await page.goto("/");
   await expect(page.getByRole("link", { name: "Llamar" })).toBeVisible();
   await expect(page.getByText(SEEDED.tagline)).toBeVisible();
+});
+
+test("the presentation video plays muted and inline from our own origin, and the visitor can pause it", async ({ page }) => {
+  await page.goto("/");
+  const figure = page.getByTestId("presentation-video");
+  const video = figure.locator("video");
+  await figure.scrollIntoViewIfNeeded();
+  await expect(video).toBeVisible();
+  await expect(video).toHaveAttribute("loop", "");
+  await expect(video).toHaveAttribute("playsinline", "");
+  await expect(video).toHaveAttribute("preload", "metadata");
+  await expect(video).toHaveAttribute("poster", /\/site\/seed\/presentacion-poster\.webp$/);
+  await expect(video.locator("source")).toHaveCount(2);
+  await expect(video.locator("source").nth(0)).toHaveAttribute("type", "video/webm");
+  await expect(video.locator("source").nth(1)).toHaveAttribute("type", "video/mp4");
+  // It loaded (metadata at least), is muted and, with motion allowed, starts by itself.
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState >= 1 && v.videoWidth > 0 && v.videoWidth <= 1280 && v.videoHeight <= 720)).toBe(true);
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.muted && !v.paused)).toBe(true);
+
+  const toggle = figure.getByRole("button", { name: "Pausar el vídeo" });
+  await toggle.click();
+  await expect(figure.getByRole("button", { name: "Reproducir el vídeo" })).toBeVisible();
+  expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+  await figure.getByRole("button", { name: "Reproducir el vídeo" }).click();
+  await expect(figure.getByRole("button", { name: "Pausar el vídeo" })).toBeVisible();
+  await expectOwnMediaOnly(page);
+  await expectNoOverflow(page);
+});
+
+test("with reduced motion the video does not start by itself and waits on its poster", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const figure = page.getByTestId("presentation-video");
+  await figure.scrollIntoViewIfNeeded();
+  await expect(figure.getByRole("button", { name: "Reproducir el vídeo" })).toBeVisible();
+  await page.waitForTimeout(500); // give an autoplay the chance to (wrongly) start
+  expect(await figure.locator("video").evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+  await expect(figure.getByRole("button", { name: "Reproducir el vídeo" })).toBeVisible();
+});
+
+test("a network link edited in the panel shows on the site; a link on another host is refused", async ({ page }, testInfo) => {
+  const facebook = `https://www.facebook.com/rosinelda-${testInfo.project.name}-${Date.now().toString(36)}`;
+  await login(page, "admin");
+  try {
+    await page.goto("/admin/sitio");
+    await page.getByLabel("Facebook").fill("https://fb.com/rosineldaec");
+    await page.getByRole("button", { name: "Guardar información" }).click();
+    await expect(page.locator("#shop-info-message")).not.toContainText("Información guardada");
+    await expect(page.getByText("Pega el enlace https de Facebook (facebook.com).")).toBeVisible();
+    await expect(page.getByLabel("Facebook")).toHaveAttribute("aria-invalid", "true");
+    const refused = await browserFetch(page, "/api/site/shop-info", { method: "GET" });
+    expect(refused.body.shopInfo.facebookUrl).toBe(LINKS.facebookUrl); // the 422 wrote nothing
+
+    await page.getByLabel("Facebook").fill(facebook);
+    await page.getByRole("button", { name: "Guardar información" }).click();
+    await expect(page.locator("#shop-info-message")).toContainText("Información guardada");
+
+    await page.goto("/");
+    await expectSafeExternalLink(page.locator("#contacto").getByTestId("social-facebook"), facebook);
+    await expectSafeExternalLink(page.getByTestId("footer-facebook"), facebook);
+    await page.goto("/carta"); // the footer of every public page follows the panel
+    await expectSafeExternalLink(page.getByTestId("footer-facebook"), facebook);
+  } finally {
+    await restoreShopInfo(page);
+  }
+  await page.goto("/");
+  await expect(page.getByTestId("footer-facebook")).toHaveAttribute("href", LINKS.facebookUrl);
 });
 
 test("the cashier cannot edit the site or promotions: «Acceso denegado» and 403 from the API", async ({ page }) => {
