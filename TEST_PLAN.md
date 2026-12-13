@@ -423,6 +423,25 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
 - axe limpio (con `color-contrast`) en `/`, `/carta` y `/#arma-tu-helado` (`responsive.spec.ts`).
 - Pruebas existentes modificadas: ninguna (D-041).
 
+## Fase 11.4 (barra lateral del personal, D-042)
+- E2E nuevo (`staff-sidebar.spec.ts`, administrador y cajero, a 1440, 1280, 1024 y 768 px y en Pixel 7):
+  - sin scroll horizontal (`scrollWidth ≤ clientWidth`) en `/admin`, cada sección del panel, `/pos` y `/pos/facturas`;
+  - todas las secciones visibles y alcanzables desde la barra o el cajón: 8 en el panel, y en la caja 3 para el
+    administrador y 2 para el cajero;
+  - el marco según el ancho: desplegado (≥ 1280), plegado a iconos (1024–1279) o cajón (< 1024), con el nombre y el rol
+    siempre visibles y `aria-current="page"` en la sección actual;
+  - plegar y desplegar en escritorio (1440 y 1280), con la elección recordada tras recargar y sin parpadeo (ancho medido
+    en `DOMContentLoaded`), y el tooltip con la barra plegada. En tableta (1024) empieza plegada y se despliega;
+  - el cajón a 768 y en Pixel 7: Esc y clic fuera cierran, el foco vuelve al ☰ y la página no salta. Al seguir un
+    enlace, se llega a la sección con el foco en el ☰;
+  - axe limpio con la barra desplegada, plegada y el cajón abierto.
+- Cajero en `/admin` (revisión): ningún enlace a `/admin/*` en la barra ni en el cajón (1440, 1280, 1024, 768 y Pixel 7,
+  con el cajón abierto); el administrador sigue viendo las 8 secciones. Unitaria: `adminNavFor` según `can()`.
+- `home.spec.ts` (colores de D-041) estabilizada: un único elemento visible antes de medir y la distancia del teaser al
+  pie con `expect.poll` (D-042); 20/20 con `--repeat-each=10`.
+- Pruebas existentes modificadas: `auth.spec.ts` y `catalog.spec.ts`, cuyos localizadores de `user-name` y `user-role`
+  pasan a filtrar los visibles, igual que el logo de `auth.spec.ts` (motivo en D-042).
+
 ## E2E críticos
 1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).
 2. Venta completa en efectivo → factura → stock descontado → panel actualizado.
@@ -570,3 +589,14 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-13 | 11.3 | `pnpm test:int` | ✅ 365/365 (18 archivos) |
 | 2026-12-13 | 11.3 | `pnpm build` | ✅ exit 0 |
 | 2026-12-13 | 11.3 | `pnpm e2e` (`E2E_PORT=3201`, con build) | ✅ 148/148 + 6 omitidas (nueva: colores de la propuesta B en `home.spec`, escritorio y Pixel 7; axe y navigation.spec sin cambios). La primera ejecución falló solo la prueba nueva, por la propia prueba: `site-band` aparece dos veces mientras llega en streaming (el fallback vacío) y Tailwind antepone capas de anillo transparentes al `box-shadow`. Puerto 3201 porque el 3200 lo ocupaba un `pnpm start` huérfano de una ejecución anterior. Capturas a 1440, 1024 y Pixel 7 de `/`, `/carta` y el pie revisadas |
+| 2026-12-13 | 11.4 | `pnpm lint` / `pnpm typecheck` | ✅ exit 0 / exit 0 |
+| 2026-12-13 | 11.4 | `pnpm test` | ✅ 788/788 (29 archivos) |
+| 2026-12-13 | 11.4 | `pnpm test:int` | ✅ 365/365 (18 archivos) |
+| 2026-12-13 | 11.4 | `pnpm build` | ✅ exit 0 (dentro del e2e, en un worktree aparte del mismo commit) |
+| 2026-12-13 | 11.4 | `pnpm e2e` (`E2E_PORT=3202`, con build) | ✅ 169/169 + 23 omitidas (nuevo: `staff-sidebar.spec`, 21 pruebas en escritorio y Pixel 7). La primera ejecución falló 2 pruebas de `auth.spec` en Pixel 7, por la propia prueba: el localizador del logo tomaba el primero del DOM, que es el de la barra lateral oculta (corregido en D-042). En dos ejecuciones intermedias falló `home.spec:218` (colores de D-041, sitio público), con `boundingBox` nulo. La misma prueba falla igual contra el build anterior a esta fase, así que es previa e intermitente; la ejecución final pasa. Puerto 3202 porque el 3200 y el 3201 los ocupaban `next start` que no arranqué. Capturas a 1440, 1024, 768 y Pixel 7 del panel y la caja, con administrador y cajero, revisadas, además de la barra plegada con tooltip y el cajón abierto |
+| 2026-12-13 | 11.4 (revisión) | `pnpm lint` / `pnpm typecheck` | ✅ exit 0 / exit 0 |
+| 2026-12-13 | 11.4 (revisión) | `pnpm test` | ✅ 792/792 (29 archivos; nuevo: `adminNavFor` en `staff-nav.test.ts`) |
+| 2026-12-13 | 11.4 (revisión) | `pnpm test:int` | ✅ 365/365 (18 archivos) |
+| 2026-12-13 | 11.4 (revisión) | `pnpm build` | ✅ exit 0 |
+| 2026-12-13 | 11.4 (revisión) | `home.spec` (colores de D-041) con `--repeat-each=10` | ✅ 20/20 (escritorio y Pixel 7) |
+| 2026-12-13 | 11.4 (revisión) | `pnpm e2e` (`E2E_PORT=3202`, con build) | ✅ 176/176 + 28 omitidas (nuevo: el cajero en `/admin` sin enlaces del panel, a 1440, 1280, 1024, 768 y Pixel 7, y el administrador con sus 8). La ejecución anterior falló 1 prueba, `vibe.spec` del cajón del personal en Pixel 7, por la propia prueba: pulsaba el ☰ del fallback antes de que llegaran los enlaces por streaming. Se corrigió con `staffNavSettled`, como ya se hacía en `/pos`, y pasa 10/10 (D-042) |

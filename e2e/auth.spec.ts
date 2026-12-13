@@ -11,7 +11,8 @@ async function login(page: Page, user: { email: string; password: string }) {
   await page.getByRole("button", { name: "Ingresar" }).click();
 }
 
-const logo = (page: Page) => page.getByTestId("brand-logo").first();
+// The visible logo: the staff frame has one in the sidebar and one in the phone top bar, one of them hidden (D-042).
+const logo = (page: Page) => page.getByTestId("brand-logo").filter({ visible: true }).first();
 
 test("the login page shows the brand logo with its accessible name", async ({ page }) => {
   await page.goto("/login");
@@ -24,7 +25,7 @@ test("admin logs in, lands on /admin with the brand layout, and logs out", async
   await login(page, E2E_USERS.admin);
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("heading", { level: 1, name: "Panel de administración" })).toBeVisible();
-  await expect(page.getByTestId("user-name")).toHaveText(E2E_USERS.admin.name);
+  await expect(page.getByTestId("user-name").filter({ visible: true })).toHaveText(E2E_USERS.admin.name);
   await expect(logo(page)).toBeVisible();
 
   await page.getByRole("button", { name: "Salir" }).click();
@@ -37,7 +38,7 @@ test("cashier logs in and lands on /pos with the brand layout", async ({ page })
   await login(page, E2E_USERS.cashier);
   await expect(page).toHaveURL(/\/pos$/);
   await expect(page.getByRole("heading", { level: 1, name: "Caja" })).toBeVisible();
-  await expect(page.getByTestId("user-name")).toHaveText(E2E_USERS.cashier.name);
+  await expect(page.getByTestId("user-name").filter({ visible: true })).toHaveText(E2E_USERS.cashier.name);
   await expect(logo(page)).toBeVisible();
 });
 

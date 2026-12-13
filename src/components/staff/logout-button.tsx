@@ -3,9 +3,14 @@
 import { LogOut } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
-/** Ends the session server-side, then leaves with a full navigation so no staff UI stays cached. */
-export function LogoutButton() {
+/**
+ * Ends the session server-side, then leaves with a full navigation so no staff
+ * UI stays cached. In the folded sidebar only the icon shows: `labelClassName`
+ * hides the word visually and it stays as the button's accessible name.
+ */
+export function LogoutButton({ className, labelClassName }: { className?: string; labelClassName?: string }) {
   const [pending, setPending] = useState(false);
 
   /** Calls the logout endpoint; navigates to /login even if the network fails, since the cookie is httpOnly. */
@@ -22,9 +27,9 @@ export function LogoutButton() {
   }
 
   return (
-    <Button variant="outline" size="lg" onClick={logout} disabled={pending} aria-busy={pending}>
+    <Button variant="outline" size="lg" onClick={logout} disabled={pending} aria-busy={pending} className={cn(className)}>
       <LogOut aria-hidden />
-      {pending ? "Saliendo…" : "Salir"}
+      <span className={labelClassName}>{pending ? "Saliendo…" : "Salir"}</span>
     </Button>
   );
 }

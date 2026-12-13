@@ -5,6 +5,26 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
+ * The staff sidebar folded to icons (D-042). Decided in CSS from an attribute
+ * on <html>, which an inline script sets from localStorage before the first
+ * paint, so the bar never jumps on load: a landscape tablet (1024–1279 px)
+ * starts folded unless unfolded for the visit; a desktop (≥1280 px) starts
+ * unfolded unless the user folded it (remembered).
+ */
+@custom-variant sidebar-collapsed {
+  @media (width >= 64rem) and (width < 80rem) {
+    html:not([data-staff-sidebar-tablet="expanded"]) & {
+      @slot;
+    }
+  }
+  @media (width >= 80rem) {
+    html[data-staff-sidebar="collapsed"] & {
+      @slot;
+    }
+  }
+}
+
+/*
  * Myriad Pro Bold (D-018): commercial, so never in this public repository;
  * uploaded to the project's own Blob store by `pnpm upload:brand-font`.
  * swap: text shows in Open Sans at once and switches when the font arrives,

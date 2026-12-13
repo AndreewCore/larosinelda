@@ -44,6 +44,14 @@ async function setActive(page: Page, id: number, active: boolean) {
 const overlap = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
+/** The single visible element of `l`, once it is on screen. */
+async function onlyVisible(l: Locator): Promise<Locator> {
+  const visible = l.filter({ visible: true });
+  await expect(visible).toHaveCount(1);
+  await expect(visible).toBeVisible();
+  return visible;
+}
+
 async function box(l: Locator) {
   const b = await l.boundingBox();
   expect(b).not.toBeNull();
@@ -221,7 +229,9 @@ test("section colours of proposal B (D-041): white header, brown veil, builder o
   for (const path of ["/", "/carta"]) {
     await page.goto(path);
     // Header: white across the whole width with a 3 px brown rule below; the yellow band above it unchanged.
-    const header = page.getByRole("banner");
+    // Only the visible one: while the page streams, or after the router hides the page it left, a second
+    // copy can sit in the DOM and boundingBox() of a hidden one is null (D-042).
+    const header = await onlyVisible(page.getByRole("banner"));
     await expectColour(header, "background-color", white, `${path} header`);
     await expect(header).toHaveCSS("border-bottom-width", "3px");
     await expectColour(header, "border-bottom-color", brown, `${path} header rule`);
@@ -229,7 +239,7 @@ test("section colours of proposal B (D-041): white header, brown veil, builder o
     // The band streams in after its empty fallback; both are yellow, and the real one comes last.
     await expect(page.getByTestId("site-band").last()).toHaveCSS("background-color", "rgb(251, 211, 86)");
     // Footer: brown with white text and yellow eyebrows.
-    const footer = page.getByRole("contentinfo");
+    const footer = await onlyVisible(page.getByRole("contentinfo"));
     await expectColour(footer, "background-color", brown, `${path} footer`);
     await expectColour(footer, "color", white, `${path} footer text`);
     await expectColour(footer.getByText("Visítanos", { exact: true }), "color", [251, 211, 86, 1], `${path} footer eyebrow`);
@@ -252,12 +262,19 @@ test("section colours of proposal B (D-041): white header, brown veil, builder o
     await expect(card).toHaveCSS("box-shadow", /(^|, )rgb\(97, 52, 14\) \d+px \d+px 0px 0px$/); // Tailwind's empty ring layers come first
   }
   // «La carta en cuatro bocados»: diluted sky (35 %), white cards, every shadow red.
-  const teaser = page.getByTestId("menu-teaser");
+  const teaser = await onlyVisible(page.getByTestId("menu-teaser"));
   await expectColour(teaser, "background-color", [210, 237, 245, 1], "teaser band");
   for (const card of await teaser.getByTestId("home-product").all()) {
     await expect(card).toHaveCSS("background-color", "rgb(255, 255, 255)");
     await expect(card).toHaveCSS("box-shadow", /(^|, )rgb\(187, 31, 52\) \d+px \d+px 0px 0px$/);
   }
-  // The teaser band reaches the footer: no strip of the page background between them.
-  expect(Math.abs((await box(teaser)).y + (await box(teaser)).height - (await box(page.getByRole("contentinfo"))).y)).toBeLessThanOrEqual(1);
+  // The teaser band reaches the footer: no strip of the page background between them. Polled so the
+  // measure waits for the layout to settle (cards and fonts still arriving), with the same 1 px bound.
+  const footer = await onlyVisible(page.getByRole("contentinfo"));
+  await expect
+    .poll(async () => {
+      const [t, f] = [await box(teaser), await box(footer)];
+      return Math.abs(t.y + t.height - f.y);
+    })
+    .toBeLessThanOrEqual(1);
 });

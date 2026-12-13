@@ -1,64 +1,130 @@
 "use client";
 
+import {
+  BadgePercent,
+  Boxes,
+  Globe,
+  IceCreamCone,
+  LayoutDashboard,
+  ReceiptText,
+  Settings,
+  Store,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Tooltip } from "radix-ui";
+import type { ReactNode } from "react";
 import { drawerLinkClass } from "@/components/brand/interaction/drawer-styles";
 import { NavDrawer } from "@/components/brand/interaction/nav-drawer";
 import { cn } from "@/lib/utils";
+import { useSidebarCollapsed } from "./sidebar-state";
+
+/** Icons of the staff sections, by name: the items cross from server to client, so they carry no component. */
+const NAV_ICONS = {
+  panel: LayoutDashboard,
+  catalog: IceCreamCone,
+  inventory: Boxes,
+  invoices: ReceiptText,
+  site: Globe,
+  promotions: BadgePercent,
+  settings: Settings,
+  till: Store,
+} satisfies Record<string, LucideIcon>;
+
+export type NavIconName = keyof typeof NAV_ICONS;
 
 /** `exact`: highlight only on that path, not its sub-pages (the area home). */
-export type NavItem = { href: string; label: string; exact?: boolean };
+export type NavItem = { href: string; label: string; icon: NavIconName; exact?: boolean };
 
 /** Whether `item` is the section of `pathname` (its page or, unless exact, any page below it). */
 export function isActiveItem(item: NavItem, pathname: string): boolean {
   return pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`));
 }
 
-/** Section links of a staff area; the current section is highlighted in yellow with brown text. */
-export function StaffNav({ items }: { items: readonly NavItem[] }) {
-  return <StaffNavLinks items={items} pathname={usePathname()} />;
+/** Section links of the sidebar with the current section highlighted. */
+export function StaffSidebarNav({ items }: { items: readonly NavItem[] }) {
+  return <StaffSidebarLinks items={items} pathname={usePathname()} />;
 }
 
 /**
- * The links themselves. With `pathname` null nothing is highlighted: that is
- * the prerendered fallback, because on dynamic routes (/admin/catalogo/[id])
- * the path is request data and usePathname() must wait behind <Suspense>.
+ * The sidebar's links, one per row: icon and name, or only the icon when the
+ * bar is folded; the name then stays as the accessible name (sr-only) and
+ * shows as a tooltip on pointer or keyboard focus. With `pathname` null
+ * nothing is highlighted: that is the prerendered fallback, because on
+ * dynamic routes (/admin/catalogo/[id]) the path is request data and
+ * usePathname() must wait behind <Suspense>.
  */
-export function StaffNavLinks({ items, pathname }: { items: readonly NavItem[]; pathname: string | null }) {
+export function StaffSidebarLinks({ items, pathname }: { items: readonly NavItem[]; pathname: string | null }) {
+  const collapsed = useSidebarCollapsed();
   return (
-    <nav aria-label="Secciones" className="-mx-1 flex gap-1 overflow-x-auto px-1">
-      {items.map((item) => {
-        const active = pathname !== null && isActiveItem(item, pathname);
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              "rounded-full px-4 py-2 text-sm font-semibold whitespace-nowrap transition-colors",
-              "focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-              active ? "bg-brand-yellow text-brand-brown" : "text-brand-brown hover:bg-muted",
-            )}
-          >
-            {item.label}
-          </Link>
-        );
-      })}
+    <nav aria-label="Secciones" data-testid="staff-sidebar-nav">
+      <Tooltip.Provider delayDuration={150}>
+        <ul className="flex flex-col gap-1">
+          {items.map((item) => {
+            const active = pathname !== null && isActiveItem(item, pathname);
+            const Icon = NAV_ICONS[item.icon];
+            const link = (
+              <Link
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex h-11 items-center gap-3 rounded-xl px-3 font-heading text-base font-bold whitespace-nowrap transition-colors",
+                  "outline-none focus-visible:ring-3 focus-visible:ring-sidebar-ring",
+                  "sidebar-collapsed:justify-center sidebar-collapsed:px-0",
+                  active
+                    ? "bg-sidebar-primary text-sidebar-primary-foreground"
+                    : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                )}
+              >
+                <Icon className="size-5 shrink-0" aria-hidden />
+                <span className="truncate sidebar-collapsed:sr-only">{item.label}</span>
+              </Link>
+            );
+            return <li key={item.href}>{collapsed ? <SidebarTooltip label={item.label}>{link}</SidebarTooltip> : link}</li>;
+          })}
+        </ul>
+      </Tooltip.Provider>
     </nav>
   );
 }
 
-/** The section links inside the phone drawer, one per row. */
+/**
+ * The name of a folded section, to the right of its icon. Decorative for
+ * assistive technology: the link already carries the same name.
+ */
+function SidebarTooltip({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Tooltip.Root>
+      <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content
+          side="right"
+          sideOffset={10}
+          aria-hidden
+          className="z-50 rounded-lg bg-brand-brown px-3 py-1.5 font-heading text-sm font-bold text-brand-white shadow-md"
+          data-testid="staff-sidebar-tooltip"
+        >
+          {label}
+        </Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
+  );
+}
+
+/** The section links in the drawer of phones and portrait tablets, one per row. */
 export function StaffDrawerLinks({ items, pathname }: { items: readonly NavItem[]; pathname: string | null }) {
   return (
-    <NavDrawer title="Menú" triggerClassName="sm:hidden">
+    <NavDrawer title="Menú" side="left" triggerClassName="lg:hidden">
       <nav aria-label="Secciones">
         <ul className="flex flex-col gap-1">
           {items.map((item) => {
             const active = pathname !== null && isActiveItem(item, pathname);
+            const Icon = NAV_ICONS[item.icon];
             return (
               <li key={item.href}>
-                <Link href={item.href} aria-current={active ? "page" : undefined} className={drawerLinkClass(active)}>
+                <Link href={item.href} aria-current={active ? "page" : undefined} className={cn(drawerLinkClass(active), "gap-3")}>
+                  <Icon className="size-5 shrink-0" aria-hidden />
                   {item.label}
                 </Link>
               </li>
@@ -70,7 +136,7 @@ export function StaffDrawerLinks({ items, pathname }: { items: readonly NavItem[
   );
 }
 
-/** Phone navigation of a staff area: the drawer with the current section highlighted. */
+/** Drawer navigation with the current section highlighted. */
 export function StaffNavDrawer({ items }: { items: readonly NavItem[] }) {
   return <StaffDrawerLinks items={items} pathname={usePathname()} />;
 }

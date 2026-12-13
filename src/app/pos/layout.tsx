@@ -13,7 +13,7 @@ export const metadata: Metadata = { robots: NOINDEX_ROBOTS };
  */
 export default function PosLayout({ children }: LayoutProps<"/pos">) {
   return (
-    <StaffShell area="Caja" nav={POS_NAV} navFor={posNavFor}>
+    <StaffShell area="Caja" home="/pos" nav={POS_NAV} navFor={posNavFor}>
       {children}
     </StaffShell>
   );
