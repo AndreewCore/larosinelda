@@ -69,7 +69,7 @@ export function SiteBandFrame({ children }: { children?: ReactNode }) {
  */
 export function SiteHeader({ current }: { current: SitePage }) {
   return (
-    <header className={cn(containerClass, "grid grid-cols-[1fr_auto_1fr] items-center gap-4 py-4")}>
+    <header className={cn(containerClass, "grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 py-4")}>
       <div className="flex items-center gap-3 justify-self-start sm:gap-4">
         <NavDrawer
           title="Menú"
@@ -115,10 +115,15 @@ export function SiteHeader({ current }: { current: SitePage }) {
       <Link
         href="/#arma-tu-helado"
         data-testid="header-builder"
-        className={cn(pillButtonClass("red", "yellow"), "hidden min-h-14 justify-self-end px-7 text-lg sm:inline-flex")}
+        // One line always: between lg and xl the capsule leaves little room, so the button drops its arrow and some
+        // padding there instead of wrapping (D-039).
+        className={cn(
+          pillButtonClass("red", "yellow"),
+          "hidden min-h-14 justify-self-end px-7 text-lg whitespace-nowrap sm:inline-flex lg:max-xl:px-5 lg:max-xl:text-base",
+        )}
       >
         Arma tu helado
-        <ArrowRight className="size-5" strokeWidth={3} aria-hidden />
+        <ArrowRight className="size-5 shrink-0 lg:max-xl:hidden" strokeWidth={3} aria-hidden />
       </Link>
     </header>
   );

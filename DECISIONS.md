@@ -1455,3 +1455,9 @@ de Hobby. La variante de 1600 px ya estaba en `assets/images/` (`prepare-images`
   - El e2e comprueba el degradado en `/` y `/carta` (con las paradas diluidas, nunca el token puro), las tarjetas
     blancas y que `/admin` y `/pos` no tengan ningún degradado de 160°.
   - axe sigue limpio en `responsive.spec.ts`.
+
+**Corrección tras la revisión de B y C (CTA de la cabecera):** a 1024 px el CTA «Arma tu helado» se partía en dos
+líneas y descompensaba la cabecera. Ahora lleva `whitespace-nowrap` y, entre lg y xl (`lg:max-xl:`), menos relleno,
+texto `base` y sin flecha. Las columnas laterales de la rejilla pasan a `minmax(0,1fr)`, así que nada en ellas desplaza
+la cápsula del centro. `home.spec.ts` comprueba, a 1024 y 1280, que el texto del CTA es una sola línea
+(`getClientRects().length === 1`), que no se solapa con la cápsula y que esta sigue centrada a ±2 px.

@@ -96,6 +96,26 @@ test("the header's capsule is centred on the page and its only call is the big r
   }
 });
 
+test("the header's «Arma tu helado» stays on one line and clear of the capsule from lg to xl", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "mobile", "the capsule shows from lg up (D-032)");
+  for (const width of [1024, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    const cta = page.getByTestId("header-builder");
+    // One line box for the label: a wrapped «Arma tu / helado» gives two client rects.
+    const lines = await cta.evaluate((el) => {
+      const text = [...el.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim())!;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      return range.getClientRects().length;
+    });
+    expect(lines, `CTA lines at ${width}`).toBe(1);
+    expect(overlap(await box(cta), await box(page.getByTestId("header-capsule"))), `CTA over capsule at ${width}`).toBe(false);
+    const capsule = await box(page.getByTestId("header-capsule"));
+    expect(Math.abs(capsule.x + capsule.width / 2 - width / 2), `capsule centre at ${width}`).toBeLessThanOrEqual(2);
+  }
+});
+
 test("WhatsApp floats bottom right with the official glyph in brand colours, named, clear of the video's pause and the builder's total", async ({ page }, testInfo) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");

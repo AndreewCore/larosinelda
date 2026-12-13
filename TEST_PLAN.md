@@ -528,3 +528,5 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-13 | 11.1 B+C | `pnpm test` | ✅ 767/767 (29 archivos; ampliados: site con `promotionPictures`, brand-contrast con el fondo) |
 | 2026-12-13 | 11.1 B+C | `pnpm test:int` | ✅ 365/365 (ampliado: seed con fotos de 1600 px y cambio de las de 480 px) |
 | 2026-12-13 | 11.1 B+C | `pnpm e2e` (`E2E_PORT=3200`, con build) | ✅ 129/129 + 5 omitidas (nuevo: home.spec, 5 pruebas en escritorio y Pixel 7, con la cápsula omitida en Pixel 7 por diseño; adaptados: site y builder). Capturas a 1440, 1024 y Pixel 7 revisadas |
+| 2026-12-13 | 11.1 corrección CTA | `pnpm lint` / `pnpm typecheck` / `pnpm test` | ✅ exit 0 / exit 0 / 767/767 |
+| 2026-12-13 | 11.1 corrección CTA | e2e `home.spec` + `site.spec` (`E2E_PORT=3200`, con build) | ✅ 32/32 + 2 omitidas (nueva: CTA en una línea y sin solaparse con la cápsula a 1024 y 1280) |
