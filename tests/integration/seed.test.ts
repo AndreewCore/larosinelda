@@ -1,8 +1,8 @@
 import { fileURLToPath } from "node:url";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { categories, inventoryMovements, invoiceSequence, products, recipeItems, settings, shopInfo, supplies, users } from "@/db/schema";
-import { fileSeedAssets, runSeed, seedConfigFromEnv, type SeedConfig, type SeedOptions } from "@/db/seed";
+import { fileSeedAssets, runSeed, seedConfigFromEnv, seedIllustrationPathname, type SeedConfig, type SeedOptions } from "@/db/seed";
 import { CATALOG_SEED, type CatalogSeed } from "@/db/seed-catalog";
 import { RECIPE_SEED, SUPPLY_SEED } from "@/db/seed-inventory";
 import { ScryptPasswordHasher } from "@/modules/auth/infrastructure/scrypt-password-hasher";
@@ -21,6 +21,10 @@ const config: SeedConfig = seedConfigFromEnv({
 const assets = fileSeedAssets(fileURLToPath(new URL("../../assets/images", import.meta.url)));
 const PRODUCT_COUNT = CATALOG_SEED.reduce((n, c) => n + c.products.length, 0);
 const PHOTO_COUNT = CATALOG_SEED.reduce((n, c) => n + c.products.filter((p) => p.image).length, 0);
+const ILLUSTRATION_COUNT = CATALOG_SEED.reduce((n, c) => n + c.products.filter((p) => p.illustration).length, 0);
+/** The catalogue as v1.1.0 seeded it: no illustration as picture (D-038). */
+const withoutIllustrations = (catalog: CatalogSeed): CatalogSeed =>
+  catalog.map((c) => ({ ...c, products: c.products.map((p) => ({ ...p, illustration: undefined })) }));
 
 let t: TestDatabase;
 let images: FakeImageStorage;
@@ -58,7 +62,8 @@ describe("seed", () => {
       invoiceSequenceCreated: true,
       categoriesCreated: CATALOG_SEED.length,
       productsCreated: PRODUCT_COUNT,
-      imagesUploaded: PHOTO_COUNT,
+      imagesUploaded: PHOTO_COUNT + ILLUSTRATION_COUNT,
+      imagesFilled: 0,
       suppliesCreated: SUPPLY_SEED.length,
       initialMovements: SUPPLY_SEED.filter((s) => s.stock > 0).length,
       recipesCreated: PRODUCT_COUNT,
@@ -102,6 +107,7 @@ describe("seed", () => {
       categoriesCreated: 0,
       productsCreated: 0,
       imagesUploaded: 0,
+      imagesFilled: 0,
       suppliesCreated: 0,
       initialMovements: 0,
       recipesCreated: 0,
@@ -135,7 +141,12 @@ describe("seed: catalogue (R9)", () => {
       for (const p of category.products) {
         const row = rows.find((r) => r.slug === category.slug && r.name === p.name)!;
         expect(row).toMatchObject({ priceCents: p.priceCents, active: true, version: 1 });
-        if (p.image) {
+        if (p.illustration) {
+          expect(row.imageUrl).toBe(`${FakeImageStorage.BASE_URL}${seedIllustrationPathname(category.slug, p.name)}`);
+          const stored = images.files.get(row.imageUrl!.slice(FakeImageStorage.BASE_URL.length))!;
+          expect(stored.contentType).toBe("image/webp");
+          expect(new TextDecoder().decode(stored.data.slice(8, 12))).toBe("WEBP");
+        } else if (p.image) {
           expect(row.imageUrl).toBe(`${FakeImageStorage.BASE_URL}catalog/seed/${category.slug}/${row.imageUrl!.split("/").pop()}`);
           const stored = images.files.get(row.imageUrl!.slice(FakeImageStorage.BASE_URL.length))!;
           expect(stored.contentType).toBe("image/webp");
@@ -157,6 +168,105 @@ describe("seed: catalogue (R9)", () => {
     await runSeed(t, config, hasher, options);
     const [row] = await t.db.select({ priceCents: products.priceCents }).from(products).where(eq(products.name, "Copa Mix"));
     expect(row.priceCents).toBe(999);
+  });
+
+  it("on a catalogue seeded before the builder (v1.1.0), adds its bases, toppings, supplies and recipes and leaves the rest as edited (D-038)", async () => {
+    const BUILDER_PRODUCTS = new Set([
+      "conos/Cono triple",
+      "vasos-y-copas/Vaso de helado",
+      "vasos-y-copas/Copa de cristal",
+      ...["Salsa de frutilla", "Barquillo", "Fresa picada", "Kiwi picado", "Frambuesa", "Crema con chocolate", "Cereza"].map((n) => `toppings/${n}`),
+    ]);
+    const NEW_SUPPLIES = new Set(["Barquillo", "Kiwi", "Frambuesa", "Cereza en almíbar"]);
+    const before: CatalogSeed = CATALOG_SEED.filter((c) => c.slug !== "vasos-y-copas").map((c) => ({ ...c, products: c.products.filter((p) => !BUILDER_PRODUCTS.has(`${c.slug}/${p.name}`)) }));
+    const oldRecipes = Object.fromEntries(Object.entries(RECIPE_SEED).filter(([key]) => !BUILDER_PRODUCTS.has(key)));
+    await runSeed(t, config, hasher, { ...options, catalog: before, inventory: { supplies: SUPPLY_SEED.filter((s) => !NEW_SUPPLIES.has(s.name)), recipes: oldRecipes } });
+    expect((await counts()).products).toBe(PRODUCT_COUNT - BUILDER_PRODUCTS.size);
+    // The administrator edits an existing base and an existing topping in the panel.
+    await t.db.update(products).set({ priceCents: 260, version: 2 }).where(eq(products.name, "Canasta de waffle"));
+    await t.db.update(products).set({ active: false, version: 2 }).where(eq(products.name, "Galleta"));
+    const untouched = await t.db.select().from(products).orderBy(asc(products.id));
+
+    const result = await runSeed(t, config, hasher, options); // pnpm seed:prod after the deploy
+    expect(result).toMatchObject({
+      categoriesCreated: 1,
+      productsCreated: BUILDER_PRODUCTS.size,
+      suppliesCreated: NEW_SUPPLIES.size,
+      initialMovements: NEW_SUPPLIES.size,
+      recipesCreated: BUILDER_PRODUCTS.size,
+      usersCreated: [],
+      shopInfoCreated: false,
+    });
+    expect(await counts()).toMatchObject({ categories: CATALOG_SEED.length, products: PRODUCT_COUNT, supplies: SUPPLY_SEED.length });
+    // Every product that existed is as it was (prices, activation and versions edited in the panel included); only a
+    // NULL picture may have received its illustration, with its updated_at moved.
+    const after = await t.db.select().from(products).orderBy(asc(products.id));
+    const strip = (p: (typeof after)[number]) => ({ ...p, imageUrl: null, updatedAt: 0 });
+    expect(after.slice(0, untouched.length).map(strip)).toEqual(untouched.map(strip));
+    after.slice(0, untouched.length).forEach((p, i) => {
+      if (untouched[i].imageUrl !== null) expect(p.imageUrl, p.name).toBe(untouched[i].imageUrl);
+    });
+    const added = await t.db
+      .select({ slug: categories.slug, name: products.name, version: products.version, active: products.active })
+      .from(products)
+      .innerJoin(categories, eq(categories.id, products.categoryId))
+      .where(sql`${products.id} > ${untouched.at(-1)!.id}`);
+    expect(added.map((p) => `${p.slug}/${p.name}`).sort()).toEqual([...BUILDER_PRODUCTS].sort());
+    expect(added.every((p) => p.version === 1 && p.active)).toBe(true);
+    await assertLedgerConsistent(t.db);
+    // A further run changes nothing.
+    expect(await runSeed(t, config, hasher, options)).toMatchObject({ productsCreated: 0, suppliesCreated: 0, recipesCreated: 0 });
+  });
+
+  it("on a v1.1.0 catalogue, fills only the NULL pictures with their illustration, keeps a panel picture and the version (D-038)", async () => {
+    await runSeed(t, config, hasher, { ...options, catalog: withoutIllustrations(CATALOG_SEED) });
+    const panelPicture = `${FakeImageStorage.BASE_URL}catalog/uploads/subida-en-el-panel.webp`;
+    await t.db.update(products).set({ imageUrl: panelPicture }).where(eq(products.name, "Mora"));
+    const before = await t.db.select().from(products).orderBy(asc(products.id));
+    expect(before.filter((p) => p.imageUrl === null)).toHaveLength(ILLUSTRATION_COUNT); // the illustrated ones but Mora, plus Fruta picada
+    const uploadsBefore = images.files.size;
+
+    const result = await runSeed(t, config, hasher, options);
+    expect(result).toMatchObject({ productsCreated: 0, imagesUploaded: ILLUSTRATION_COUNT - 1, imagesFilled: ILLUSTRATION_COUNT - 1 });
+    expect(images.files.size).toBe(uploadsBefore + ILLUSTRATION_COUNT - 1);
+
+    const after = new Map((await t.db.select().from(products)).map((p) => [p.id, p]));
+    for (const old of before) {
+      const now = after.get(old.id)!;
+      expect({ price: now.priceCents, version: now.version, active: now.active }, old.name).toEqual({ price: old.priceCents, version: old.version, active: old.active });
+      if (old.imageUrl !== null) expect(now.imageUrl, old.name).toBe(old.imageUrl); // client photos and the panel's picture
+    }
+    expect(after.get(before.find((p) => p.name === "Mora")!.id)!.imageUrl).toBe(panelPicture);
+    const cereza = before.find((p) => p.name === "Cereza")!;
+    expect(after.get(cereza.id)!.imageUrl).toBe(`${FakeImageStorage.BASE_URL}${seedIllustrationPathname("toppings", "Cereza")}`);
+    expect(after.get(cereza.id)!.updatedAt).toBeGreaterThan(cereza.updatedAt);
+    expect(after.get(before.find((p) => p.name === "Fruta picada")!.id)!.imageUrl).toBeNull(); // no piece yet: placeholder
+
+    // A second run has nothing left to fill and uploads nothing.
+    const snapshot = await t.db.select().from(products).orderBy(asc(products.id));
+    expect(await runSeed(t, config, hasher, options)).toMatchObject({ imagesUploaded: 0, imagesFilled: 0 });
+    expect(await t.db.select().from(products).orderBy(asc(products.id))).toEqual(snapshot);
+    expect(images.files.size).toBe(uploadsBefore + ILLUSTRATION_COUNT - 1);
+  });
+
+  it("a picture set in the panel between the upload and the transaction is not overwritten", async () => {
+    await runSeed(t, config, hasher, { ...options, catalog: withoutIllustrations(CATALOG_SEED) });
+    const panelPicture = `${FakeImageStorage.BASE_URL}catalog/uploads/carrera.webp`;
+    const put = images.put.bind(images);
+    let raced = false;
+    images.put = async (file) => {
+      const stored = await put(file);
+      if (!raced && file.pathname === seedIllustrationPathname("sabores", "Coco")) {
+        raced = true; // the administrator saves a picture while the seed is uploading
+        await t.db.update(products).set({ imageUrl: panelPicture }).where(eq(products.name, "Coco"));
+      }
+      return stored;
+    };
+    const result = await runSeed(t, config, hasher, options);
+    expect(raced).toBe(true);
+    expect(result.imagesFilled).toBe(ILLUSTRATION_COUNT - 1);
+    const [coco] = await t.db.select({ imageUrl: products.imageUrl }).from(products).where(eq(products.name, "Coco"));
+    expect(coco.imageUrl).toBe(panelPicture);
   });
 
   it("a failure in the middle of the transaction rolls everything back, users and settings included", async () => {

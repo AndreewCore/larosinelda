@@ -1,5 +1,5 @@
 /**
- * Demo supplies and recipes (R9) for the 37 seeded products. The client
+ * Demo supplies and recipes (R9) for the 47 seeded products. The client
  * material has no stock counts, minimums or portion sizes, so every quantity
  * here is an invented demo value in integer base units (D-024), editable from
  * the panel. Recipes are keyed by "category-slug/product name" of CATALOG_SEED.
@@ -39,6 +39,11 @@ export const SUPPLY_SEED: readonly SupplySeed[] = [
   { name: "Jamón", unit: "g", stock: 1_500, minStock: 300 },
   { name: "Queso", unit: "g", stock: 1_500, minStock: 300 },
   { name: "Huevo", unit: "unit", stock: 60, minStock: 12 },
+  // Toppings of the ice cream builder (D-038).
+  { name: "Barquillo", unit: "unit", stock: 120, minStock: 25 },
+  { name: "Kiwi", unit: "g", stock: 1_500, minStock: 300 },
+  { name: "Frambuesa", unit: "g", stock: 1_000, minStock: 250 },
+  { name: "Cereza en almíbar", unit: "unit", stock: 150, minStock: 30 },
 ];
 
 /** One scoop: 80 g. */
@@ -59,6 +64,11 @@ export const RECIPE_SEED: RecipeSeed = {
   "conos/Cono simple": [["Cono de galleta", 1], ["Helado de vainilla", SCOOP]],
   "conos/Cono doble": [["Cono de galleta", 1], ["Helado de vainilla", SCOOP], ["Helado de chocolate", SCOOP]],
   "conos/Canasta de waffle": [["Canasta de waffle", 1], ["Helado de frutilla", SCOOP], ["Helado de vainilla", SCOOP]],
+  "conos/Cono triple": [["Cono de galleta", 1], ["Helado de vainilla", SCOOP], ["Helado de chocolate", SCOOP], ["Helado de frutilla", SCOOP]],
+
+  // The glass is washed and reused: only the ice cream is consumed.
+  "vasos-y-copas/Vaso de helado": [["Vaso desechable", 1], ["Helado de vainilla", SCOOP], ["Helado de chocolate", SCOOP]],
+  "vasos-y-copas/Copa de cristal": [["Helado de vainilla", SCOOP], ["Helado de chocolate", SCOOP], ["Helado de frutilla", SCOOP]],
 
   "copas/Copa Rosinelda": [
     ["Copa desechable", 1],
@@ -95,6 +105,13 @@ export const RECIPE_SEED: RecipeSeed = {
   "toppings/Chispas de colores": [["Chispas de colores", 15]],
   "toppings/Galleta": [["Galleta", 1]],
   "toppings/Fruta picada": [["Fruta tropical picada", 60]],
+  "toppings/Salsa de frutilla": [["Salsa de frutilla", 30]],
+  "toppings/Barquillo": [["Barquillo", 1]],
+  "toppings/Fresa picada": [["Frutilla fresca", 60]],
+  "toppings/Kiwi picado": [["Kiwi", 60]],
+  "toppings/Frambuesa": [["Frambuesa", 50]],
+  "toppings/Crema con chocolate": [["Crema de leche", 40], ["Salsa de chocolate", 15]],
+  "toppings/Cereza": [["Cereza en almíbar", 1]],
 
   "bebidas/Frozen de sabores": [["Vaso desechable", 1], ["Hielo", 200], ["Jarabe de sabores", 40], ["Leche", 100]],
   "bebidas/Granizado de sabores": [["Vaso desechable", 1], ["Hielo", 250], ["Jarabe de sabores", 50]],

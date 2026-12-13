@@ -55,6 +55,13 @@ v1.1.0, en la fase siguiente. Rellena la fila existente con los enlaces reales (
 a `wa.me/<dígitos>`; Facebook solo si era `null` o el valor sembrado antes; Instagram solo si era `null`) y sube el token
 de concurrencia. El vídeo lo pone el seed, no el panel. `site.test.ts` aplica 0006 sobre datos.
 
+La fase 11 añade **`drizzle/0007_shop_info_drop_whatsapp.sql`** (D-038), el paso *contract* de D-037: un solo
+`ALTER TABLE shop_info DROP COLUMN whatsapp` (v1.1.0, ya en producción, no la usa). SQLite la borra en el sitio
+porque no tiene índice ni restricciones; la tabla conserva sus `CHECK` y la FK de `featured_product_id`. `site.test.ts`
+la aplica sobre datos (21 → 20 columnas, el resto de valores y el token intactos, no-op sin fila). El constructor de
+helado no necesita tablas nuevas: sus bases y extras son productos del catálogo (categoría `vasos-y-copas` y nuevos
+`toppings`, creados por el seed).
+
 ### Diferencias del esquema real respecto al diseño
 - `customers.id_type IN ('CEDULA','RUC')` con formato: cédula 10 dígitos, RUC 13 (ficticios).
 - `sales`: `discount_type`/`discount_value` (descuento de la venta). `invoices`: `sequence_value`,
@@ -86,7 +93,7 @@ de concurrencia. El vídeo lo pone el seed, no el panel. `site.test.ts` aplica 0
 | Tabla | Columnas clave | Restricciones |
 |-------|----------------|---------------|
 | settings | iva_rate_bp (1500), version | fila única `CHECK(id = 1)`; `version` se incrementa en cada cambio |
-| shop_info | name, tagline, about, address, **city** (0003), phone, whatsapp (obsoleta, D-037), **whatsapp_url** (0006), email, opening_hours, instagram/facebook/tiktok_url, hero_image_url, **featured_product_id** (0005, FK → products), **video_mp4_url / video_webm_url / video_poster_url** (0006), updated_at, updated_by | fila única `CHECK(id = 1)`, nombre no vacío; editable por admin |
+| shop_info | name, tagline, about, address, **city** (0003), phone, **whatsapp_url** (0006; sustituye a `whatsapp`, borrada en 0007), , email, opening_hours, instagram/facebook/tiktok_url, hero_image_url, **featured_product_id** (0005, FK → products), **video_mp4_url / video_webm_url / video_poster_url** (0006), updated_at, updated_by | fila única `CHECK(id = 1)`, nombre no vacío; editable por admin |
 | promotions | title, description, image_url, starts_at, ends_at, active, sort_order, updated_at | título no vacío, `active IN (0,1)`, `ends_at >= starts_at` |
 
 ### Catálogo

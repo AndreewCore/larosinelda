@@ -93,6 +93,9 @@ export function HomeHero({ shop, featured }: { shop: ShopInfo; featured: Feature
             ))}
           </ul>
           <div className="flex flex-wrap gap-4">
+            <Link href="/arma-tu-helado" data-testid="hero-builder" className={pillButtonClass("red", "brown")}>
+              Arma tu helado {arrow}
+            </Link>
             <Link href="/carta" className={pillButtonClass("yellow", "brown")}>
               Ver la carta {arrow}
             </Link>
@@ -128,9 +131,9 @@ function ProductTile({ product, className, sizes, shadowTone }: { product: Featu
 }
 
 /**
- * «Hoy en la casa»: a bento on beige with the menu at a glance, three
- * product photos, the way to the full menu and today's hours. Every value
- * comes from the database; a missing one removes its tile.
+ * «Hoy en la casa»: a bento on beige with the way into the ice cream builder
+ * (D-038), three product photos, the full menu with its size and today's
+ * hours. Every value comes from the database; a missing one removes its tile.
  */
 export function TodayBento({ shop, menu, highlights }: { shop: ShopInfo; menu: MenuSection[]; highlights: FeaturedProduct[] }) {
   const productCount = menu.reduce((n, s) => n + s.products.length, 0);
@@ -143,12 +146,23 @@ export function TodayBento({ shop, menu, highlights }: { shop: ShopInfo; menu: M
           Hoy <b className="font-extrabold">en la casa</b>
         </h2>
         <div className="grid gap-6 sm:gap-7 lg:grid-cols-3 lg:grid-rows-[repeat(3,260px)]">
-          <div className={cn(cardClass, shadow.brown, "flex flex-col gap-1.5 rounded-[36px] bg-brand-white p-6 sm:px-7")}>
-            <span className={eyebrowClass}>En la carta</span>
-            <span className="mt-auto text-5xl leading-none font-extrabold tracking-tight">{productCount}</span>
-            <span className="text-lg font-bold">productos para elegir</span>
-            <span className="text-base text-brand-brown-light">en {menu.length} categorías</span>
-          </div>
+          <Link
+            href="/arma-tu-helado"
+            data-testid="bento-builder"
+            className={cn(
+              cardClass,
+              shadow.brown,
+              "relative flex min-h-60 flex-col gap-1.5 overflow-hidden rounded-[36px] bg-brand-yellow p-6 pr-28 text-brand-brown outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:px-7 sm:pr-32",
+            )}
+          >
+            <span className={eyebrowClass}>Paso a paso</span>
+            <span className="mt-1 text-4xl leading-none font-light tracking-tight">
+              Arma tu <b className="font-extrabold">helado</b>
+            </span>
+            <span className="text-base font-semibold">Base, sabores y toppings, con el precio a la vista.</span>
+            <span className="mt-auto inline-flex items-center gap-2 font-extrabold underline underline-offset-4">Empezar {arrow}</span>
+            <Image src="/brand/builder/cono-2.webp" alt="" width={305} height={838} unoptimized className="pointer-events-none absolute -right-2 -bottom-6 h-[115%] w-auto" />
+          </Link>
           {first ? <ProductTile product={first} className="lg:col-span-2" sizes="(max-width: 1024px) 100vw, 860px" shadowTone="red" /> : null}
           <Link
             href="/carta"
@@ -162,6 +176,9 @@ export function TodayBento({ shop, menu, highlights }: { shop: ShopInfo; menu: M
               <span className={cn(eyebrowClass, "text-brand-yellow")}>Precios sin IVA</span>
               <span className="mt-2 block text-3xl font-light tracking-tight sm:text-5xl">
                 Toda la <b className="font-extrabold">carta</b>
+              </span>
+              <span className="mt-2 block text-lg font-bold">
+                {productCount} productos en {menu.length} categorías
               </span>
             </span>
             <span className="flex flex-wrap items-center gap-2.5 font-extrabold">

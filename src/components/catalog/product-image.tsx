@@ -1,10 +1,13 @@
 import Image from "next/image";
 import { IceCreamCone } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isIllustrationUrl } from "@/modules/catalog/domain/product-image";
 
 /**
  * Product picture, or the brand placeholder when there is none (D-014:
- * image_url NULL). `unoptimized`: pictures are already sized WebP (seed) or
+ * image_url NULL). A photo fills its frame (cropped); a seeded illustration
+ * (D-038: a transparent cut-out) is drawn whole, with a margin, on the
+ * frame's light beige. `unoptimized`: pictures are already sized WebP (seed) or
  * come straight from Blob, so the Image Optimization API would only add cost.
  */
 export function ProductImage({
@@ -24,7 +27,15 @@ export function ProductImage({
   return (
     <div className={cn("relative aspect-[4/3] overflow-hidden rounded-lg bg-brand-beige/40", className)}>
       {src ? (
-        <Image src={src} alt={decorative ? "" : alt} fill sizes={sizes} unoptimized className="object-cover" />
+        <Image
+          src={src}
+          alt={decorative ? "" : alt}
+          fill
+          sizes={sizes}
+          unoptimized
+          data-illustration={isIllustrationUrl(src) || undefined}
+          className={isIllustrationUrl(src) ? "object-contain p-[10%]" : "object-cover"}
+        />
       ) : (
         <div
           className="flex size-full items-center justify-center"
