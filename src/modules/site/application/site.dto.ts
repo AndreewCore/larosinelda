@@ -34,7 +34,7 @@ export const UpdateShopInfoSchema = z.strictObject({
   address: text(200),
   city: text(80),
   phone: phone("Teléfono"),
-  whatsapp: phone("WhatsApp"),
+  whatsappUrl: social("whatsappUrl", "WhatsApp"),
   email: text(200).refine((v) => v === null || z.email().safeParse(v).success, { error: "Escribe un correo válido." }),
   openingHours: text(200),
   instagramUrl: social("instagramUrl", "Instagram"),
@@ -42,5 +42,7 @@ export const UpdateShopInfoSchema = z.strictObject({
   tiktokUrl: social("tiktokUrl", "TikTok"),
   /** Ownership of the URL (our ImageStorage) is checked by the use case. */
   heroImageUrl: z.string().min(1).max(1000).nullable(),
+  /** Whether it is a product the site can show is checked by the use case. */
+  featuredProductId: z.int().positive().nullable(),
 });
 export type UpdateShopInfoInput = z.output<typeof UpdateShopInfoSchema>;

@@ -128,7 +128,7 @@ reciente y coincide con el entorno local (v26.13.0). Se alinea:
 - `@types/node` → `26.6.11` exacto: 26.6.12 se publicó el 2026-12-10 11:38 UTC (menos de 24 h) y violaría la
   política de antigüedad mínima del CI (D-016). Se deduplicó el lockfile para que `@types/ws` no arrastre 26.6.12.
 
-## D-018 · Identidad visual oficial: logo SVG, paleta de 7 colores y Open Sans (2026-12-11)
+## D-018 · Identidad visual oficial: logo SVG, paleta de 7 colores y Myriad Pro (2026-12-11)
 **Contexto.** El cliente entregó «Guía visual · La Rosinelda» (PDF), el logo `rosinelda_logo_Color.svg` y
 `MyriadPro-Bold.otf`. La guía fija **7 colores** del logo con HEX exactos y Myriad Pro como fuente, con Open Sans
 como respaldo si no se puede usar en la web. Las bases (sección 5) describen el Vibe Pack como logo SVG + paleta
@@ -148,20 +148,44 @@ de **3** HEX + una micro-interacción, revelado en el stream de inauguración.
   beige (3.29 y 3.54); los botones rojos llevan texto blanco (6.25). Bordes de input y anillos de foco ≥ 3:1.
 - Sin modo oscuro: la guía no define colores oscuros y no se inventan. Si el Vibe Pack lo pide como
   micro-interacción, se diseña en la fase 8 con estos mismos tokens.
-- Tipografía: Myriad Pro es comercial (Adobe) y no hay licencia web, así que **no se publica** (el `.otf` queda en
-  `assets-source/`, ignorado). Open Sans con `next/font/google` (coherente con D-005) en títulos, menús, botones y
-  texto. «Rosinelda» solo aparece como parte del logo, nunca como fuente.
+- Tipografía: **Myriad Pro es obligatoria** (Guía visual y bases). Se usa en **títulos y elementos destacados**
+  (menús, botones, precios, etiquetas y antetítulos) mediante el token `--font-brand: "Myriad Pro"`, al frente de
+  `--font-heading` y con Open Sans de respaldo en la pila. El texto corrido sigue en **Open Sans** (`next/font/google`,
+  D-005) porque el cliente solo entregó el peso **Bold**; por lo mismo, las palabras finas de un título quedan en Open Sans
+  y las negritas en Myriad. «Rosinelda» solo aparece como parte del logo, nunca como fuente.
+- **Myriad Pro se sirve desde Blob, no desde el repositorio** (decisión del participante, 2026-12-12). Es comercial y el
+  repositorio es público: ni el `.otf` ni el `.woff2` entran en git ni en `public/` (`brand-font.test.ts` falla si git
+  rastrea un archivo de Myriad). `MyriadPro-Bold.otf` (en `assets-source/`, ignorado) se convierte a WOFF2 (51 KB) fuera
+  del repositorio y se sube al almacén público propio con ruta fija y sin sufijo aleatorio:
+  `https://e7y17tw6neuks65z.public.blob.vercel-storage.com/brand/fonts/myriad-pro-bold.woff2` (`BRAND_FONT_URL`, no es
+  secreta; `content-type: font/woff2`, CORS `*`). La carga es un `@font-face` en `globals.css` (`font-weight: 700`,
+  `font-display: swap`) más un `preconnect` al host desde el layout raíz. Con `swap` el texto aparece al instante en Open
+  Sans y cambia al llegar la fuente, así que ni el CI ni el e2e dependen de la red. La imagen Open Graph sigue con Open
+  Sans porque `next/og` necesita los bytes de la fuente en el repositorio.
+- **Volver a subirla:** convertir con fontTools (`TTFont(otf).flavor = "woff2"`, fuera del repositorio) y ejecutar
+  `pnpm upload:brand-font <ruta/myriad-pro-bold.woff2>`. El script lee `BLOB_READ_WRITE_TOKEN` y `BLOB_STORE_ID` de
+  `.env.production.local` sin imprimirlos, comprueba la firma `wOF2`, falla si el token es de otro almacén y sobrescribe
+  la misma ruta, así que la URL no cambia. El smoke comprueba que responde 200 con `font/woff2` y CORS `*`.
+- **Protección de bots de Vercel (2026-12-13).** El almacén de Blob responde 403 «Vercel Security Checkpoint»
+  (`x-vercel-mitigated: challenge`) a Chrome headless, y durante un rato a toda petición desde una IP que hizo muchas
+  peticiones automáticas. Por eso las capturas y el e2e headless muestran Open Sans (el respaldo por `swap`, sin fallar).
+  Con `curl` la fuente responde 200, `font/woff2` y CORS `*` también con `Origin`. Falta confirmar en un navegador real
+  que se carga.
 - Logo: `public/brand/rosinelda-logo.svg`, copia byte a byte del SVG entregado (sin optimizar: conserva su
   manifiesto de procedencia C2PA, que cualquier reescritura invalidaría; 98 KB). `<BrandLogo/>` es el único
   componente que lo muestra, con texto alternativo accesible.
 - Materiales fuente (PDF, `.otf`, vista previa JPEG, zips) en `assets-source/`; nunca se versionan.
 
-**Diferencia con las bases.** La guía oficial del cliente trae 7 colores, no 3. Se usa la guía porque es la
-fuente de la marca; si el Vibe Pack revelado en la inauguración trae 3 HEX distintos, se reconcilia en la fase 8 y
-se documenta aquí. La micro-interacción queda **pendiente** en `src/components/brand/interaction/` (fase 8): no
-se inventa antes de conocerla.
+**Vibe Pack (confirmado por el participante, 2026-12-12).** El Vibe Pack son los **dos zips del cliente**:
+`rosinelda_logo_Color.zip` (el logo SVG, idéntico a `public/brand/rosinelda-logo.svg`; «Guía visual · La Rosinelda»
+con los 7 HEX; `MyriadPro-Bold.otf`) y el zip de Drive `Rosinelda -20261211T054808Z-1-001.zip` (fotos de producto,
+artes, vídeos, recortes y «DOCUMENTO BRANDING ROSINELDA ORIGINAL con mockups.pdf»). No hay otro paquete pendiente. La
+mención de las bases a «3 HEX» no aplica: la paleta oficial son los **7 HEX** de la guía; la fuente, Myriad Pro (servida desde Blob, arriba). Los **5 HEX** que lista el PDF de branding original **se descartan**: no coinciden con sus
+propias muestras ni con el logo SVG. Ese PDF sigue siendo fuente de lenguaje visual (frutas flotantes, productos
+recortados, chorreado de chocolate, «100 % natural · artesanal · calidad · nutritivos»), que usa el rediseño (D-035).
+Ninguno de los dos zips define la micro-interacción: la eligió el participante (D-032).
 
-**Consecuencias.** R11 pasa a «logo SVG + paleta oficial + micro-interacción». Cualquier color nuevo debe salir de
+**Consecuencias.** R11 pasa a «logo SVG + paleta oficial de 7 HEX + micro-interacción». Cualquier color nuevo debe salir de
 estos tokens; la prueba de contraste falla si aparece un HEX fuera de la paleta en `:root`.
 
 **Actualización (fase 8, D-032).** La micro-interacción elegida por el participante es el menú lateral animado y la espiral
@@ -639,8 +663,8 @@ fallo inyectado, idempotencia y concurrencia en local).
   D-032: `owns()` y la decodificación quedan resueltos, los huérfanos siguen en la fase 10):
   - no se borra nada de Blob: quedan objetos huérfanos al abandonar el formulario después de subir, si falla el guardado,
     al reemplazar una imagen y al quitarla. Es el mismo patrón del catálogo desde la fase 2;
-  - mitigación futura (fase 10): un script de limpieza con *dry-run* por defecto que liste `site/uploads/` y
-    `catalog/uploads/`, reste las URL referenciadas en `products`, `shop_info` y `promotions`, y borre solo los objetos no
+  - mitigación futura (fase 13): un script de limpieza con *dry-run* por defecto que liste `site/uploads/` y
+    `catalog/uploads/` (nunca `brand/fonts/`, la fuente de D-018, que ninguna tabla referencia; D-035), reste las URL referenciadas en `products`, `shop_info` y `promotions`, y borre solo los objetos no
     referenciados con más de 24 h de antigüedad;
   - `VercelBlobStorage.owns()` acepta cualquier `*.public.blob.vercel-storage.com`, no solo el almacén propio;
   - la validación comprueba la firma y el límite de 4 MB, pero no decodifica: no detecta archivos corruptos ni dimensiones
@@ -795,3 +819,206 @@ inyectado: RBVA intento 5 (401) y 6 (429 con `Retry-After` exacto), la contrase�
 scrypt, apertura exacta a `T0 + 15 min` (−1 ms sigue en 429), reinicio tras éxito, aislamiento por correo, correos
 inexistentes, IP en 20 (401) y 21 (429) y sin reinicio por éxito, solo digests guardados y poda. `tests/unit/login-throttle.test.ts`:
 frontera de la ventana, valores documentados, 429 con `Retry-After` y `clientIp`.
+
+## D-035 · Rediseño «Audaz cálido» del sitio público y página `/carta` (fase 10) (2026-12-12)
+**Contexto.** Referencia visual: lienzo «La Rosinelda — diseño 8 (Audaz cálido)», pantallas `Main.dc.html` y
+`Catalogo.dc.html` (`Constructor.dc.html`, «Arma tu helado», es la fase 11). Se reimplementa en Next con los tokens de
+`globals.css`; no se copia código del lienzo. Se mantienen noindex (D-031), contraste (D-018), el drawer y su a11y
+(D-032) y M8: todo dato comercial sale de la BD.
+
+**Decisión.**
+- **Lenguaje visual** (`src/components/site/site-styles.ts`): bordes marrones de 3 px, sombras desplazadas marrón o rojo
+  (más cortas en celular), radios de 30–36 px, botones en cápsula; nada inclinado. Solo los 7 tokens, usados como
+  `var(--brand-*)` en valores arbitrarios de Tailwind: `:root` no gana colores.
+- **Cabecera común** (`site-chrome.tsx`): banda amarilla con «Hecho cada día en {ciudad} · {horario}» de `shop_info`
+  (en `<Suspense>` con la banda vacía como respaldo, así la cabecera no se mueve); navegación en cápsula (Inicio, Carta,
+  Promociones, Contacto, `aria-current` en la página actual); botón de menú celeste con borde marrón que abre el
+  `NavDrawer` de D-032 sin cambiar su comportamiento; botón rojo con texto blanco hacia la carta (en `/carta`, hacia el
+  contacto). Pie marrón con el aviso de demostración.
+- **Portada `/`**: foto limpia de la Copa Frisky con su etiqueta de **nombre y precio leídos del catálogo**; frutas
+  recortadas en los bordes de la foto, nunca sobre la etiqueta ni sobre texto; nombre del local (de la BD) con la última
+  palabra en la cápsula roja; frase de la BD como antetítulo; etiquetas «100 % natural · Artesanal · Calidad · Nutritivos»;
+  separador de chorreado de chocolate (SVG propio); bento beige «Hoy en la casa» (total de productos y categorías, tres
+  fotos con nombre y precio, tarjeta marrón hacia la carta, tarjeta celeste con horario, dirección y «Cómo llegar»);
+  «La carta en cuatro bocados»; tarjeta blanca de promociones junto a la tarjeta celeste de contacto (`shop_info`).
+- **`/carta`** (nueva): todos los productos vendibles, con categorías laterales y sus conteos (botones `aria-pressed` en
+  un `group`; en celular, una fila desplazable), búsqueda sin tildes y grid de tarjetas donde una de cada cuatro es
+  ancha. La descripción y la categoría van en marrón claro **solo sobre blanco**. El filtro y la búsqueda corren en el
+  navegador sobre la carta ya leída de la BD; sin JavaScript se listan todos. `noindex` heredado del layout raíz y
+  `X-Robots-Tag` global; canonical `/carta`; sin sitemap (D-031).
+- **Producto de la portada en la BD.** Migración **`0005_shop_info_featured_product`**: `shop_info.featured_product_id
+  INTEGER REFERENCES products(id)`, nullable (los productos no se borran, solo se desactivan). Se elige en
+  `/admin/sitio` («Producto de la portada»); la API rechaza con 422 un producto que no está a la venta. Si después se
+  desactiva, la portada muestra solo la foto y la elección se conserva. La migración rellena las filas existentes con la
+  Copa Frisky de «copas» si existe (no-op en una base nueva: ahí el seed la asigna al crear la fila).
+- **Imagen de portada.** El seed sube la variante de 1600 px de `products/copa-frisky/p1145865` (ya en `assets/`) a
+  `site/seed/copa-frisky.webp`. En una base existente solo sustituye la portada **si sigue siendo la sembrada antes del
+  rediseño** (`site/seed/productos.webp`), con un `UPDATE` condicionado al valor viejo que mueve el token de
+  concurrencia; una portada cambiada en el panel no se toca. Producción conserva los círculos de productos hasta que se
+  ejecute `pnpm seed:prod` o se suba la foto en el panel (no se despliega en esta fase).
+- **Sin assets nuevos.** Las frutas son recortes CSS de `public/brand/decor/frutas.webp` (D-031) con sus cajas medidas
+  sobre el canal alfa; la foto de portada y las de la carta ya estaban en `assets/` y en la BD.
+- **Destacados de la portada** (`pickHighlights`, dominio puro): productos con foto tomados por turnos de cada categoría
+  en el orden del catálogo, sin repetir el de la portada.
+
+**Desviaciones del lienzo.**
+- «Arma tu helado» (botón de cabecera, tarjeta del bento y texto de la portada) es la fase 11: se sustituye por «Ver la
+  carta» y «Cómo llegar».
+- El `h1` es el nombre del local de la BD, no «Cada copa, una fiestita», que queda como línea secundaria (sin cursiva:
+  no se carga ninguna itálica).
+- «Helado del día: Mora · También Frutilla, Coco» no existe en la BD: en `/` se cambia por el total de la carta y en
+  `/carta` por la tarjeta amarilla «Visítanos» (horario y dirección).
+- Las fotos del bento no son fijas (Copa Tropical, Fresas, Affogato) sino las que elige `pickHighlights`.
+- «Precios con IVA» pasa a «Precios sin IVA»: la caja suma el IVA sobre el precio (D-028).
+- El botón de menú solo aparece por debajo de `lg` (1024 px); en escritorio está la cápsula (el e2e de D-032 exige
+  escritorio sin botón). En el sitio público el drawer pasa de `< 640 px` a `< 1024 px` porque los cuatro enlaces y el
+  botón no caben entre 640 y 1023 px; el personal sigue con `sm`.
+- Promociones lista todas las vigentes y, sin ninguna, dice que no hay: la sección siempre existe porque la cabecera
+  enlaza a ella (antes, D-031, desaparecía).
+- «Cómo llegar» abre una búsqueda de Google Maps con la dirección de `shop_info` (enlace externo, sin flecha); se
+  mantiene «Llamar». Las flechas solo van en enlaces a otra sección o página.
+- El pie no repite teléfono y Facebook (están en el contacto); lleva el aviso de demostración.
+- Las categorías no son `tablist`/`tab` (no hay paneles de pestaña) sino botones `aria-pressed`.
+- Cuatro frutas del pliego existente en vez de las tres imágenes sueltas del lienzo.
+
+**Pruebas.** Unitarias: `pickFeatured`/`pickHighlights`, DTO con `featuredProductId`, guardia estática «marrón claro o
+rojo nunca sobre beige» y recetas de botón en `brand-usage.test.ts`. Integración: elegir, limpiar y rechazar el producto
+de la portada (inactivo o inexistente → 422 sin escribir), producto desactivado después, sustitución de la portada
+heredada por el seed solo si sigue intacta, y la migración 0005 sobre datos (relleno, FK, no-op sin producto). E2E:
+filtros y búsqueda de `/carta`, producto de la portada cambiado en el panel visible en `/` con su precio (M8), `/carta`
+en el recorrido sin scroll horizontal y en axe.
+
+**Pruebas existentes modificadas** (ninguna se debilita):
+- `e2e/site.spec.ts`: la carta completa está en `/carta`, así que el precio editado se comprueba ahí y la primera prueba
+  verifica la portada (producto, precio, banda) en vez del `h2` «Carta»; `restoreShopInfo` restaura también el producto de
+  la portada.
+- `tests/integration/schema-constraints.test.ts`: 24 claves foráneas en vez de 23 (la nueva de 0005).
+- `tests/integration/seed.test.ts`: el resultado del seed incluye `heroImageReplaced`.
+- `tests/integration/site.test.ts` y `tests/unit/site.test.ts`: la portada sembrada es la Copa Frisky y la fila trae
+  `featured_product_id`.
+- `tests/unit/production-env.test.ts` (P3): el token de Blob de ejemplo ya no tiene la forma `vercel_blob_rw_…`, para
+  que ningún escáner de secretos lo marque.
+
+**Borrados.** `src/components/site/site-sections.tsx` (sustituido por `site-chrome.tsx`, `home-sections.tsx`,
+`carta-browser.tsx` y `decor.tsx`). El derivado `assets/images/sites/productos/*` ya no lo usa el seed; queda en el
+manifiesto hasta que `prepare-images` deje de generarlo.
+- **Fuente y medios (revisión del PR #12).** Myriad Pro Bold se sirve desde el almacén propio de Blob
+  (`brand/fonts/`) en títulos y elementos destacados, con Open Sans en el texto corrido y de respaldo (D-018). Imágenes y
+  vídeos del sitio solo salen de los zips del cliente, guardados por `ImageStorage` en el almacén propio, nunca de enlaces
+  de Facebook ni de otros sitios: el e2e lo comprueba en `/` y `/carta` (todas las imágenes y fondos del origen propio,
+  sin `<video>` ni `<iframe>`). El vídeo llega en la fase 10.1.
+- **Limpieza de huérfanos (fase 13, D-031).** El prefijo `brand/fonts/` no lo referencia ninguna tabla, así que el script
+  de limpieza debe **excluirlo** explícitamente (junto con `catalog/seed/` y `site/seed/`, sembrados), o borraría la fuente.
+
+## D-036 · Enlace «Panel» en la caja para quien puede entrar al panel (fase 10.0) (2026-12-13)
+**Contexto.** Bug de producción: el administrador que abría la caja (`/pos`) solo veía «Caja» y «Facturas», sin forma de
+volver al panel, y parecía que su rol había cambiado (no cambiaba). `src/app/pos/layout.tsx` pasaba `POS_NAV` fijo a
+`StaffShell` para todos los roles.
+
+**Decisión.**
+- `posNavFor(role)` (`src/components/staff/nav-items.ts`) devuelve `POS_NAV` y, si `can(role, "admin.access")` (D-020),
+  añade al final «Panel» → `/admin`. No se compara el rol a mano: un rol futuro hereda el enlace de la matriz. El cajero
+  sigue viendo solo «Caja» y «Facturas», y `/admin` le sigue respondiendo «Acceso denegado»: el enlace no autoriza nada.
+- `StaffShell` acepta `navFor`. Lee la sesión, así que la barra y el drawer (D-032) se resuelven dentro de sus
+  `<Suspense>` con `getSessionUser()` (en caché por petición, D-025: `io()` suspende al prerenderizar); `POS_NAV` es el
+  respaldo prerenderizado y lo que se muestra sin sesión. `/pos` sigue con prerender parcial (◐) y `/admin` no cambia.
+  Barra y drawer usan la misma lista.
+- Efecto visible: durante el streaming el administrador ve un instante la navegación base y luego aparece «Panel»; React
+  mantiene el contenido resuelto en un `<div hidden>` hasta revelarlo, así que el DOM tiene un momento dos botones de menú
+  (uno oculto). Los e2e localizan solo el botón visible (`drawerTrigger`) y esperan a que quede uno (`staffNavSettled`).
+
+## D-037 · Redes reales, WhatsApp, vídeo de presentación y ningún campo público vacío (fase 10.1) (2026-12-13)
+**Contexto.** El sitio público mostraba solo Facebook (con la barra final de D-031), ocultaba WhatsApp, Instagram,
+«Sobre el local» y las promociones por estar en `null`, y no tenía vídeo (D-035 lo dejó para esta fase). El participante
+confirmó los enlaces reales del local y pidió que ningún campo público quede vacío.
+
+**Decisión.**
+- **Enlaces reales** (confirmados por el participante; nunca inventados), en `SHOP_LINKS` (`src/db/seed-site.ts`):
+  Facebook `https://www.facebook.com/rosineldaec`, Instagram `https://www.instagram.com/rosinelda_ec`, WhatsApp
+  `https://wa.me/593992579079?text=Hola%2C%20Rosinelda`. Se editan en `/admin/sitio` («Redes sociales y WhatsApp»).
+- **Validación (Zod, `UpdateShopInfoSchema`).** Cada enlace va solo por `https` y a su host o un subdominio:
+  `facebook.com` (se retira `fb.com`), `instagram.com`, `wa.me` (no `api.whatsapp.com`); TikTok sigue con `tiktok.com`.
+  `isUrlOnHost` rechaza además credenciales (`https://facebook.com@evil.test`), puertos explícitos y cualquier otro
+  esquema (`javascript:`, `data:`). Un enlace inválido da **422** con el campo en `issues` y no escribe nada.
+- **Migración `0006_shop_info_links_video`, solo aditiva (expand/contract).** Añade `whatsapp_url`, `video_mp4_url`, `video_webm_url` y
+  `video_poster_url` (nullable) y rellena datos; **no borra** `shop_info.whatsapp` (el número suelto de v1.0.0, sustituido
+  por el enlace `wa.me`, que lleva el número y el saludo). Motivo (revisión de la fase): `db:migrate:prod` se ejecuta antes
+  de desplegar `main`, y en ese intervalo v1.0.0 sigue leyendo y escribiendo `whatsapp`; un `DROP COLUMN` la rompería.
+  La columna queda en el esquema como **obsoleta**: ningún código la lee ni la escribe (el repositorio no la selecciona y
+  el PUT estricto no la acepta) y se borrará en una migración posterior al release v1.1.0 (la fase siguiente: contract). Desplegar antes de migrar
+  tampoco sirve: el código nuevo necesita `whatsapp_url` y `featured_product_id`. Relleno de la fila existente: un número de WhatsApp escrito en el panel pasa a su enlace `wa.me/<dígitos>`, si no el real;
+  Facebook se sustituye solo si es `null` o el valor sembrado antes (`…/rosineldaec/`); Instagram solo si es `null`. El
+  token de concurrencia sube como en un guardado del panel; `whatsapp` conserva su valor. La migración la genera
+  drizzle-kit (solo `ADD`) con el `UPDATE` de relleno añadido a mano; `drizzle-kit generate` posterior confirma que no hay
+  deriva.
+- **Dónde aparecen** (todos con `target="_blank"`, `rel="noopener noreferrer"` y «(se abre en otra pestaña)» para lectores
+  de pantalla): Facebook e Instagram en el **contacto** (cápsulas con icono) y en el **pie** (iconos blancos sobre marrón,
+  en todas las páginas públicas); el botón de **WhatsApp** en la **cabecera** (en celular solo el icono, con nombre
+  accesible) y en el **contacto** junto a «Llamar» y «Cómo llegar». Se quita la fila «WhatsApp» del contacto: el botón la
+  sustituye. El pie ahora sí repite las redes (desviación de D-035). JSON-LD: `sameAs` con Instagram, Facebook y TikTok;
+  WhatsApp no es un perfil y no entra.
+- **Iconos propios en `currentColor`** (`social-links.tsx`): la «f» de Facebook y la cámara de Instagram dibujadas en SVG
+  y la burbuja de `lucide-react` para WhatsApp. Toman el color de su superficie, así que solo se usan los 7 tokens de
+  D-018 (ningún verde ni degradado de las marcas). Botones blancos con texto marrón y sombra roja; en el pie, blanco sobre
+  marrón (AA). `brand-usage.test.ts` los recorre como al resto de componentes.
+- **Cabecera y pie leen `shop_info`** dentro de `<Suspense>` (respaldo vacío), con `shopInfoForRequest` en `cache()` de
+  React: banda, cabecera, página y pie comparten una lectura por petición. `/carta` sigue con prerender parcial (◐).
+- **Ningún campo público vacío.** Los datos comerciales que faltan se **inventan como demostración** y están marcados en
+  el seed: `DEMO_ABOUT` («Sobre el local»), `DEMO_PROMOTIONS` (dos promociones activas sin ventana; su texto termina en
+  «Promoción de demostración.») y las descripciones de producto envueltas en `demo()` en `seed-catalog.ts` (12 productos
+  sin descripción: toppings, frutas con crema, bebidas, cafetería y sánduche). **Dirección, teléfono, horario y redes son
+  los reales** y nunca entran en ese grupo. Correo y TikTok siguen en `null`: el local no publica ninguno y un dato de
+  contacto no se inventa, así que el sitio los omite (no los muestra en blanco).
+- **El seed rellena lo existente.** Además de crear la fila, en una base ya sembrada rellena con `coalesce` los campos
+  públicos en `null` (`SHOP_INFO_FILLABLE`: frase, sobre el local, dirección, ciudad, teléfono, WhatsApp, horario,
+  Instagram, Facebook), cambia el Facebook sembrado antes y pone el vídeo si falta, en un `UPDATE` condicionado que mueve
+  el token; da a los productos sembrados sin descripción la suya (sin subir la versión: no es precio, nombre ni receta,
+  D-011) y crea las promociones demo cuyo título no existe. Lo que el administrador escribió no se pisa; un campo que
+  vació a propósito se vuelve a llenar solo si se ejecuta el seed otra vez. El resultado informa `shopInfoFilled`,
+  `descriptionsFilled` y `promotionsCreated`.
+- **Vídeo de presentación.** Fuente: «copa rosinelda.mp4» de `VIDEO PRODUCTOS/video individuales horizontal/` del zip
+  del cliente (1920 × 1080, 4 s, 16 MB), nunca de Facebook. Se eligió por llevar el nombre del local y ser el clip más
+  corto de la serie. Transcodificado **fuera del repositorio** con ffmpeg: 1280 × 720, 30 fps, sin audio; MP4 H.264
+  (`-crf 30 -preset veryslow`, `+faststart`, 408 KB) y WebM VP9 (`-crf 42 -b:v 0`, 414 KB), más un póster WebP del
+  primer plano (38 KB). Solo esos derivados entran en `assets/videos/` (como los de `assets/images/`); el original no.
+  El seed los sube con `ImageStorage` a `site/seed/presentacion-720.{mp4,webm}` y `site/seed/presentacion-poster.webp`
+  (rutas fijas: repetir el seed sobrescribe) y guarda las tres URL en `shop_info`. No se editan en el panel: el
+  formulario y `GET /api/site/shop-info` no las incluyen, y un guardado no las toca. Sin las tres, la sección no existe.
+- **Reproducción** (`presentation-video.tsx`): `<video muted playsinline loop preload="metadata" poster>` con dos
+  `<source>` (WebM primero; MP4 para Safari). Sin atributo `autoplay`: un efecto lo inicia solo si **no** hay
+  `prefers-reduced-motion: reduce`; con movimiento reducido se queda en el póster. Botón «Pausar el vídeo» /
+  «Reproducir el vídeo» (WCAG 2.2.2) cuyo nombre dice lo que hará, sincronizado con los eventos `play`/`pause`.
+  `aria-label` describe el vídeo; no lleva subtítulos porque no tiene audio. Sección «Recién servida» entre el bento y
+  «La carta en cuatro bocados». `LocalDevStorage` sirve también `.mp4` y `.webm` por la ruta de respaldo `/uploads`.
+- Se mantiene: noindex (D-031), sin carrito, sin «Agregar», «N.º», número de pedido ni cuentas de cliente.
+
+**Pruebas.** Unitarias (`site.test.ts`): DTO con `whatsappUrl` y los rechazos por host (`fb.com`, `api.whatsapp.com`,
+Instagram en el host de Facebook, http, número suelto, el campo viejo `whatsapp`), `isUrlOnHost` con credenciales,
+puerto, `javascript:`, `data:` y URL sin esquema, enlaces reales válidos por la propia regla, `SHOP_INFO_FILLABLE` sin
+correo ni TikTok, promociones demo marcadas, todos los productos con descripción y rutas del vídeo. Integración
+(`site.test.ts`): la fila sembrada con enlaces y vídeo (archivos < 1 MB con su `content-type`), un enlace inválido da 422
+sin escribir (6 casos), el seed rellena una fila con huecos, el Facebook viejo y el vídeo moviendo el token y sin pisar
+lo editado, un Facebook del panel se conserva, promociones demo una sola vez, y la migración 0006 sobre datos (relleno,
+conversión del número, enlaces propios conservados, `whatsapp` conservada con su valor y escribible como lo hace v1.0.0,
+no-op sin fila); ni la siembra ni un guardado del panel escriben `whatsapp`. E2E (`site.spec.ts`, escritorio
+y Pixel 7): enlaces reales con `target`/`rel` en cabecera, contacto y pie; vídeo visible, cargado, ≤ 720p, silenciado,
+reproduciéndose y pausable; con movimiento reducido no arranca; un Facebook editado en el panel aparece en el contacto y
+en el pie de `/` y `/carta`, y uno en `fb.com` se rechaza en el formulario sin guardarse; axe y sin scroll horizontal
+siguen en `responsive.spec.ts` y en las pruebas del sitio.
+
+**Pruebas existentes modificadas** (ninguna se debilita):
+- `e2e/site.spec.ts`: `expectOwnMediaOnly` acepta `<video>` cuyo `src`, `<source>` y póster sean del origen propio (antes
+  exigía 0 vídeos) y sigue rechazando `<iframe>` (ahora también `<embed>` y `<object>`) y hosts de redes; la primera
+  prueba espera los enlaces nuevos en vez de «Instagram y WhatsApp ocultos»; `restoreShopInfo` restaura también los
+  enlaces.
+- `tests/unit/site.test.ts`: `SHOP_INFO_SEED` con enlaces reales y `about` demo; JSON-LD con la descripción demo y dos
+  `sameAs`; se retira la prueba de `whatsappHref`, que ya no existe.
+- `tests/integration/site.test.ts`: «no se siembran promociones» pasa a «se siembran las demo una vez»; `shopBody`
+  excluye las columnas de vídeo y la obsoleta `whatsapp`; la autorización de `PATCH /promotions/:id` toma la promoción por título (ya no es la
+  primera fila); las pruebas que cuentan promociones vigentes borran antes las demo.
+- `tests/integration/seed.test.ts`: el resultado del seed trae `shopInfoFilled`, `descriptionsFilled` y
+  `promotionsCreated`.
+
+**Producción.** No se despliega en esta fase. Al desplegar, `pnpm db:migrate:prod` aplica 0006 (enlaces reales; v1.0.0
+sigue funcionando sobre la tabla migrada) y `pnpm seed:prod` sube el vídeo al Blob propio y rellena textos, descripciones
+y promociones demo. **Pendiente tras el release v1.1.0 (contract):** una migración que borre `shop_info.whatsapp` y su campo del esquema.

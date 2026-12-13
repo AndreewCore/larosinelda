@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { shopInfo } from "@/db/schema";
 import { DB_NOW_MS } from "@/db/schema/_columns";
 import type { ShopInfoRepository } from "@/modules/site/application/site-service";
-import type { ShopInfo, ShopInfoFields } from "@/modules/site/domain/shop-info";
+import type { ShopInfo, ShopInfoFields, SiteVideo } from "@/modules/site/domain/shop-info";
 import type { DbExecutor } from "@/shared/db/client";
 
 const columns = {
@@ -12,13 +12,14 @@ const columns = {
   address: shopInfo.address,
   city: shopInfo.city,
   phone: shopInfo.phone,
-  whatsapp: shopInfo.whatsapp,
+  whatsappUrl: shopInfo.whatsappUrl,
   email: shopInfo.email,
   openingHours: shopInfo.openingHours,
   instagramUrl: shopInfo.instagramUrl,
   facebookUrl: shopInfo.facebookUrl,
   tiktokUrl: shopInfo.tiktokUrl,
   heroImageUrl: shopInfo.heroImageUrl,
+  featuredProductId: shopInfo.featuredProductId,
   updatedAt: shopInfo.updatedAt,
 };
 
@@ -29,6 +30,16 @@ export class DrizzleShopInfoRepository implements ShopInfoRepository {
   async get(): Promise<ShopInfo | null> {
     const [row] = await this.db.select(columns).from(shopInfo).where(eq(shopInfo.id, 1)).limit(1);
     return row ?? null;
+  }
+
+  async getVideo(): Promise<SiteVideo | null> {
+    const [row] = await this.db
+      .select({ mp4Url: shopInfo.videoMp4Url, webmUrl: shopInfo.videoWebmUrl, posterUrl: shopInfo.videoPosterUrl })
+      .from(shopInfo)
+      .where(eq(shopInfo.id, 1))
+      .limit(1);
+    // All three or nothing: a half-set video would render a broken player.
+    return row?.mp4Url && row.webmUrl && row.posterUrl ? { mp4Url: row.mp4Url, webmUrl: row.webmUrl, posterUrl: row.posterUrl } : null;
   }
 
   async update(fields: ShopInfoFields, expectedUpdatedAt: number, userId: number): Promise<number> {

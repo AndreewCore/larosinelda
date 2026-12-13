@@ -257,6 +257,65 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
   `noindex` en meta y `X-Robots-Tag`, `robots.txt`, `/login`, login de administrador y cajero con cierre de sesión, foto de
   la carta servida desde el almacén propio de Blob. Venta de prueba con anulación solo con `SMOKE_SALE=1`.
 
+## Fase 10 (rediseño del sitio y `/carta`)
+- Unitarias: `site.test.ts` (`pickFeatured` solo con productos a la venta; `pickHighlights` por turnos de categoría, solo
+  con foto y sin repetir el de la portada; DTO con `featuredProductId` entero positivo o `null`, obligatorio);
+  `brand-usage.test.ts` (marrón claro, rojo o `muted-foreground` nunca como texto sobre beige sólido; botones rojos con
+  texto blanco y amarillos con marrón en `site-styles.ts`); `production-env.test.ts` con un token de ejemplo que no
+  parece real (P3).
+- Integración (`site.test.ts`, rutas reales): el seed crea la fila con la foto de la Copa Frisky y ese producto en la
+  portada; elegir otro producto lo muestra con su precio vivo; limpiarlo deja solo la foto; un producto inactivo o
+  inexistente da 422 sin escribir; desactivado después desaparece de la portada y la elección se conserva; el seed
+  sustituye solo la portada heredada (`site/seed/productos.webp`) moviendo el token, nunca una del panel; migración 0005
+  sobre datos (relleno con la Copa Frisky de «copas», FK activa, `NULL` sin producto). `schema-constraints` cuenta 24 FK.
+- E2E (`site.spec.ts`, escritorio y Pixel 7): portada con producto, precio y banda de la BD, sin «N.º», «Agregar» ni
+  carrito; `/carta` con `noindex` (meta y cabecera), conteos por categoría que coinciden con las tarjetas, filtro,
+  búsqueda sin tildes y mensaje vacío, sin scroll horizontal; producto de la portada cambiado en `/admin/sitio` visible en
+  `/` con su precio y restaurado en un `finally` (M8). `responsive.spec.ts` y axe incluyen `/carta`; `vibe.spec.ts` sin
+  cambios sobre la nueva cabecera.
+- Revisión del PR #12: `brand-font.test.ts` (token `--font-brand` = Myriad Pro al frente de `--font-heading` con Open
+  Sans detrás; `--font-sans` es Open Sans; `@font-face` con la URL de `BRAND_FONT_URL`, WOFF2, peso 700 y `swap`; la URL
+  es https en un host de Blob público con la ruta fija y, si se conoce `BLOB_STORE_ID`, en el almacén propio; las recetas
+  de etiquetas, precios, botones y menús usan `font-heading`; git no rastrea ningún archivo de Myriad). `site.spec.ts`:
+  el `h1` declara Myriad Pro y el texto corrido Open Sans (sin esperar la descarga: el e2e no depende de la red); en `/` y
+  `/carta` toda imagen y fondo es del origen propio, ninguno de Facebook, y no hay `<video>` ni `<iframe>`. Smoke (fuera
+  del CI): la fuente responde 200 con `font/woff2` y CORS `*` desde el almacén propio; comprobado a mano con `curl`.
+
+## Fase 10.0 (enlace «Panel» en la caja, D-036)
+- Unitarias (`staff-nav.test.ts`): `posNavFor` da al administrador «Caja», «Facturas» y «Panel» → `/admin`; al cajero
+  exactamente `POS_NAV`, sin enlaces a `/admin`; para cada rol de `ROLES`, «Panel» aparece si y solo si
+  `can(role, "admin.access")`; las secciones de la caja van primero y sin cambios; `POS_NAV` no se muta.
+- E2E (`pos-nav.spec.ts`, escritorio y Pixel 7): el administrador ve en `/pos` «Caja», «Facturas», «Panel» (en celular,
+  dentro del drawer), sigue el enlace y llega a `/admin` con su rol intacto; el cajero ve solo «Caja» y «Facturas» y
+  `/admin` le sigue dando «Acceso denegado»; axe sin violaciones WCAG A/AA en `/pos` para los dos roles, y en celular
+  también con el drawer abierto.
+- Pruebas existentes modificadas (ninguna se debilita): `e2e/support/nav.ts` (`goToSection` espera a que el encabezado
+  transmitido sustituya al respaldo y usa solo el botón de menú visible) y `e2e/vibe.spec.ts` (mismo localizador visible
+  y espera antes de abrir el drawer del cajero en `/pos`). Motivo: con la navegación por rol, React deja un instante el
+  encabezado resuelto en un `<div hidden>` junto al respaldo y `getByTestId("nav-drawer-trigger")` encontraba dos
+  botones (violación de modo estricto). Las aserciones no cambian.
+
+## Fase 10.1 (redes reales, vídeo y ningún campo vacío, D-037)
+- Unitarias (`site.test.ts`): `UpdateShopInfoSchema` con `whatsappUrl`; rechaza Facebook en `fb.com`, Instagram en el
+  host de Facebook, WhatsApp en `api.whatsapp.com`, por http o como número suelto, y el campo viejo `whatsapp`; acepta los
+  enlaces reales recortados. `isUrlOnHost` rechaza credenciales, puerto explícito, `javascript:`, `data:` y URL sin
+  esquema. El seed: enlaces reales válidos por la regla del panel, `SHOP_INFO_FILLABLE` sin correo ni TikTok, promociones
+  demo marcadas, todos los productos con descripción, rutas y tipos del vídeo.
+- Integración (`site.test.ts`, `seed.test.ts`): la fila sembrada con enlaces, `about` demo y vídeo (tres archivos con su
+  `content-type`, cada vídeo < 1 MB) que `publicSite()` devuelve; seis enlaces inválidos → 422 con el campo y la fila
+  intacta; un guardado del panel cambia los enlaces y deja el vídeo; el seed rellena una fila con huecos, el Facebook
+  viejo, el vídeo y una descripción `null` moviendo el token, sin pisar la frase ni la descripción del panel, y una
+  segunda ejecución no cambia nada; un Facebook del panel se conserva; promociones demo una sola vez; migración 0006 sobre
+  datos (relleno, número → `wa.me`, enlaces propios conservados, `whatsapp` conservada con su valor y escribible como lo
+  hace v1.0.0, no-op sin fila); ni el seed ni un guardado del panel escriben la columna obsoleta.
+- E2E (`site.spec.ts`, escritorio y Pixel 7): enlaces reales con `target="_blank"` y `rel="noopener noreferrer"` en
+  cabecera (WhatsApp), contacto (Facebook, Instagram, WhatsApp) y pie (Facebook, Instagram); correo y TikTok ausentes;
+  texto y promociones demo visibles; el vídeo se carga (≤ 1280 × 720), va silenciado, arranca y se pausa y reanuda con su
+  botón; con movimiento reducido no arranca; un Facebook editado en `/admin/sitio` aparece en el contacto y el pie de `/`
+  y en el pie de `/carta`, y uno en `fb.com` muestra el error del campo sin guardarse. Medios solo del origen propio y sin
+  `<iframe>`; axe (`responsive.spec.ts`) y sin scroll horizontal en `/` y `/carta`.
+- Pruebas existentes modificadas, con su motivo, en D-037.
+
 ## E2E críticos
 1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).
 2. Venta completa en efectivo → factura → stock descontado → panel actualizado.
@@ -347,3 +406,29 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-12 | 9 | `pnpm build` | ✅ exit 0 |
 | 2026-12-12 | 9 | `pnpm e2e` | ✅ 89/89 + 3 omitidas por diseño (46 pruebas × escritorio y Pixel 7) |
 | 2026-12-12 | 9 | `pnpm smoke` contra `next start` local (`data/e2e.db`, `SMOKE_SALE=1`) | ✅ 6/7: noindex, robots.txt, /login, login de administrador y cajero, venta y anulación; ✘ la foto desde Blob, esperado en local (las imágenes salen de `/uploads`). Prueba del propio smoke, no de producción |
+| 2026-12-12 | 10 | `pnpm lint` | ✅ exit 0 |
+| 2026-12-12 | 10 | `pnpm typecheck` | ✅ exit 0 |
+| 2026-12-12 | 10 | `pnpm test` | ✅ 698/698 (26 archivos; ampliados: site, brand-usage; production-env con fixture nuevo) |
+| 2026-12-12 | 10 | `pnpm test:int` | ✅ 341/341 (18 archivos; ampliados: site, seed, schema-constraints) |
+| 2026-12-12 | 10 | `pnpm build` | ✅ exit 0, sin errores registrados |
+| 2026-12-12 | 10 | `pnpm e2e` | ✅ 93/93 + 3 omitidas por diseño (48 pruebas × escritorio y Pixel 7; nuevas en site.spec: carta y producto de la portada). La primera ejecución falló en Pixel 7: `/carta` desbordaba 1149 px porque los conteos `sr-only` escapaban de la fila desplazable de categorías; corregido con `relative` en cada botón |
+| 2026-12-13 | 10 (revisión PR #12) | `pnpm lint` / `pnpm typecheck` | ✅ exit 0 / exit 0 |
+| 2026-12-13 | 10 (revisión PR #12) | `pnpm test` | ✅ 703/703 (27 archivos; nuevo: brand-font) |
+| 2026-12-13 | 10 (revisión PR #12) | `pnpm test:int` | ✅ 341/341 |
+| 2026-12-13 | 10 (revisión PR #12) | `pnpm build` | ✅ exit 0 |
+| 2026-12-13 | 10 (revisión PR #12) | `pnpm e2e` | ✅ 93/93 + 3 omitidas por diseño; pasó también mientras el Blob bloqueaba esta máquina (la fuente cae a Open Sans por `swap`) |
+| 2026-12-13 | 10 (revisión PR #12) | `curl` a la fuente en Blob | ✅ 200, `font/woff2`, CORS `*` (también con `Origin`); Chrome headless recibe 403 `x-vercel-mitigated: challenge` |
+| 2026-12-13 | 10.0 | `pnpm lint` / `pnpm typecheck` | ✅ exit 0 / exit 0 |
+| 2026-12-13 | 10.0 | `pnpm test` | ✅ 709/709 (28 archivos; nuevo: staff-nav) |
+| 2026-12-13 | 10.0 | `pnpm test:int` | ✅ 341/341 |
+| 2026-12-13 | 10.0 | `pnpm build` | ✅ exit 0, sin errores registrados; `/pos` sigue con prerender parcial (◐) |
+| 2026-12-13 | 10.0 | `pnpm e2e` | ✅ 101/101 + 3 omitidas por diseño (nuevo: pos-nav). La primera ejecución falló 5 pruebas (4 de pos-nav y la del drawer del personal en vibe) por dos botones de menú durante el streaming de `/pos`; corregidos los localizadores (D-036). `pos-nav` y `vibe` pasaron después 3 veces seguidas (`--repeat-each=3`) |
+| 2026-12-13 | 10.1 | `pnpm lint` / `pnpm typecheck` | ✅ exit 0 / exit 0 |
+| 2026-12-13 | 10.1 | `pnpm test` | ✅ 730/730 (28 archivos; ampliado: site) |
+| 2026-12-13 | 10.1 | `pnpm test:int` | ✅ 352/352 (18 archivos; ampliados: site, seed). La primera ejecución falló 15 pruebas esperadas por el cambio de contrato (campo `whatsapp`, promociones demo, resultado del seed); actualizadas según D-037 |
+| 2026-12-13 | 10.1 | `pnpm build` | ✅ exit 0; `/carta` sigue con prerender parcial (◐) |
+| 2026-12-13 | 10.1 | `pnpm e2e` | ✅ 107/107 + 3 omitidas por diseño (nuevas en site.spec: vídeo, vídeo con movimiento reducido y enlace editado en el panel) |
+| 2026-12-13 | 10.1 (revisión: 0006 aditiva) | `pnpm check` (lint, typecheck, unitarias e integración) | ✅ exit 0; 1082/1082 (730 unitarias + 352 integración) |
+| 2026-12-13 | 10.1 (revisión: 0006 aditiva) | `drizzle-kit generate` | ✅ sin deriva («No schema changes») |
+| 2026-12-13 | 10.1 (revisión: 0006 aditiva) | `pnpm build` | ✅ exit 0 |
+| 2026-12-13 | 10.1 (revisión: 0006 aditiva) | `pnpm e2e` | ✅ 107/107 + 3 omitidas por diseño, sobre una base e2e nueva: `data/e2e.db` tenía aplicada la 0006 anterior (con `DROP`), que nunca salió de esta rama, y el puerto 3100 lo ocupaba otro servidor. Se usó una copia temporal de la configuración (puerto 3200, `data/e2e-101.db`), borrada después |
