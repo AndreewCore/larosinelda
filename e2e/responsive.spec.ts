@@ -84,6 +84,7 @@ test("no screen scrolls sideways: public site, login, POS, admin and its sub-pag
   };
 
   await visit("/");
+  await visit("/carta");
   await visit("/login");
   await login(page, "admin");
   const id = await detailIds(page, testInfo.project.name);
@@ -128,7 +129,7 @@ test("axe finds no WCAG A/AA violations on the main screens", async ({ page }) =
   test.setTimeout(120_000);
   // The logo's serve animation fades the swirl in; scan the settled page.
   await page.emulateMedia({ reducedMotion: "reduce" });
-  for (const path of ["/", "/login"]) {
+  for (const path of ["/", "/carta", "/login"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
     await expectNoAxeViolations(page, path);

@@ -33,6 +33,7 @@ function browserFetch(page: Page, path: string, init: { method: string; json?: u
 /** Only what is on screen: Next keeps recently visited routes mounted but hidden (React Activity). */
 const shown = (l: Locator) => l.filter({ visible: true });
 const siteProduct = (page: Page, name: string) => page.locator(`[data-testid="site-product"][data-product="${name}"]`);
+const heroProduct = (page: Page) => page.getByTestId("hero-product");
 const sitePromotion = (page: Page, title: string) => page.locator(`[data-testid="site-promotion"][data-promotion="${title}"]`);
 const unique = (label: string, project: string) => `${label} ${project} ${Date.now().toString(36)}`;
 
@@ -42,15 +43,32 @@ async function expectNoOverflow(page: Page) {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
+/** Seeded values this spec edits (src/db/seed-site.ts); put back even if an assertion fails. */
+const SEEDED = { tagline: "Heladería, cafetería y frutería en Ibarra desde 1988", phone: "(06) 264-0108" };
+
+/** Restores the seeded tagline, phone and hero product through the API, with the current concurrency token. */
+async function restoreShopInfo(page: Page) {
+  const { shopInfo } = (await browserFetch(page, "/api/site/shop-info", { method: "GET" })).body;
+  const { updatedAt, ...fields } = shopInfo;
+  const products = (await browserFetch(page, "/api/catalog/products?scope=all", { method: "GET" })).body.products as { id: number; name: string }[];
+  const featuredProductId = products.find((p) => p.name === "Copa Frisky")!.id;
+  const res = await browserFetch(page, "/api/site/shop-info", { method: "PUT", json: { ...fields, ...SEEDED, featuredProductId, expectedUpdatedAt: updatedAt } });
+  expect(res.status).toBe(200);
+}
+
 test("the public site opens without login, shows the seeded shop data and hides what is unknown", async ({ page }) => {
   const response = await page.goto("/");
   expect(response?.status()).toBe(200);
   expect(response?.headers()["x-robots-tag"]).toBe("noindex, nofollow");
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { level: 1, name: "La Rosinelda" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "Carta" })).toBeVisible();
-  await expect(page.getByTestId("site-product").first()).toBeVisible();
-  await expect(siteProduct(page, "Copa Rosinelda").getByTestId("site-price")).toHaveText(/^\$\d+\.\d{2}$/);
+  // D-035: the hero names the seeded Copa Frisky with its catalogue price; the band carries city and hours.
+  await expect(heroProduct(page)).toHaveAttribute("data-product", "Copa Frisky");
+  await expect(heroProduct(page).getByTestId("hero-price")).toHaveText(/^\$\d+\.\d{2}$/);
+  await expect(page.getByTestId("site-band")).toHaveText(/Ibarra.*Cierra a las 19:00/i);
+  await expect(page.getByTestId("home-product").first()).toBeVisible();
+  await expect(page.locator("#promociones")).toBeVisible(); // always there: the header links to it
+  await expect(page.getByText(/N\.º|Agregar|Carrito/i)).toHaveCount(0);
 
   const contact = page.locator("#contacto");
   await expect(contact.getByTestId("contact-address")).toContainText("Bartolomé García 345");
@@ -98,7 +116,7 @@ test("a price changed in the panel shows on the public site", async ({ page }, t
   const created = await browserFetch(page, "/api/catalog/products", { method: "POST", json: { name, categoryId: copas.id, priceCents: 390 } });
   expect(created.status).toBe(201);
 
-  await page.goto("/");
+  await page.goto("/carta");
   await expect(siteProduct(page, name).getByTestId("site-price")).toHaveText("$3.90");
 
   await page.goto(`/admin/catalogo/${created.body.product.id}`);
@@ -106,8 +124,75 @@ test("a price changed in the panel shows on the public site", async ({ page }, t
   await page.getByRole("button", { name: "Guardar cambios" }).click();
   await expect(page).toHaveURL(/\/admin\/catalogo$/);
 
-  await page.goto("/");
+  await page.goto("/carta");
   await expect(siteProduct(page, name).getByTestId("site-price")).toHaveText("$4.35");
+});
+
+test("the menu page lists the catalogue with category counts, filters and search, and stays noindex", async ({ page }) => {
+  const response = await page.goto("/");
+  await shown(page.getByRole("link", { name: "Ver la carta", exact: true })).first().click();
+  await expect(page).toHaveURL(/\/carta$/);
+  const direct = await page.request.get("/carta");
+  expect(direct.headers()["x-robots-tag"]).toBe("noindex, nofollow");
+  expect(response?.status()).toBe(200);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, nofollow");
+  await expect(page.getByRole("heading", { level: 1, name: "La carta" })).toBeVisible();
+  await expect(siteProduct(page, "Copa Rosinelda").getByTestId("site-price")).toHaveText(/^\$\d+\.\d{2}$/);
+
+  const filters = page.getByRole("group", { name: "Categorías" });
+  const all = filters.getByRole("button", { name: /^Todo/ });
+  const copas = filters.getByRole("button", { name: /^Copas/ });
+  await expect(all).toHaveAttribute("aria-pressed", "true");
+  const total = page.getByTestId("site-product");
+  const allCount = Number((await all.textContent())!.match(/\d+/)![0]);
+  await expect(total).toHaveCount(allCount);
+
+  await copas.click();
+  await expect(copas).toHaveAttribute("aria-pressed", "true");
+  await expect(all).toHaveAttribute("aria-pressed", "false");
+  const copasCount = Number((await copas.textContent())!.match(/\d+/)![0]);
+  await expect(total).toHaveCount(copasCount);
+  await expect(siteProduct(page, "Copa Frisky")).toBeVisible();
+  await expect(siteProduct(page, "Affogato")).toHaveCount(0);
+
+  await all.click();
+  await page.getByLabel("Buscar").fill("affogato");
+  await expect(total).toHaveCount(1);
+  await expect(siteProduct(page, "Affogato")).toBeVisible();
+  await page.getByLabel("Buscar").fill("cafe"); // no accent: still finds «Cafetería»
+  await expect(siteProduct(page, "Latte frío")).toBeVisible();
+  await page.getByLabel("Buscar").fill("zzzz");
+  await expect(total).toHaveCount(0);
+  await expect(page.getByText("No encontramos productos con esa búsqueda.")).toBeVisible();
+  await expectNoOverflow(page);
+});
+
+test("the hero's product chosen in the panel shows on the site with its catalogue price", async ({ page }) => {
+  await login(page, "admin");
+  try {
+    await page.goto("/admin/sitio");
+    await page.getByLabel("Producto de la portada").selectOption({ label: "Copa Tropical · Copas" });
+    await page.getByRole("button", { name: "Guardar información" }).click();
+    await expect(page.locator("#shop-info-message")).toContainText("Información guardada");
+    const products = (await browserFetch(page, "/api/catalog/products?scope=all", { method: "GET" })).body.products as { name: string; priceCents: number }[];
+    const tropical = products.find((p) => p.name === "Copa Tropical")!;
+
+    await page.goto("/");
+    await expect(heroProduct(page)).toHaveAttribute("data-product", "Copa Tropical");
+    await expect(heroProduct(page).getByTestId("hero-price")).toHaveText(`$${(tropical.priceCents / 100).toFixed(2)}`);
+    await expect(page.getByTestId("home-product").filter({ hasText: "Copa Tropical" })).toHaveCount(0); // not repeated below
+
+    await page.goto("/admin/sitio");
+    await page.getByLabel("Producto de la portada").selectOption({ label: "Ninguno (solo la foto)" });
+    await page.getByRole("button", { name: "Guardar información" }).click();
+    await expect(page.locator("#shop-info-message")).toContainText("Información guardada");
+    await page.goto("/");
+    await expect(heroProduct(page)).toHaveCount(0);
+  } finally {
+    await restoreShopInfo(page);
+  }
+  await page.goto("/");
+  await expect(heroProduct(page)).toHaveAttribute("data-product", "Copa Frisky");
 });
 
 test("a promotion created in the panel shows on the site and leaves it when deactivated", async ({ page }, testInfo) => {
@@ -134,16 +219,6 @@ test("a promotion created in the panel shows on the site and leaves it when deac
   await expect(sitePromotion(page, title)).toHaveCount(0);
 });
 
-/** Seeded values this spec edits (src/db/seed-site.ts); put back even if an assertion fails. */
-const SEEDED = { tagline: "Heladería, cafetería y frutería en Ibarra desde 1988", phone: "(06) 264-0108" };
-
-/** Restores the seeded tagline and phone through the API, with the current concurrency token. */
-async function restoreShopInfo(page: Page) {
-  const { shopInfo } = (await browserFetch(page, "/api/site/shop-info", { method: "GET" })).body;
-  const { updatedAt, ...fields } = shopInfo;
-  const res = await browserFetch(page, "/api/site/shop-info", { method: "PUT", json: { ...fields, ...SEEDED, expectedUpdatedAt: updatedAt } });
-  expect(res.status).toBe(200);
-}
 
 test("the shop's information edited in the panel shows on the site; a cleared field disappears", async ({ page }, testInfo) => {
   const tagline = unique("Frase", testInfo.project.name);
