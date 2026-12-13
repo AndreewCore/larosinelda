@@ -134,3 +134,65 @@ describe("«Tarde de cielo», the public pages' background (D-039)", () => {
     }
   });
 });
+
+describe("section colours of proposal B «Cielo con acentos amarillo y celeste» (D-041)", () => {
+  const c = BRAND_COLORS;
+  const bandYellow = resolve("--band-yellow");
+  const bandSky = resolve("--band-sky");
+
+  it("the bands are diluted mixes of the tokens, declared in :root without literal colours", () => {
+    expect(rawVar("--band-yellow")).toBe("color-mix(in srgb, var(--brand-yellow) 45%, var(--brand-white))");
+    expect(rawVar("--band-sky")).toBe("color-mix(in srgb, var(--brand-sky) 35%, var(--brand-white))");
+    expect(bandYellow).toBe(mixSrgb(c.yellow, c.white, 0.45));
+    expect(bandSky).toBe(mixSrgb(c.sky, c.white, 0.35));
+    expect(rootBlock).not.toMatch(/\b(rgba?|hsla?|oklch|oklab|lab|lch|hwb)\(/i);
+  });
+
+  // [text, background, minimum]: brown and light brown on both bands, the teaser link's red hover on sky,
+  // white and yellow on the brown footer (text, eyebrows, links), brown on the footer's yellow and white
+  // buttons, and the cards' text on white.
+  const pairs: Array<[label: string, fg: string, bg: string, min: number]> = [
+    ["brown on the yellow band", c.brown, bandYellow, AA_TEXT],
+    ["light brown on the yellow band", c.brownLight, bandYellow, AA_TEXT],
+    ["brown on the sky band", c.brown, bandSky, AA_TEXT],
+    ["light brown on the sky band", c.brownLight, bandSky, AA_TEXT],
+    ["red (hover) on the sky band", c.red, bandSky, AA_TEXT],
+    ["white on the brown footer", c.white, c.brown, AA_TEXT],
+    ["yellow on the brown footer", c.yellow, c.brown, AA_TEXT],
+    ["brown on the footer's yellow button", c.brown, c.yellow, AA_TEXT],
+    ["brown on the footer's white button", c.brown, c.white, AA_TEXT],
+    ["brown on a white card", c.brown, c.white, AA_TEXT],
+    ["light brown on a white card", c.brownLight, c.white, AA_TEXT],
+    ["brown band rule on the yellow band", c.brown, bandYellow, AA_NON_TEXT],
+    ["brown band rule on the sky band", c.brown, bandSky, AA_NON_TEXT],
+    ["brown header rule on white", c.brown, c.white, AA_NON_TEXT],
+  ];
+  it.each(pairs)("%s meets its threshold", (_label, fg, bg, min) => {
+    expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(min);
+  });
+
+  it("the measured figures recorded in D-041", () => {
+    const measured = (fg: string, bg: string) => Math.round(contrastRatio(fg, bg) * 100) / 100;
+    expect([bandYellow, bandSky]).toEqual(["#FDEBB3", "#D2EDF5"]);
+    expect(measured(c.brown, bandYellow)).toBe(8.83);
+    expect(measured(c.brownLight, bandYellow)).toBe(4.89);
+    expect(measured(c.brown, bandSky)).toBe(8.56);
+    expect(measured(c.brownLight, bandSky)).toBe(4.75);
+    expect(measured(c.red, bandSky)).toBe(5.11);
+    expect(measured(c.white, c.brown)).toBe(10.47);
+    expect(measured(c.yellow, c.brown)).toBe(7.26);
+  });
+
+  it("the hero's brown veil keeps white text at AA even over a pure white frame (worst case)", () => {
+    const veil = /^color-mix\(in srgb,\s*var\(--brand-brown\)\s+(\d+)%,\s*transparent\)$/.exec(rawVar("--hero-veil"));
+    expect(veil, "--hero-veil is brown mixed with transparent").not.toBeNull();
+    const opacity = Number(veil![1]) / 100;
+    expect(opacity).toBe(0.75);
+    // Brown at `opacity` alpha composited over white is the sRGB mix of both.
+    const overWhite = mixSrgb(c.brown, c.white, opacity);
+    expect(contrastRatio(c.white, overWhite)).toBeGreaterThanOrEqual(AA_TEXT);
+    expect(Math.round(contrastRatio(c.white, overWhite) * 100) / 100).toBe(5.12);
+    // The opacity is not wasteful either: 70 % would fall just below AA.
+    expect(contrastRatio(c.white, mixSrgb(c.brown, c.white, 0.7))).toBeLessThan(AA_TEXT);
+  });
+});

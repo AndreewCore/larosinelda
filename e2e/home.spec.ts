@@ -199,3 +199,65 @@ test("«Tarde de cielo» (delivery C): the public pages have the diagonal backgr
     expect(gradients, path).toBe(0);
   }
 });
+
+/** A computed colour as [r, g, b, alpha] with 0–255 channels; Chrome gives color-mix results as color(srgb …). */
+function channels(css: string): [number, number, number, number] {
+  const rgb = /^rgba?\((\d+(?:\.\d+)?),\s*(\d+(?:\.\d+)?),\s*(\d+(?:\.\d+)?)(?:,\s*([\d.]+))?\)$/.exec(css);
+  if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), rgb[4] === undefined ? 1 : Number(rgb[4])];
+  const srgb = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)$/.exec(css);
+  if (srgb) return [Number(srgb[1]) * 255, Number(srgb[2]) * 255, Number(srgb[3]) * 255, srgb[4] === undefined ? 1 : Number(srgb[4])];
+  throw new Error(`Unexpected colour: ${css}`);
+}
+
+async function expectColour(l: Locator, property: string, expected: [number, number, number, number], label: string) {
+  const actual = channels(await l.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property));
+  for (let i = 0; i < 3; i++) expect(Math.abs(actual[i] - expected[i]), `${label}: ${actual}`).toBeLessThanOrEqual(1);
+  expect(Math.abs(actual[3] - expected[3]), `${label} alpha: ${actual}`).toBeLessThanOrEqual(0.01);
+}
+
+test("section colours of proposal B (D-041): white header, brown veil, builder on the sky, yellow and sky bands, brown footer", async ({ page }) => {
+  const brown: [number, number, number, number] = [97, 52, 14, 1];
+  const white: [number, number, number, number] = [255, 255, 255, 1];
+  for (const path of ["/", "/carta"]) {
+    await page.goto(path);
+    // Header: white across the whole width with a 3 px brown rule below; the yellow band above it unchanged.
+    const header = page.getByRole("banner");
+    await expectColour(header, "background-color", white, `${path} header`);
+    await expect(header).toHaveCSS("border-bottom-width", "3px");
+    await expectColour(header, "border-bottom-color", brown, `${path} header rule`);
+    expect((await box(header)).width).toBe(page.viewportSize()!.width);
+    // The band streams in after its empty fallback; both are yellow, and the real one comes last.
+    await expect(page.getByTestId("site-band").last()).toHaveCSS("background-color", "rgb(251, 211, 86)");
+    // Footer: brown with white text and yellow eyebrows.
+    const footer = page.getByRole("contentinfo");
+    await expectColour(footer, "background-color", brown, `${path} footer`);
+    await expectColour(footer, "color", white, `${path} footer text`);
+    await expectColour(footer.getByText("Visítanos", { exact: true }), "color", [251, 211, 86, 1], `${path} footer eyebrow`);
+  }
+
+  await page.goto("/");
+  // The hero's veil: brown at 75 % over the video.
+  await expectColour(page.getByTestId("home-hero").getByTestId("hero-veil"), "background-color", [97, 52, 14, 0.75], "hero veil");
+  // The builder has no band of its own: the sky shows through; its stage and step stay white.
+  await expect(page.locator("#arma-tu-helado")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(page.getByTestId("builder-step")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  // Promotions: diluted yellow (45 %), white cards, every shadow brown.
+  const promotions = page.locator("#promociones");
+  await expectColour(promotions, "background-color", [253, 235, 179, 1], "promotions band");
+  await expect(promotions).toHaveCSS("border-bottom-width", "3px");
+  const promoCards = promotions.getByTestId("site-promotion");
+  expect(await promoCards.count()).toBeGreaterThan(1);
+  for (const card of await promoCards.all()) {
+    await expect(card).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await expect(card).toHaveCSS("box-shadow", /(^|, )rgb\(97, 52, 14\) \d+px \d+px 0px 0px$/); // Tailwind's empty ring layers come first
+  }
+  // «La carta en cuatro bocados»: diluted sky (35 %), white cards, every shadow red.
+  const teaser = page.getByTestId("menu-teaser");
+  await expectColour(teaser, "background-color", [210, 237, 245, 1], "teaser band");
+  for (const card of await teaser.getByTestId("home-product").all()) {
+    await expect(card).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await expect(card).toHaveCSS("box-shadow", /(^|, )rgb\(187, 31, 52\) \d+px \d+px 0px 0px$/);
+  }
+  // The teaser band reaches the footer: no strip of the page background between them.
+  expect(Math.abs((await box(teaser)).y + (await box(teaser)).height - (await box(page.getByRole("contentinfo"))).y)).toBeLessThanOrEqual(1);
+});
