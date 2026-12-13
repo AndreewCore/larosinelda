@@ -15,7 +15,7 @@ export type ProductSeed = {
   name: string;
   priceCents: number;
   description?: string;
-  /** Manifest id of the picture (its 480 px variant is uploaded); omitted → image_url NULL. */
+  /** Manifest id of the picture (its 1600 px variant is uploaded, D-039); omitted → image_url NULL. */
   image?: string;
   /**
    * AI-generated illustration of public/brand/builder/ used as the product's

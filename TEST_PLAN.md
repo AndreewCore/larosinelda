@@ -381,6 +381,16 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
     `/#arma-tu-helado` y la sección queda en pantalla; `/arma-tu-helado` responde 308; etiquetas de las bolas; piezas
     con máscara y sombra del suelo; `responsive.spec.ts` recorre `/#arma-tu-helado`;
   - smoke: 308 y constructor dentro de `/`.
+- **Entrega B · portada, cabecera y pie:**
+  - unitarias (`site.test.ts`): `promotionPictures`;
+  - integración (`seed.test.ts`): fotos de 1600 px en una base nueva; las de 480 px sembradas se cambian una vez, sin
+    tocar una foto del panel, la versión ni el precio;
+  - e2e (`home.spec.ts`): orden de secciones, contacto en el pie, hero centrado, cápsula centrada a ±2 px en 1440 y
+    1024, CTA con sombra amarilla, WhatsApp flotante sin tapar la pausa ni el total, fotos de promociones acordes y del
+    origen propio, y el producto destacado con su precio sin promociones (axe incluido); `site.spec.ts` y
+    `builder.spec.ts` adaptados.
+- **Entrega C · fondo:** unitaria (`brand-contrast.test.ts`: tokens, sin HEX, AA en cada parada) y e2e (`home.spec.ts`:
+  degradado en `/` y `/carta`, tarjetas blancas, nada en `/admin` ni `/pos`).
 - Pruebas existentes modificadas, con su motivo, en D-039.
 
 ## E2E críticos
@@ -514,3 +524,7 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-13 | 11.1 A | `pnpm test` | ✅ 762/762 (29 archivos; ampliado: ice-cream-builder) |
 | 2026-12-13 | 11.1 A | `pnpm test:int` | ✅ 364/364 (18 archivos; ampliado: seed con la canasta de 3 bolas). La primera ejecución falló 4 pruebas: la canasta antigua se actualizaba en la misma ejecución que la creaba y faltaba `basketUpgraded` en dos resultados exactos. Se corrigió el seed (no actualiza una canasta recién creada) y se añadió el campo |
 | 2026-12-13 | 11.1 A | `pnpm e2e` (`E2E_PORT=3200`) | ✅ 120/120 + 4 omitidas. Las ejecuciones previas de `builder.spec` encontraron dos fallos, corregidos antes de esta: la sección no quedaba en pantalla al llegar desde `/carta` (se añadió `ScrollToHash`) y la segunda visita a `/#arma-tu-helado` desde `/` no recargaba la página (se corrigió la prueba) |
+| 2026-12-13 | 11.1 B+C | `pnpm lint` / `pnpm typecheck` | ✅ exit 0 / exit 0 |
+| 2026-12-13 | 11.1 B+C | `pnpm test` | ✅ 767/767 (29 archivos; ampliados: site con `promotionPictures`, brand-contrast con el fondo) |
+| 2026-12-13 | 11.1 B+C | `pnpm test:int` | ✅ 365/365 (ampliado: seed con fotos de 1600 px y cambio de las de 480 px) |
+| 2026-12-13 | 11.1 B+C | `pnpm e2e` (`E2E_PORT=3200`, con build) | ✅ 129/129 + 5 omitidas (nuevo: home.spec, 5 pruebas en escritorio y Pixel 7, con la cápsula omitida en Pixel 7 por diseño; adaptados: site y builder). Capturas a 1440, 1024 y Pixel 7 revisadas |

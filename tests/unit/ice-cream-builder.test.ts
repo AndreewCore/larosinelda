@@ -337,6 +337,7 @@ describe("seed report (pnpm seed and seed:prod)", () => {
     descriptionsFilled: 0,
     promotionsCreated: 0,
     imagesFilled: 0,
+    photosSharpened: 0,
     basketUpgraded: false,
     ...over,
   });
@@ -349,15 +350,17 @@ describe("seed report (pnpm seed and seed:prod)", () => {
       "descriptionsFilled: 0",
       "promotionsCreated: 0",
       "imagesFilled: 0",
+      "photosSharpened: 0",
       "basketUpgraded: no",
     ]);
-    expect(seedSiteReport(result({ shopInfoFilled: true, heroImageReplaced: true, descriptionsFilled: 12, promotionsCreated: 2, imagesFilled: 25, basketUpgraded: true }))).toEqual([
+    expect(seedSiteReport(result({ shopInfoFilled: true, heroImageReplaced: true, descriptionsFilled: 12, promotionsCreated: 2, imagesFilled: 25, photosSharpened: 24, basketUpgraded: true }))).toEqual([
       "shop info: already present",
       "shopInfoFilled: yes (empty public fields or the video filled)",
       "heroImageReplaced: yes (pre-redesign hero swapped)",
       "descriptionsFilled: 12",
       "promotionsCreated: 2",
       "imagesFilled: 25",
+      "photosSharpened: 24",
       "basketUpgraded: yes (three scoops, version bumped)",
     ]);
   });

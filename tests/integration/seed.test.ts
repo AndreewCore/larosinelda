@@ -1,8 +1,9 @@
 import { fileURLToPath } from "node:url";
 import { asc, eq, sql } from "drizzle-orm";
+import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { categories, inventoryMovements, invoiceSequence, products, recipeItems, settings, shopInfo, supplies, users } from "@/db/schema";
-import { fileSeedAssets, runSeed, seedConfigFromEnv, seedIllustrationPathname, type SeedConfig, type SeedOptions } from "@/db/seed";
+import { fileSeedAssets, legacySeedImagePathname, runSeed, seedConfigFromEnv, seedIllustrationPathname, seedImagePathname, type SeedConfig, type SeedOptions } from "@/db/seed";
 import { BASKET_DESCRIPTION, CATALOG_SEED, LEGACY_BASKET, type CatalogSeed } from "@/db/seed-catalog";
 import { LEGACY_BASKET_RECIPE, RECIPE_SEED, SUPPLY_SEED, type RecipeSeed } from "@/db/seed-inventory";
 import { ScryptPasswordHasher } from "@/modules/auth/infrastructure/scrypt-password-hasher";
@@ -83,6 +84,7 @@ describe("seed", () => {
       productsCreated: PRODUCT_COUNT,
       imagesUploaded: PHOTO_COUNT + ILLUSTRATION_COUNT,
       imagesFilled: 0,
+      photosSharpened: 0,
       suppliesCreated: SUPPLY_SEED.length,
       initialMovements: SUPPLY_SEED.filter((s) => s.stock > 0).length,
       recipesCreated: PRODUCT_COUNT,
@@ -128,6 +130,7 @@ describe("seed", () => {
       productsCreated: 0,
       imagesUploaded: 0,
       imagesFilled: 0,
+      photosSharpened: 0,
       suppliesCreated: 0,
       initialMovements: 0,
       recipesCreated: 0,
@@ -168,10 +171,11 @@ describe("seed: catalogue (R9)", () => {
           expect(stored.contentType).toBe("image/webp");
           expect(new TextDecoder().decode(stored.data.slice(8, 12))).toBe("WEBP");
         } else if (p.image) {
-          expect(row.imageUrl).toBe(`${FakeImageStorage.BASE_URL}catalog/seed/${category.slug}/${row.imageUrl!.split("/").pop()}`);
+          expect(row.imageUrl).toBe(`${FakeImageStorage.BASE_URL}${seedImagePathname(category.slug, p.name)}`);
           const stored = images.files.get(row.imageUrl!.slice(FakeImageStorage.BASE_URL.length))!;
           expect(stored.contentType).toBe("image/webp");
           expect(new TextDecoder().decode(stored.data.slice(8, 12))).toBe("WEBP");
+          expect((await sharp(stored.data).metadata()).width, p.name).toBe(1600); // D-039: never the 480 px variant
         } else {
           expect(row.imageUrl).toBeNull();
         }
@@ -273,6 +277,39 @@ describe("seed: catalogue (R9)", () => {
     expect(await runSeed(t, config, hasher, options)).toMatchObject({ imagesUploaded: 0, imagesFilled: 0 });
     expect(await t.db.select().from(products).orderBy(asc(products.id))).toEqual(snapshot);
     expect(images.files.size).toBe(uploadsBefore + ILLUSTRATION_COUNT - 1);
+  });
+
+  it("swaps the seeded 480 px photos for the 1600 px ones, keeps a panel picture and the version, once (D-039)", async () => {
+    await runSeed(t, config, hasher, options);
+    // As a catalogue seeded before D-039: every photo at its old 480 px pathname.
+    const photos = CATALOG_SEED.flatMap((c) => c.products.filter((p) => p.image).map((p) => ({ slug: c.slug, name: p.name })));
+    for (const { slug, name } of photos) {
+      const { url } = await images.put({ pathname: legacySeedImagePathname(slug, name), data: new Uint8Array([1]), contentType: "image/webp" });
+      await t.db.update(products).set({ imageUrl: url }).where(eq(products.name, name));
+    }
+    const panelPicture = `${FakeImageStorage.BASE_URL}catalog/uploads/frisky-del-panel.webp`;
+    await t.db.update(products).set({ imageUrl: panelPicture }).where(eq(products.name, "Copa Frisky"));
+    const before = await t.db.select().from(products).orderBy(asc(products.id));
+
+    const result = await runSeed(t, config, hasher, options);
+    expect(result).toMatchObject({ photosSharpened: photos.length - 1, imagesUploaded: photos.length - 1, productsCreated: 0 });
+    const after = new Map((await t.db.select().from(products)).map((p) => [p.id, p]));
+    for (const old of before) {
+      const now = after.get(old.id)!;
+      expect({ price: now.priceCents, version: now.version, active: now.active }, old.name).toEqual({ price: old.priceCents, version: old.version, active: old.active });
+      const photo = photos.find((p) => p.name === old.name);
+      if (photo && old.name !== "Copa Frisky") {
+        expect(now.imageUrl, old.name).toBe(`${FakeImageStorage.BASE_URL}${seedImagePathname(photo.slug, photo.name)}`);
+        expect(now.updatedAt).toBeGreaterThan(old.updatedAt);
+      } else {
+        expect(now.imageUrl, old.name).toBe(old.imageUrl);
+      }
+    }
+    expect(after.get(before.find((p) => p.name === "Copa Frisky")!.id)!.imageUrl).toBe(panelPicture);
+
+    const snapshot = await t.db.select().from(products).orderBy(asc(products.id));
+    expect(await runSeed(t, config, hasher, options)).toMatchObject({ photosSharpened: 0, imagesUploaded: 0 });
+    expect(await t.db.select().from(products).orderBy(asc(products.id))).toEqual(snapshot);
   });
 
   it("a picture set in the panel between the upload and the transaction is not overwritten", async () => {

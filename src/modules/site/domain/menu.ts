@@ -1,5 +1,6 @@
 /** The public menu (M8): sellable products grouped by category, in catalogue order. Pure. */
 import { isIllustrationUrl } from "@/modules/catalog/domain/product-image";
+import { slugify } from "@/shared/text";
 
 export type MenuProduct = { id: number; name: string; description: string | null; priceCents: number; imageUrl: string | null };
 export type MenuSection = { categoryId: number; categoryName: string; products: MenuProduct[] };
@@ -31,6 +32,33 @@ export function pickHighlights(menu: readonly MenuSection[], count: number, excl
     for (const queue of queues) if (queue[round] && picked.length < count) picked.push(queue[round]);
   }
   return picked;
+}
+
+/** A promotion as the home page pictures it. */
+type PromotionText = { title: string; description: string | null; imageUrl: string | null };
+
+/**
+ * The picture of each promotion card (D-039): its own image when the panel
+ * gave it one; otherwise the client's photo of a product the promotion names
+ * («la segunda Copa Rosinelda» → Copa Rosinelda; the longest name wins),
+ * otherwise the next highlight photo. Illustrations are never used, and no
+ * photo is repeated while another is left; null when no photo remains.
+ */
+export function promotionPictures(promotions: readonly PromotionText[], menu: readonly MenuSection[], excludeId: number | null): (string | null)[] {
+  const photos = menu
+    .flatMap((s) => s.products)
+    .filter((p) => p.imageUrl !== null && !isIllustrationUrl(p.imageUrl) && p.id !== excludeId)
+    .map((p) => ({ slug: `-${slugify(p.name)}-`, url: p.imageUrl! }))
+    .sort((a, b) => b.slug.length - a.slug.length);
+  const fallbacks = pickHighlights(menu, Infinity, excludeId).map((p) => p.imageUrl!);
+  const used = new Set(promotions.flatMap((p) => (p.imageUrl ? [p.imageUrl] : [])));
+  return promotions.map((p) => {
+    if (p.imageUrl) return p.imageUrl;
+    const text = `-${slugify(`${p.title} ${p.description ?? ""}`)}-`;
+    const url = photos.find((photo) => !used.has(photo.url) && text.includes(photo.slug))?.url ?? fallbacks.find((f) => !used.has(f)) ?? null;
+    if (url) used.add(url);
+    return url;
+  });
 }
 
 /** Groups products that arrive sorted by category; a category appears once, in first-seen order. */

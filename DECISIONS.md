@@ -1341,3 +1341,117 @@ una sola bola). Antes eran «Bola 1 (abajo)».
 - `seed.test.ts`: la prueba del catálogo v1.1.0 siembra la canasta como era entonces (2 bolas) y comprueba que se
   actualiza con su precio editado intacto; las dos pruebas que comparan el resultado completo del seed incluyen
   `basketUpgraded: false`.
+
+### Entrega B · Portada, cabecera y pie (puntos 3 y 4)
+**Portada** (en este orden; desviación de D-035, que tenía la foto, el bento y la tarjeta de contacto):
+1. **Hero de vídeo a lo ancho** (`HomeHero`).
+   - Reutiliza `PresentationVideo` con `variant="hero"`: el mismo póster y `preload="metadata"`, sin reproducción
+     automática con movimiento reducido, y el botón de pausa (WCAG 2.2.2). El botón va abajo a la izquierda, lejos del
+     WhatsApp flotante.
+   - Encima, centrados: la frase del local, «La Rosinelda» con la cápsula roja, «Cada copa, una fiestita» y los botones
+     «Arma tu helado» (rojo, sombra amarilla) y «Ver la carta» (amarillo, sombra roja).
+   - **Velo marrón** `bg-brand-brown/75`: el peor caso, un fotograma blanco, queda como una mezcla de 75 % marrón y
+     25 % blanco, y el texto blanco conserva un contraste ≥ 5:1. Sin vídeo se usa la foto del hero, y sin foto, marrón
+     liso.
+   - **`PillName` corregido:** antes las palabras se alineaban por el centro de su caja y la cápsula tenía relleno
+     desigual, así que «Rosinelda» quedaba alto. Ahora las palabras comparten la línea base, la línea va centrada (en
+     celular se parte en dos) y el relleno compensa el espacio de descendentes de Myriad, que «Rosinelda» no usa:
+     `pt-[0.2em] pb-[0.08em]`. En las capturas a 1024 quedan 26 px arriba y 28 px abajo.
+   - Se quitan del hero las cuatro promesas de marca y el párrafo «about», que pasa al pie.
+2. **Arma tu helado** (entrega A).
+3. **Promociones vigentes** (`PromotionsSection`, `id="promociones"`; sustituye al bento «Hoy en la casa», que queda
+   como antetítulo).
+   - Cada tarjeta lleva la imagen de la promoción o, si no tiene, una foto del cliente acorde, elegida por
+     `promotionPictures` (dominio puro):
+     - la foto del producto cuyo nombre aparece en el título o la descripción (sin tildes ni mayúsculas; gana el
+       nombre más largo): «la segunda Copa Rosinelda» lleva la Copa Rosinelda y «Café y waffle» lleva el Waffle;
+     - si no nombra ninguno, la siguiente foto destacada;
+     - nunca una ilustración ni la foto del producto destacado, y sin repetir una foto mientras quede otra.
+   - **Sin promociones vigentes,** el producto elegido en el panel (Copa Frisky en el seed) con su foto y su precio
+     (`featured-product`). Con promociones, ese producto va el primero en la carta de abajo: la foto de la Copa Frisky
+     baja del hero a las promociones o a la carta, como pidió el participante.
+   - Se elimina la sección de promociones de abajo.
+4. **La carta en cuatro bocados:** se mantiene, sin repetir las fotos usadas en las promociones.
+5. **La tarjeta de Contacto se elimina:** su contenido pasa al pie.
+- También se eliminan el bento, la sección aparte del vídeo, el goteo de chocolate y las frutas sueltas. Se borra
+  `decor.tsx`, que ya nadie usaba; `public/brand/decor/frutas.webp` se conserva porque lo genera
+  `scripts/prepare-images.ts`.
+
+**Fotos pixeladas: el seed sube la variante de 1600 px** (opción b). Se descartó quitar `unoptimized` con
+`images.remotePatterns` (opción a): la optimización de Next reduce y recodifica, pero no puede devolver el detalle de
+una fuente de 480 px estirada a 860 px, así que no arreglaba el problema y además gastaba la cuota de transformaciones
+de Hobby. La variante de 1600 px ya estaba en `assets/images/` (`prepare-images`) y pesa unos 55 KB de media.
+- Producto nuevo: la foto se sube a `catalog/seed/<categoría>/<producto>-1600.webp`.
+- Producto existente cuya `image_url` sigue siendo la foto sembrada de 480 px (`catalog/seed/<categoría>/<producto>.webp`):
+  se sube la de 1600 px antes de la transacción y se hace un `UPDATE … WHERE image_url = <la URL antigua>`, así que una
+  foto puesta en el panel, incluso mientras el seed sube, no se pisa.
+- No sube `version`: la imagen no es precio, nombre ni receta (D-011). `updated_at` avanza.
+- Se informa `photosSharpened`, y otra ejecución no hace nada.
+- La foto antigua de 480 px queda en Blob, sin referencias, para la limpieza de huérfanos de la fase 13 (está bajo
+  `catalog/seed/`).
+
+**Cabecera** (`SiteHeader`):
+- Rejilla `grid-cols-[1fr_auto_1fr]`: a la izquierda, el logo (y por debajo de lg el botón celeste del menú lateral,
+  que no cambia, D-032); en el centro, la cápsula de navegación, centrada de verdad porque las dos columnas laterales
+  miden lo mismo; a la derecha, un solo CTA grande «Arma tu helado» (rojo, `min-h-14`, sombra amarilla con la nueva
+  tonalidad `yellow` de `pillButtonClass`).
+- El botón de WhatsApp sale de la cabecera.
+
+**WhatsApp flotante** (`WhatsAppFloat`, desde `SiteFooter`, así que solo aparece en las páginas públicas):
+- Fijo abajo a la derecha, respetando el área segura.
+- Fondo marrón y glifo oficial de WhatsApp en SVG con `currentColor`, en blanco: nunca verde (D-018). El icono
+  `MessageCircle` deja de usarse.
+- Nombre accesible «WhatsApp (se abre en otra pestaña)».
+- No tapa la pausa del vídeo (abajo a la izquierda) ni el total del constructor, que en celular está arriba porque la
+  imagen es fija, y en escritorio en la columna izquierda.
+
+**Pie** (`SiteFooter`):
+- A la izquierda, la marca (antetítulo, nombre del local y «about», leídos de `shop_info`) y la navegación.
+- A la derecha, `<section id="contacto">` con dirección, horario, teléfono, «Cómo llegar», «Llamar», Facebook e
+  Instagram. Lo que es `null` no se muestra.
+- Abajo, a todo el ancho y centrado, «Sitio de demostración…».
+- `#contacto` sigue existiendo en cada página pública, y el enlace «Contacto» lleva al pie del inicio.
+- `mapsHref` pasa de la portada al dominio (`shop-info.ts`).
+
+**Pruebas** (entrega B):
+- Unitarias (`site.test.ts`): `promotionPictures` (imagen propia, producto nombrado sin tildes con el nombre más largo,
+  sustitución sin ilustraciones ni la foto destacada y sin repetir).
+- Integración (`seed.test.ts`):
+  - en una base nueva, cada foto se guarda en la ruta de 1600 px y mide 1600 px de ancho (leído con `sharp`);
+  - sobre una base sembrada con fotos de 480 px, y con la Copa Frisky con una foto del panel: se cambian solo las
+    demás, con la versión y el precio intactos; otra ejecución no cambia nada.
+- E2E nuevo (`home.spec.ts`, escritorio y Pixel 7):
+  - orden de las secciones (hero, constructor, promociones, carta) y contacto solo en el pie;
+  - hero con vídeo, nombre y eslogan centrados y los dos botones;
+  - la cápsula, centrada a ±2 px en 1440 y 1024, y el CTA rojo con sombra amarilla; sin WhatsApp en la cabecera;
+  - el botón flotante: fijo, con nombre, glifo, marrón y blanco, sin tapar la pausa (que se puede pulsar) ni el total
+    del constructor al desplazarse;
+  - las fotos de las promociones son del origen propio y no son ilustraciones, y «Martes de copas» lleva la Copa
+    Rosinelda;
+  - sin promociones vigentes, la Copa Frisky con su precio en las promociones, no repetida en la carta y sin errores
+    de axe (las promociones se restauran).
+
+**Pruebas existentes modificadas** (ninguna se debilita):
+- `site.spec.ts`:
+  - el contacto se busca en el pie (`contentinfo` → `#contacto`), con las mismas comprobaciones de dirección, horario
+    y teléfono, más «Llamar» y «Cómo llegar»;
+  - antes Facebook e Instagram aparecían dos veces (`social-*` en la tarjeta y `footer-*` en el pie), y ahora hay un
+    solo enlace de cada uno en el pie, que se comprueba igual (href, nueva pestaña y `rel`);
+  - WhatsApp se comprueba en el botón flotante (`whatsapp-float`) en vez de en la cabecera y la tarjeta;
+  - de los ausentes se quita `social-tiktok`, que ya no existe; `footer-tiktok` sigue comprobado;
+  - el producto elegido en el panel se busca donde está ahora (primero en la carta, o en las promociones), con su
+    precio exacto, y aparece una sola vez (antes, cero veces en la carta porque estaba en el hero).
+- `builder.spec.ts`: el enlace del bento, que ya no existe, se sustituye por el del botón de la cabecera.
+
+### Entrega C · Fondo «Tarde de cielo» (punto 5)
+- `skyAfternoonBgClass` en `site-styles.ts`:
+  `linear-gradient(160deg, color-mix(sky 35 %, white) 0 %, white 45 %, color-mix(yellow 35 %, white) 100 %)`, escrito
+  con `var(--brand-sky)`, `var(--brand-white)` y `var(--brand-yellow)`. Sin HEX y sin colores nuevos en `:root`.
+- Se aplica al contenedor de las páginas públicas (`/` y `/carta`, `data-testid="public-page"`), en lugar de
+  `bg-brand-white`. Las tarjetas siguen blancas. El panel y la caja no cambian.
+- Contraste: en la peor parada, el marrón claro (texto secundario) queda en ≥ 4,5:1.
+  - `brand-contrast.test.ts` lee la clase, calcula cada parada con `mixSrgb` y comprueba el marrón y el marrón claro
+    con AA en cada una, además de la ausencia de HEX.
+  - El e2e comprueba el degradado en `/` y `/carta` (con las paradas diluidas, nunca el token puro), las tarjetas
+    blancas y que `/admin` y `/pos` no tengan ningún degradado de 160°.
+  - axe sigue limpio en `responsive.spec.ts`.

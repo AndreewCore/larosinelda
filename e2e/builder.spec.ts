@@ -92,7 +92,8 @@ const shown = (l: Locator) => l.filter({ visible: true });
 test("the builder is a section of the home page right after the hero; the header, the drawer and the old URL lead to it (D-039)", async ({ page }, testInfo) => {
   await page.goto("/");
   await expect(page.getByTestId("hero-builder")).toHaveAttribute("href", "/#arma-tu-helado");
-  await expect(page.getByTestId("bento-builder")).toHaveAttribute("href", "/#arma-tu-helado");
+  // D-039: the bento is gone (its section became the promotions); the header's red button takes its place here.
+  await expect(page.getByTestId("header-builder")).toHaveAttribute("href", "/#arma-tu-helado");
   // Order of the home page: the hero, then the builder.
   const sections = await page.locator("main section").evaluateAll((els) => els.map((el) => el.id || el.getAttribute("aria-labelledby")));
   expect(sections.indexOf("arma-tu-helado")).toBe(1);

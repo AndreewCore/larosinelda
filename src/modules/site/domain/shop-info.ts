@@ -100,3 +100,9 @@ export function buildIceCreamShopJsonLd(info: ShopInfoFields, siteUrl: string): 
 export function serializeJsonLd(value: JsonLd): string {
   return JSON.stringify(value).replace(/</g, "\\u003c");
 }
+
+/** Google Maps search for the shop's address: derived from shop_info, never typed in the code. */
+export function mapsHref(shop: Pick<ShopInfoFields, "address" | "city">): string | null {
+  const query = [shop.address, shop.address?.includes(shop.city ?? "") ? null : shop.city].filter(Boolean).join(", ");
+  return query ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}` : null;
+}

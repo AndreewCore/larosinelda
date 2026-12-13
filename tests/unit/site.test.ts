@@ -4,7 +4,7 @@ import { CATALOG_SEED } from "@/db/seed-catalog";
 import { CreatePromotionSchema, UpdatePromotionSchema } from "@/modules/promotions/application/promotions.dto";
 import { boundToDay, promotionStatus, windowEndMs, windowStartMs } from "@/modules/promotions/domain/promotion";
 import { UpdateShopInfoSchema } from "@/modules/site/application/site.dto";
-import { groupMenu, pickFeatured, pickHighlights } from "@/modules/site/domain/menu";
+import { groupMenu, pickFeatured, pickHighlights, promotionPictures } from "@/modules/site/domain/menu";
 import { buildIceCreamShopJsonLd, hasContact, isUrlOnHost, serializeJsonLd, SOCIAL_HOSTS, telHref, type ShopInfoFields } from "@/modules/site/domain/shop-info";
 
 const EMPTY: ShopInfoFields = {
@@ -265,5 +265,36 @@ describe("featured product and highlights of the home page (D-035)", () => {
       ...sellable,
     ];
     expect(pickHighlights(groupMenu(withIllustrations), 10, null).map((p) => p.id)).toEqual([1, 4, 5, 2]);
+  });
+});
+
+describe("pictures of the promotion cards (D-039)", () => {
+  const p = (id: number, name: string, categoryId: number, imageUrl: string | null = `/p/${id}.webp`) => ({ id, name, description: null, priceCents: 100, imageUrl, categoryId, categoryName: `C${categoryId}` });
+  const menu = groupMenu([
+    p(1, "Copa Rosinelda", 10),
+    p(2, "Copa Frisky", 10),
+    p(3, "Waffle", 20),
+    p(4, "Café", 30),
+    p(5, "Mora", 40, "https://x.public.blob.vercel-storage.com/catalog/seed/illustrations/sabores/mora.webp"),
+    p(6, "Copa", 10, null),
+  ]);
+  const promo = (title: string, description: string | null = null, imageUrl: string | null = null) => ({ title, description, imageUrl });
+
+  it("keeps the promotion's own image", () => {
+    expect(promotionPictures([promo("Martes de copas", null, "/promo.webp")], menu, null)).toEqual(["/promo.webp"]);
+  });
+
+  it("takes the photo of the product the promotion names, accents and case aside; the longest name wins", () => {
+    expect(promotionPictures([promo("Martes de copas 2 × 1", "La segunda COPA ROSINELDA va por cuenta de la casa.")], menu, null)).toEqual(["/p/1.webp"]);
+    expect(promotionPictures([promo("Cafe y waffle de la tarde")], menu, null)).toEqual(["/p/3.webp"]);
+  });
+
+  it("falls back to the next highlight photo, never an illustration, never the featured product's, and does not repeat one", () => {
+    const pics = promotionPictures([promo("Copa Rosinelda"), promo("Copa Rosinelda otra vez"), promo("Algo sin nombre"), promo("Mora del día")], menu, 2);
+    expect(pics[0]).toBe("/p/1.webp");
+    expect(new Set(pics.filter(Boolean)).size).toBe(pics.filter(Boolean).length);
+    expect(pics).not.toContain("/p/2.webp");
+    expect(pics.some((u) => u?.includes("illustrations"))).toBe(false);
+    expect(pics.at(-1)).toBeNull(); // only three photos besides the featured one
   });
 });

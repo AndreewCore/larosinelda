@@ -72,11 +72,13 @@ export type SeedResult = {
   /**
    * Pictures uploaded through ImageStorage: photos and illustrations of new
    * products, plus the illustrations of existing products still without a
-   * picture (D-038).
+   * picture (D-038) and the 1600 px photos replacing seeded 480 px ones (D-039).
    */
   imagesUploaded: number;
   /** Existing products whose NULL image_url received their illustration (D-038); a picture set in the panel is kept. */
   imagesFilled: number;
+  /** Existing products whose seeded 480 px photo became the 1600 px one (D-039); a picture set in the panel is kept. */
+  photosSharpened: number;
   suppliesCreated: number;
   /** INITIAL movements recorded for the opening stock of new supplies. */
   initialMovements: number;
@@ -116,13 +118,25 @@ export type SeedOptions = {
   inventory?: { supplies: readonly SupplySeed[]; recipes: RecipeSeed };
 };
 
-/** Variant of each picture stored for a product: cards and lists never need more than 480 px. */
-const PRODUCT_IMAGE_WIDTH = 480;
+/**
+ * Variant of each picture stored for a product: 1600 px (D-039). The 480 px
+ * one looked pixelated stretched over the home page's wide tiles; the 1600
+ * px WebP weighs about 55 KB.
+ */
+const PRODUCT_IMAGE_WIDTH = 1600;
 
 /** Pathname of a seeded product picture; stable, so a re-run overwrites instead of duplicating. */
-function seedImagePathname(categorySlug: string, productName: string): string {
+export function seedImagePathname(categorySlug: string, productName: string): string {
+  return `catalog/seed/${categorySlug}/${slugify(productName)}-${PRODUCT_IMAGE_WIDTH}.webp`;
+}
+
+/** Pathname the seed used for the 480 px picture before D-039. */
+export function legacySeedImagePathname(categorySlug: string, productName: string): string {
   return `catalog/seed/${categorySlug}/${slugify(productName)}.webp`;
 }
+
+/** Whether `url` (on Blob or the local /uploads) is the file at `pathname`. */
+const isFileAt = (url: string | null | undefined, pathname: string) => !!url && new URL(url, "http://local").pathname.endsWith(`/${pathname}`);
 
 /** Pathname of a seeded product illustration (D-038): fixed, under its own prefix so the UI can draw it whole. */
 export function seedIllustrationPathname(categorySlug: string, productName: string): string {
@@ -149,11 +163,23 @@ async function uploadMissingImages(database: Database, catalog: CatalogSeed, { i
   const byId = new Map(assets.manifest.images.map((image) => [image.id, image]));
   const created = new Map<string, string>();
   const fill = new Map<string, string>();
+  const sharper = new Map<string, { from: string; to: string }>();
   for (const category of catalog) {
     for (const product of category.products) {
       const key = `${category.slug}/${product.name}`;
       const exists = existing.has(key);
-      if (product.image && !exists) {
+      const current = existing.get(key);
+      if (product.image && exists && isFileAt(current, legacySeedImagePathname(category.slug, product.name))) {
+        // Still the seeded 480 px photo (D-039): upload the 1600 px one; the UPDATE is conditional on this URL.
+        const image = byId.get(product.image);
+        if (!image) throw new Error(`Seed image "${product.image}" is not in assets/images/manifest.json; run pnpm prepare-images`);
+        const { url } = await images.put({
+          pathname: seedImagePathname(category.slug, product.name),
+          data: await assets.read(image.variants[PRODUCT_IMAGE_WIDTH].path),
+          contentType: "image/webp",
+        });
+        sharper.set(key, { from: current!, to: url });
+      } else if (product.image && !exists) {
         const image = byId.get(product.image);
         if (!image) throw new Error(`Seed image "${product.image}" is not in assets/images/manifest.json; run pnpm prepare-images`);
         const { url } = await images.put({
@@ -172,7 +198,28 @@ async function uploadMissingImages(database: Database, catalog: CatalogSeed, { i
       }
     }
   }
-  return { created, fill };
+  return { created, fill, sharper };
+}
+
+/**
+ * Swaps the seeded 480 px photos for the 1600 px ones (D-039), each UPDATE
+ * conditional on the old URL, so a picture set in the panel meanwhile is
+ * kept. A picture, not a price, name or recipe: the version stays (D-011).
+ */
+async function sharpenPhotos(tx: Tx, sharper: ReadonlyMap<string, { from: string; to: string }>, categoryIds: Map<string, number>): Promise<number> {
+  let sharpened = 0;
+  for (const [key, { from, to }] of sharper) {
+    const [slug, ...name] = key.split("/");
+    const categoryId = categoryIds.get(slug);
+    if (categoryId === undefined) continue;
+    const result = await tx
+      .update(products)
+      .set({ imageUrl: to, updatedAt: sql`MAX(${DB_NOW_MS}, ${products.updatedAt} + 1)` })
+      .where(and(eq(products.categoryId, categoryId), eq(products.name, name.join("/")), eq(products.imageUrl, from)))
+      .run();
+    sharpened += result.rowsAffected;
+  }
+  return sharpened;
 }
 
 /**
@@ -400,6 +447,7 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
     const filled = shop.length === 0 && (await fillShopInfo(tx, video));
     const descriptionsFilled = await fillDescriptions(tx, catalog, ids);
     const imagesFilled = await fillImages(tx, imageUrls.fill, ids);
+    const photosSharpened = await sharpenPhotos(tx, imageUrls.sharper, ids);
     const promotionsCreated = await seedDemoPromotions(tx);
 
     const inventory = await seedInventory(tx, options.inventory ?? { supplies: SUPPLY_SEED, recipes: RECIPE_SEED }, new Set(newProducts.map((p) => p.id)));
@@ -418,8 +466,9 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
       basketUpgraded,
       categoriesCreated: newCategories.length,
       productsCreated: newProducts.length,
-      imagesUploaded: imageUrls.created.size + imageUrls.fill.size,
+      imagesUploaded: imageUrls.created.size + imageUrls.fill.size + imageUrls.sharper.size,
       imagesFilled,
+      photosSharpened,
     };
   });
 }
