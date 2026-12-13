@@ -377,3 +377,9 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-12 | 10 | `pnpm test:int` | ✅ 341/341 (18 archivos; ampliados: site, seed, schema-constraints) |
 | 2026-12-12 | 10 | `pnpm build` | ✅ exit 0, sin errores registrados |
 | 2026-12-12 | 10 | `pnpm e2e` | ✅ 93/93 + 3 omitidas por diseño (48 pruebas × escritorio y Pixel 7; nuevas en site.spec: carta y producto de la portada). La primera ejecución falló en Pixel 7: `/carta` desbordaba 1149 px porque los conteos `sr-only` escapaban de la fila desplazable de categorías; corregido con `relative` en cada botón |
+| 2026-12-13 | 10 (revisión PR #12) | `pnpm lint` / `pnpm typecheck` | ✅ exit 0 / exit 0 |
+| 2026-12-13 | 10 (revisión PR #12) | `pnpm test` | ✅ 703/703 (27 archivos; nuevo: brand-font) |
+| 2026-12-13 | 10 (revisión PR #12) | `pnpm test:int` | ✅ 341/341 |
+| 2026-12-13 | 10 (revisión PR #12) | `pnpm build` | ✅ exit 0 |
+| 2026-12-13 | 10 (revisión PR #12) | `pnpm e2e` | ✅ 93/93 + 3 omitidas por diseño; pasó también mientras el Blob bloqueaba esta máquina (la fuente cae a Open Sans por `swap`) |
+| 2026-12-13 | 10 (revisión PR #12) | `curl` a la fuente en Blob | ✅ 200, `font/woff2`, CORS `*` (también con `Origin`); Chrome headless recibe 403 `x-vercel-mitigated: challenge` |
