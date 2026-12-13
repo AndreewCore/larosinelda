@@ -926,3 +926,93 @@ volver al panel, y parecía que su rol había cambiado (no cambiaba). `src/app/p
 - Efecto visible: durante el streaming el administrador ve un instante la navegación base y luego aparece «Panel»; React
   mantiene el contenido resuelto en un `<div hidden>` hasta revelarlo, así que el DOM tiene un momento dos botones de menú
   (uno oculto). Los e2e localizan solo el botón visible (`drawerTrigger`) y esperan a que quede uno (`staffNavSettled`).
+
+## D-037 · Redes reales, WhatsApp, vídeo de presentación y ningún campo público vacío (fase 10.1) (2026-12-13)
+**Contexto.** El sitio público mostraba solo Facebook (con la barra final de D-031), ocultaba WhatsApp, Instagram,
+«Sobre el local» y las promociones por estar en `null`, y no tenía vídeo (D-035 lo dejó para esta fase). El participante
+confirmó los enlaces reales del local y pidió que ningún campo público quede vacío.
+
+**Decisión.**
+- **Enlaces reales** (confirmados por el participante; nunca inventados), en `SHOP_LINKS` (`src/db/seed-site.ts`):
+  Facebook `https://www.facebook.com/rosineldaec`, Instagram `https://www.instagram.com/rosinelda_ec`, WhatsApp
+  `https://wa.me/593992579079?text=Hola%2C%20Rosinelda`. Se editan en `/admin/sitio` («Redes sociales y WhatsApp»).
+- **Validación (Zod, `UpdateShopInfoSchema`).** Cada enlace va solo por `https` y a su host o un subdominio:
+  `facebook.com` (se retira `fb.com`), `instagram.com`, `wa.me` (no `api.whatsapp.com`); TikTok sigue con `tiktok.com`.
+  `isUrlOnHost` rechaza además credenciales (`https://facebook.com@evil.test`), puertos explícitos y cualquier otro
+  esquema (`javascript:`, `data:`). Un enlace inválido da **422** con el campo en `issues` y no escribe nada.
+- **Migración `0006_shop_info_links_video`.** Añade `whatsapp_url`, `video_mp4_url`, `video_webm_url` y `video_poster_url`
+  (nullable) y **elimina** `shop_info.whatsapp` (un número suelto; el enlace `wa.me` lleva el número y el saludo). Relleno
+  de la fila existente: un número de WhatsApp escrito en el panel pasa a su enlace `wa.me/<dígitos>`, si no el real;
+  Facebook se sustituye solo si es `null` o el valor sembrado antes (`…/rosineldaec/`); Instagram solo si es `null`. El
+  token de concurrencia sube como en un guardado del panel. drizzle-kit pide elegir entre renombrar y crear la columna y
+  no corre sin TTY: se generó en dos pasos (añadir y luego quitar) y se fusionó en una sola migración y una instantánea;
+  `drizzle-kit generate` posterior confirma que no hay deriva.
+- **Dónde aparecen** (todos con `target="_blank"`, `rel="noopener noreferrer"` y «(se abre en otra pestaña)» para lectores
+  de pantalla): Facebook e Instagram en el **contacto** (cápsulas con icono) y en el **pie** (iconos blancos sobre marrón,
+  en todas las páginas públicas); el botón de **WhatsApp** en la **cabecera** (en celular solo el icono, con nombre
+  accesible) y en el **contacto** junto a «Llamar» y «Cómo llegar». Se quita la fila «WhatsApp» del contacto: el botón la
+  sustituye. El pie ahora sí repite las redes (desviación de D-035). JSON-LD: `sameAs` con Instagram, Facebook y TikTok;
+  WhatsApp no es un perfil y no entra.
+- **Iconos propios en `currentColor`** (`social-links.tsx`): la «f» de Facebook y la cámara de Instagram dibujadas en SVG
+  y la burbuja de `lucide-react` para WhatsApp. Toman el color de su superficie, así que solo se usan los 7 tokens de
+  D-018 (ningún verde ni degradado de las marcas). Botones blancos con texto marrón y sombra roja; en el pie, blanco sobre
+  marrón (AA). `brand-usage.test.ts` los recorre como al resto de componentes.
+- **Cabecera y pie leen `shop_info`** dentro de `<Suspense>` (respaldo vacío), con `shopInfoForRequest` en `cache()` de
+  React: banda, cabecera, página y pie comparten una lectura por petición. `/carta` sigue con prerender parcial (◐).
+- **Ningún campo público vacío.** Los datos comerciales que faltan se **inventan como demostración** y están marcados en
+  el seed: `DEMO_ABOUT` («Sobre el local»), `DEMO_PROMOTIONS` (dos promociones activas sin ventana; su texto termina en
+  «Promoción de demostración.») y las descripciones de producto envueltas en `demo()` en `seed-catalog.ts` (12 productos
+  sin descripción: toppings, frutas con crema, bebidas, cafetería y sánduche). **Dirección, teléfono, horario y redes son
+  los reales** y nunca entran en ese grupo. Correo y TikTok siguen en `null`: el local no publica ninguno y un dato de
+  contacto no se inventa, así que el sitio los omite (no los muestra en blanco).
+- **El seed rellena lo existente.** Además de crear la fila, en una base ya sembrada rellena con `coalesce` los campos
+  públicos en `null` (`SHOP_INFO_FILLABLE`: frase, sobre el local, dirección, ciudad, teléfono, WhatsApp, horario,
+  Instagram, Facebook), cambia el Facebook sembrado antes y pone el vídeo si falta, en un `UPDATE` condicionado que mueve
+  el token; da a los productos sembrados sin descripción la suya (sin subir la versión: no es precio, nombre ni receta,
+  D-011) y crea las promociones demo cuyo título no existe. Lo que el administrador escribió no se pisa; un campo que
+  vació a propósito se vuelve a llenar solo si se ejecuta el seed otra vez. El resultado informa `shopInfoFilled`,
+  `descriptionsFilled` y `promotionsCreated`.
+- **Vídeo de presentación.** Fuente: «copa rosinelda.mp4» de `VIDEO PRODUCTOS/video individuales horizontal/` del zip
+  del cliente (1920 × 1080, 4 s, 16 MB), nunca de Facebook. Se eligió por llevar el nombre del local y ser el clip más
+  corto de la serie. Transcodificado **fuera del repositorio** con ffmpeg: 1280 × 720, 30 fps, sin audio; MP4 H.264
+  (`-crf 30 -preset veryslow`, `+faststart`, 408 KB) y WebM VP9 (`-crf 42 -b:v 0`, 414 KB), más un póster WebP del
+  primer plano (38 KB). Solo esos derivados entran en `assets/videos/` (como los de `assets/images/`); el original no.
+  El seed los sube con `ImageStorage` a `site/seed/presentacion-720.{mp4,webm}` y `site/seed/presentacion-poster.webp`
+  (rutas fijas: repetir el seed sobrescribe) y guarda las tres URL en `shop_info`. No se editan en el panel: el
+  formulario y `GET /api/site/shop-info` no las incluyen, y un guardado no las toca. Sin las tres, la sección no existe.
+- **Reproducción** (`presentation-video.tsx`): `<video muted playsinline loop preload="metadata" poster>` con dos
+  `<source>` (WebM primero; MP4 para Safari). Sin atributo `autoplay`: un efecto lo inicia solo si **no** hay
+  `prefers-reduced-motion: reduce`; con movimiento reducido se queda en el póster. Botón «Pausar el vídeo» /
+  «Reproducir el vídeo» (WCAG 2.2.2) cuyo nombre dice lo que hará, sincronizado con los eventos `play`/`pause`.
+  `aria-label` describe el vídeo; no lleva subtítulos porque no tiene audio. Sección «Recién servida» entre el bento y
+  «La carta en cuatro bocados». `LocalDevStorage` sirve también `.mp4` y `.webm` por la ruta de respaldo `/uploads`.
+- Se mantiene: noindex (D-031), sin carrito, sin «Agregar», «N.º», número de pedido ni cuentas de cliente.
+
+**Pruebas.** Unitarias (`site.test.ts`): DTO con `whatsappUrl` y los rechazos por host (`fb.com`, `api.whatsapp.com`,
+Instagram en el host de Facebook, http, número suelto, el campo viejo `whatsapp`), `isUrlOnHost` con credenciales,
+puerto, `javascript:`, `data:` y URL sin esquema, enlaces reales válidos por la propia regla, `SHOP_INFO_FILLABLE` sin
+correo ni TikTok, promociones demo marcadas, todos los productos con descripción y rutas del vídeo. Integración
+(`site.test.ts`): la fila sembrada con enlaces y vídeo (archivos < 1 MB con su `content-type`), un enlace inválido da 422
+sin escribir (6 casos), el seed rellena una fila con huecos, el Facebook viejo y el vídeo moviendo el token y sin pisar
+lo editado, un Facebook del panel se conserva, promociones demo una sola vez, y la migración 0006 sobre datos (relleno,
+conversión del número, enlaces propios conservados, columna eliminada, no-op sin fila). E2E (`site.spec.ts`, escritorio
+y Pixel 7): enlaces reales con `target`/`rel` en cabecera, contacto y pie; vídeo visible, cargado, ≤ 720p, silenciado,
+reproduciéndose y pausable; con movimiento reducido no arranca; un Facebook editado en el panel aparece en el contacto y
+en el pie de `/` y `/carta`, y uno en `fb.com` se rechaza en el formulario sin guardarse; axe y sin scroll horizontal
+siguen en `responsive.spec.ts` y en las pruebas del sitio.
+
+**Pruebas existentes modificadas** (ninguna se debilita):
+- `e2e/site.spec.ts`: `expectOwnMediaOnly` acepta `<video>` cuyo `src`, `<source>` y póster sean del origen propio (antes
+  exigía 0 vídeos) y sigue rechazando `<iframe>` (ahora también `<embed>` y `<object>`) y hosts de redes; la primera
+  prueba espera los enlaces nuevos en vez de «Instagram y WhatsApp ocultos»; `restoreShopInfo` restaura también los
+  enlaces.
+- `tests/unit/site.test.ts`: `SHOP_INFO_SEED` con enlaces reales y `about` demo; JSON-LD con la descripción demo y dos
+  `sameAs`; se retira la prueba de `whatsappHref`, que ya no existe.
+- `tests/integration/site.test.ts`: «no se siembran promociones» pasa a «se siembran las demo una vez»; `shopBody`
+  excluye las columnas de vídeo; la autorización de `PATCH /promotions/:id` toma la promoción por título (ya no es la
+  primera fila); las pruebas que cuentan promociones vigentes borran antes las demo.
+- `tests/integration/seed.test.ts`: el resultado del seed trae `shopInfoFilled`, `descriptionsFilled` y
+  `promotionsCreated`.
+
+**Producción.** No se despliega en esta fase. Al desplegar, `pnpm db:migrate:prod` aplica 0006 (enlaces reales) y
+`pnpm seed:prod` sube el vídeo al Blob propio y rellena textos, descripciones y promociones demo.

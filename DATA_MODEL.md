@@ -47,6 +47,12 @@ producto que la portada nombra con su precio del catálogo. La migración apunta
 panel con el mismo token de concurrencia de `shop_info` y solo acepta un producto a la venta; un producto desactivado
 después deja la portada sin etiqueta. `site.test.ts` aplica 0005 sobre datos.
 
+La fase 10.1 añade **`drizzle/0006_shop_info_links_video.sql`** (D-037): `shop_info.whatsapp_url` y las tres URL del
+vídeo de presentación (`video_mp4_url`, `video_webm_url`, `video_poster_url`), todas nullable, y elimina
+`shop_info.whatsapp` (número suelto). Rellena la fila existente con los enlaces reales (un número escrito en el panel pasa
+a `wa.me/<dígitos>`; Facebook solo si era `null` o el valor sembrado antes; Instagram solo si era `null`) y sube el token
+de concurrencia. El vídeo lo pone el seed, no el panel. `site.test.ts` aplica 0006 sobre datos.
+
 ### Diferencias del esquema real respecto al diseño
 - `customers.id_type IN ('CEDULA','RUC')` con formato: cédula 10 dígitos, RUC 13 (ficticios).
 - `sales`: `discount_type`/`discount_value` (descuento de la venta). `invoices`: `sequence_value`,
@@ -78,7 +84,7 @@ después deja la portada sin etiqueta. `site.test.ts` aplica 0005 sobre datos.
 | Tabla | Columnas clave | Restricciones |
 |-------|----------------|---------------|
 | settings | iva_rate_bp (1500), version | fila única `CHECK(id = 1)`; `version` se incrementa en cada cambio |
-| shop_info | name, tagline, about, address, **city** (0003), phone, whatsapp, email, opening_hours, instagram/facebook/tiktok_url, hero_image_url, **featured_product_id** (0005, FK → products), updated_at, updated_by | fila única `CHECK(id = 1)`, nombre no vacío; editable por admin |
+| shop_info | name, tagline, about, address, **city** (0003), phone, **whatsapp_url** (0006), email, opening_hours, instagram/facebook/tiktok_url, hero_image_url, **featured_product_id** (0005, FK → products), **video_mp4_url / video_webm_url / video_poster_url** (0006), updated_at, updated_by | fila única `CHECK(id = 1)`, nombre no vacío; editable por admin |
 | promotions | title, description, image_url, starts_at, ends_at, active, sort_order, updated_at | título no vacío, `active IN (0,1)`, `ends_at >= starts_at` |
 
 ### Catálogo
