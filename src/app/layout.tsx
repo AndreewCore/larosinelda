@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { Open_Sans } from "next/font/google";
+import { MYRIAD_PRO_STYLESHEET } from "@/components/brand/brand-font";
 import { buildRootMetadata } from "@/shared/seo";
 import "./globals.css";
 
-// Self-hosted at build time (D-005): no request reaches Google at runtime.
+// Technical fallback for Myriad Pro (D-018), self-hosted at build time (D-005): no request reaches Google at runtime.
 const openSans = Open_Sans({
   variable: "--font-open-sans",
   subsets: ["latin"],
@@ -17,7 +18,11 @@ export const metadata: Metadata = buildRootMetadata(process.env);
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="es-EC" className={`${openSans.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {/* React hoists it into <head>; absent until Myriad Pro has a web licence. */}
+        {MYRIAD_PRO_STYLESHEET ? <link rel="stylesheet" href={MYRIAD_PRO_STYLESHEET} precedence="default" /> : null}
+        {children}
+      </body>
     </html>
   );
 }
