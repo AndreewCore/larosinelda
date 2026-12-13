@@ -98,6 +98,15 @@ test("the public site opens without login, shows the seeded shop data and hides 
 
   await expect(page.getByTestId("demo-notice")).toHaveText("Sitio de demostración (VibeThon 2026). Precios ilustrativos");
   await expect(page.locator("html")).toHaveAttribute("lang", "es-EC");
+  // D-018: headings in Myriad Pro (Open Sans next in the stack), running text in Open Sans. Only the declared
+  // families are checked, not whether the font downloaded: the suite must pass without the network.
+  const fonts = await page.evaluate(() => ({
+    heading: getComputedStyle(document.querySelector("h1 .font-extrabold")!).fontFamily,
+    text: getComputedStyle(document.body).fontFamily,
+  }));
+  expect(fonts.heading).toMatch(/^"Myriad Pro", .*Open Sans/);
+  expect(fonts.text).toMatch(/^"Open Sans"|^'Open Sans'|Open Sans/);
+  expect(fonts.text).not.toContain("Myriad");
   await expectOwnMediaOnly(page);
   await expectNoOverflow(page);
 });
