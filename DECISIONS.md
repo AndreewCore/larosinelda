@@ -1228,3 +1228,236 @@ otro producto.
   existe. Se quita la comprobación de que un guardado no la escribe: ahora la cubre la prueba de 0007, que verifica que
   la columna no existe. Las pruebas de 0006 siguen aplicando 0000–0006 y comprueban que la columna existía en ese punto.
 - `tests/unit/seed-inventory.test.ts`: 47 productos en vez de 37, cada uno con su receta.
+
+## D-039 · Pulido visual: constructor fiel al prototipo y como sección del inicio (fase 11.1) (2026-12-13)
+**Contexto.** El participante pidió el 13 de diciembre una fase adicional antes de la 12, con decisiones cerradas: un
+constructor fiel al prototipo (`prototypes/constructor-helados/`, sin versionar), el constructor como sección del
+inicio, una portada nueva con hero de vídeo, una cabecera y un pie nuevos, y el fondo «Tarde de cielo». Se entrega en
+tres pasos (A: constructor; B: portada, cabecera y pie; C: fondo), cada uno aprobado por el revisor. Esta decisión recoge
+las desviaciones de D-035, D-037 y D-038.
+
+### Entrega A · Constructor (puntos 1 y 2)
+**Geometría del prototipo** (`builder-layout.ts`, puro; sustituye la pila de D-038 y la copia del recipiente al 40 %).
+Se portan `layout()`, `rimClip()` y `sheenMask()` del prototipo, reescritos (no copiados) en TypeScript, en unidades
+desde el suelo y escalados al escenario 4:5 como antes:
+- **Canasta y copa:** 3 bolas. Las dos de abajo van dentro, lado a lado (`cx − sw + 6` y `cx − 6`), delante del
+  recipiente y recortadas por su borde. La 3.ª va arriba, al centro (`low + sw × 0,45`), y recibe la salsa, los
+  toppings, la corona y la cereza. Las medidas son las del prototipo: recipiente de 190 (canasta) o 196 (copa) unidades,
+  bolas de 104 o 100, y la fila de abajo a 0,36 o 0,58 de la altura del recipiente.
+- **Vaso:** 2 bolas. La 1.ª en el fondo (`0,05` de su altura), vista a través del cristal; la 2.ª sube `sw × 0,55` y
+  asoma por el borde.
+- **Cono:** proporciones de `Helados.png`: la bola mide 1,1 veces el ancho del cono, se hunde un tercio y cada bola
+  sube 0,6 anchos de bola.
+- Salsa, toppings, corona y cereza: los tamaños y desplazamientos del prototipo (salsa 1,12 veces la bola; toppings
+  1,02 + 0,04 por cada uno; corona 0,92 y hundida un 32 %; cereza de 36 unidades).
+
+**Máscaras CSS** (`mask` y `-webkit-mask` en línea, calculadas por funciones puras):
+- `rimClipMask` (bolas de abajo): se suman tres capas. La primera es la zona por encima de la línea central del borde,
+  con un borde suave de 6 unidades. La segunda es la elipse de la boca (`RIM`, medida por el prototipo para canasta,
+  vaso y copa). La tercera, solo en cristal, es la silueta del recipiente (`url(/brand/builder/copa.webp)` o `vaso`),
+  que deja ver la bola a través de la pared. La canasta es opaca y no lleva esa capa.
+- `sheenMask` (pared delantera del vaso y de la copa, opacidad 0,35 como en el prototipo): todo lo que queda bajo la
+  línea del borde menos la boca, con `mask-composite: subtract` (en WebKit, `-webkit-mask-composite: source-out`).
+- **Unidades:** las capas se miden en `cqw`. El escenario es un contenedor (`container-type: inline-size`), así que las
+  máscaras escalan con él igual que los porcentajes de las piezas y no hace falta JavaScript de medidas, como en D-038.
+- `black` en las capas no es un color visible: una máscara solo lee el alfa.
+
+**Sin colores nuevos.** Los fondos HEX del prototipo se cambian por tokens (`builder-styles.ts`):
+- foco radial de `--brand-white` a `--brand-beige`, pasando por `color-mix` de ambos;
+- mostrador de `--brand-brown-light` a `--brand-brown`, con su canto en `color-mix` de beige;
+- sombra del suelo, una elipse de `color-mix(--brand-brown 45 %, transparent)` bajo la base que sigue su ancho. Es un
+  `div`, no una imagen, así que no cambia el número de piezas dibujadas.
+
+**Canasta de 3 bolas en el dominio y el seed** (la receta cambia, así que la versión sube por D-011):
+- `BUILDER_BASES`: canasta con 3 bolas.
+- Seed: descripción «Canasta crocante con tres bolas.» y receta con 3 bolas de 80 g (frutilla, vainilla y chocolate).
+  El precio no cambia.
+- En una base ya sembrada, `upgradeBasket` actúa solo si la descripción y la receta siguen **exactamente** como se
+  sembraron («Canasta crocante con dos bolas.»; canasta 1, frutilla 80 y vainilla 80). Entonces:
+  - cambia la descripción con un `UPDATE` condicionado a la descripción antigua;
+  - añade la línea de chocolate;
+  - sube `version` y avanza `updated_at`.
+- Si el administrador editó la descripción o la receta, no se toca nada; un precio editado no impide el cambio y se
+  conserva. Una canasta creada en esa misma ejecución ya es la nueva. Otra ejecución no hace nada.
+- `pnpm seed` y `seed:prod` imprimen `basketUpgraded`.
+
+**Etiquetas de cada bola** (`scoopPosition`, el `where()` del prototipo): en canasta y copa, «Bola 1 · izquierda»,
+«Bola 2 · derecha» y «Bola 3 · arriba, al centro»; en cono y vaso, «abajo», «medio» y «arriba» (sin etiqueta si hay
+una sola bola). Antes eran «Bola 1 (abajo)».
+
+**El constructor es una sección del inicio** (desviación de D-038, que lo tenía en su propia página):
+- `<section id="arma-tu-helado">` (`BuilderSection`) va justo después del hero. La portada lee el menú del constructor
+  junto con el resto, en paralelo (`Promise.all`) y en cada petición.
+- `src/app/arma-tu-helado/page.tsx` se borra. En `next.config.ts`, `redirects()` envía `/arma-tu-helado` a
+  `/#arma-tu-helado` con un **308** permanente.
+- Su título es un `h2` («Arma tu helado») bajo el `h1` de la portada, así que el título de cada paso y «Así queda tu
+  helado» pasan de `h2` a `h3`.
+- **Desplazamiento al ancla** (`ScrollToHash`, cliente): la sección llega en streaming después de que el navegador o el
+  router intenten saltar al ancla, y antes la visita se quedaba arriba (lo encontró el e2e). Al montarse la sección, si
+  el hash la nombra, se desplaza a ella de forma instantánea (nunca animada).
+- Enlaces a `/#arma-tu-helado`: botón rojo de la cabecera, menú lateral, pie (`SITE_LINKS`), botón del hero y tarjeta
+  del bento. `SitePage` pierde `"arma"`, y la cabecera ya no cambia su botón por «Ver la carta».
+- Sin sitemap ni canonical propios: la sección hereda los de `/` (noindex, D-031).
+
+**Pruebas** (entrega A):
+- Unitarias (`ice-cream-builder.test.ts`):
+  - la canasta tiene 3 bolas;
+  - todas las bases caben en el escenario, y la sombra también;
+  - geometría del prototipo: proporciones del cono (1,1 y 0,6), dos bolas lado a lado a la misma altura y una arriba
+    entre ambas en canasta y copa, y la subida de 0,55 en el vaso;
+  - las bolas de abajo llevan máscara de borde y la de arriba ninguna; solo el cristal lleva la silueta; pared
+    delantera con `subtract` y opacidad 0,35 en vaso y copa, y ninguna en la canasta; orden de capas de la copa;
+  - `rimClipMask` y `sheenMask` capa por capa, con valores calculados a mano, incluida una bola entera bajo el borde de
+    la canasta, que solo conserva la boca;
+  - `scoopPosition`;
+  - `basketUpgraded` en el informe;
+  - la búsqueda de constantes de precio incluye `builder-section.tsx` y `builder-styles.ts`.
+- Integración (`seed.test.ts`):
+  - una canasta sembrada con 2 bolas pasa a 3: descripción, receta, versión 2, precio intacto y `updated_at` mayor; otra
+    ejecución no cambia nada;
+  - con la descripción o la receta editadas en el panel no se toca nada.
+- E2E (`builder.spec.ts`):
+  - la sección es la segunda de `main`, justo tras el hero;
+  - hero y bento enlazan a `/#arma-tu-helado`; la cabecera (o el menú lateral en Pixel 7) lleva desde `/carta` a la
+    sección, que queda en pantalla;
+  - `/arma-tu-helado` responde 308 con `Location: /#arma-tu-helado`;
+  - etiquetas de las tres bolas de la copa; 2 piezas con máscara de borde, 1 con la pared, ambas con un `mask-image`
+    calculado, y la sombra del suelo.
+- Smoke (`production.spec.ts`, solo lectura): comprueba el 308 y el constructor dentro de `/`, con su total y
+  `cono-0.webp` del origen propio.
+
+**Pruebas existentes modificadas** (ninguna se debilita):
+- `builder.spec.ts`:
+  - las visitas a `/arma-tu-helado` pasan a `/#arma-tu-helado`, recargando si ya se estaba en `/`, porque cambiar solo
+    el hash no recarga la página;
+  - el título del paso y el del resumen se buscan como `h3` (la sección tiene su `h2`);
+  - «Bola 1 (abajo)» pasa a «Bola 1 · izquierda»;
+  - la prueba de navegación comprueba además el orden de las secciones, el 308 y que la sección quede en pantalla.
+- `responsive.spec.ts` (sin scroll horizontal y axe): `/arma-tu-helado` pasa a `/#arma-tu-helado`, que es la portada
+  con el constructor dentro.
+- `ice-cream-builder.test.ts`: la prueba de capas («detrás de la pared de waffle» y la «copia tenue» al 40 %) se
+  sustituye por la geometría y las máscaras del prototipo, más estrictas; `GLASS_FRONT_OPACITY` pasa a ser
+  `SHEEN_OPACITY` (0,35).
+- `seed.test.ts`: la prueba del catálogo v1.1.0 siembra la canasta como era entonces (2 bolas) y comprueba que se
+  actualiza con su precio editado intacto; las dos pruebas que comparan el resultado completo del seed incluyen
+  `basketUpgraded: false`.
+
+### Entrega B · Portada, cabecera y pie (puntos 3 y 4)
+**Portada** (en este orden; desviación de D-035, que tenía la foto, el bento y la tarjeta de contacto):
+1. **Hero de vídeo a lo ancho** (`HomeHero`).
+   - Reutiliza `PresentationVideo` con `variant="hero"`: el mismo póster y `preload="metadata"`, sin reproducción
+     automática con movimiento reducido, y el botón de pausa (WCAG 2.2.2). El botón va abajo a la izquierda, lejos del
+     WhatsApp flotante.
+   - Encima, centrados: la frase del local, «La Rosinelda» con la cápsula roja, «Cada copa, una fiestita» y los botones
+     «Arma tu helado» (rojo, sombra amarilla) y «Ver la carta» (amarillo, sombra roja).
+   - **Velo marrón** `bg-brand-brown/75`: el peor caso, un fotograma blanco, queda como una mezcla de 75 % marrón y
+     25 % blanco, y el texto blanco conserva un contraste ≥ 5:1. Sin vídeo se usa la foto del hero, y sin foto, marrón
+     liso.
+   - **`PillName` corregido:** antes las palabras se alineaban por el centro de su caja y la cápsula tenía relleno
+     desigual, así que «Rosinelda» quedaba alto. Ahora las palabras comparten la línea base, la línea va centrada (en
+     celular se parte en dos) y el relleno compensa el espacio de descendentes de Myriad, que «Rosinelda» no usa:
+     `pt-[0.2em] pb-[0.08em]`. En las capturas a 1024 quedan 26 px arriba y 28 px abajo.
+   - Se quitan del hero las cuatro promesas de marca y el párrafo «about», que pasa al pie.
+2. **Arma tu helado** (entrega A).
+3. **Promociones vigentes** (`PromotionsSection`, `id="promociones"`; sustituye al bento «Hoy en la casa», que queda
+   como antetítulo).
+   - Cada tarjeta lleva la imagen de la promoción o, si no tiene, una foto del cliente acorde, elegida por
+     `promotionPictures` (dominio puro):
+     - la foto del producto cuyo nombre aparece en el título o la descripción (sin tildes ni mayúsculas; gana el
+       nombre más largo): «la segunda Copa Rosinelda» lleva la Copa Rosinelda y «Café y waffle» lleva el Waffle;
+     - si no nombra ninguno, la siguiente foto destacada;
+     - nunca una ilustración ni la foto del producto destacado, y sin repetir una foto mientras quede otra.
+   - **Sin promociones vigentes,** el producto elegido en el panel (Copa Frisky en el seed) con su foto y su precio
+     (`featured-product`). Con promociones, ese producto va el primero en la carta de abajo: la foto de la Copa Frisky
+     baja del hero a las promociones o a la carta, como pidió el participante.
+   - Se elimina la sección de promociones de abajo.
+4. **La carta en cuatro bocados:** se mantiene, sin repetir las fotos usadas en las promociones.
+5. **La tarjeta de Contacto se elimina:** su contenido pasa al pie.
+- También se eliminan el bento, la sección aparte del vídeo, el goteo de chocolate y las frutas sueltas. Se borra
+  `decor.tsx`, que ya nadie usaba; `public/brand/decor/frutas.webp` se conserva porque lo genera
+  `scripts/prepare-images.ts`.
+
+**Fotos pixeladas: el seed sube la variante de 1600 px** (opción b). Se descartó quitar `unoptimized` con
+`images.remotePatterns` (opción a): la optimización de Next reduce y recodifica, pero no puede devolver el detalle de
+una fuente de 480 px estirada a 860 px, así que no arreglaba el problema y además gastaba la cuota de transformaciones
+de Hobby. La variante de 1600 px ya estaba en `assets/images/` (`prepare-images`) y pesa unos 55 KB de media.
+- Producto nuevo: la foto se sube a `catalog/seed/<categoría>/<producto>-1600.webp`.
+- Producto existente cuya `image_url` sigue siendo la foto sembrada de 480 px (`catalog/seed/<categoría>/<producto>.webp`):
+  se sube la de 1600 px antes de la transacción y se hace un `UPDATE … WHERE image_url = <la URL antigua>`, así que una
+  foto puesta en el panel, incluso mientras el seed sube, no se pisa.
+- No sube `version`: la imagen no es precio, nombre ni receta (D-011). `updated_at` avanza.
+- Se informa `photosSharpened`, y otra ejecución no hace nada.
+- La foto antigua de 480 px queda en Blob, sin referencias, para la limpieza de huérfanos de la fase 13 (está bajo
+  `catalog/seed/`).
+
+**Cabecera** (`SiteHeader`):
+- Rejilla `grid-cols-[1fr_auto_1fr]`: a la izquierda, el logo (y por debajo de lg el botón celeste del menú lateral,
+  que no cambia, D-032); en el centro, la cápsula de navegación, centrada de verdad porque las dos columnas laterales
+  miden lo mismo; a la derecha, un solo CTA grande «Arma tu helado» (rojo, `min-h-14`, sombra amarilla con la nueva
+  tonalidad `yellow` de `pillButtonClass`).
+- El botón de WhatsApp sale de la cabecera.
+
+**WhatsApp flotante** (`WhatsAppFloat`, desde `SiteFooter`, así que solo aparece en las páginas públicas):
+- Fijo abajo a la derecha, respetando el área segura.
+- Fondo marrón y glifo oficial de WhatsApp en SVG con `currentColor`, en blanco: nunca verde (D-018). El icono
+  `MessageCircle` deja de usarse.
+- Nombre accesible «WhatsApp (se abre en otra pestaña)».
+- No tapa la pausa del vídeo (abajo a la izquierda) ni el total del constructor, que en celular está arriba porque la
+  imagen es fija, y en escritorio en la columna izquierda.
+
+**Pie** (`SiteFooter`):
+- A la izquierda, la marca (antetítulo, nombre del local y «about», leídos de `shop_info`) y la navegación.
+- A la derecha, `<section id="contacto">` con dirección, horario, teléfono, «Cómo llegar», «Llamar», Facebook e
+  Instagram. Lo que es `null` no se muestra.
+- Abajo, a todo el ancho y centrado, «Sitio de demostración…».
+- `#contacto` sigue existiendo en cada página pública, y el enlace «Contacto» lleva al pie del inicio.
+- `mapsHref` pasa de la portada al dominio (`shop-info.ts`).
+
+**Pruebas** (entrega B):
+- Unitarias (`site.test.ts`): `promotionPictures` (imagen propia, producto nombrado sin tildes con el nombre más largo,
+  sustitución sin ilustraciones ni la foto destacada y sin repetir).
+- Integración (`seed.test.ts`):
+  - en una base nueva, cada foto se guarda en la ruta de 1600 px y mide 1600 px de ancho (leído con `sharp`);
+  - sobre una base sembrada con fotos de 480 px, y con la Copa Frisky con una foto del panel: se cambian solo las
+    demás, con la versión y el precio intactos; otra ejecución no cambia nada.
+- E2E nuevo (`home.spec.ts`, escritorio y Pixel 7):
+  - orden de las secciones (hero, constructor, promociones, carta) y contacto solo en el pie;
+  - hero con vídeo, nombre y eslogan centrados y los dos botones;
+  - la cápsula, centrada a ±2 px en 1440 y 1024, y el CTA rojo con sombra amarilla; sin WhatsApp en la cabecera;
+  - el botón flotante: fijo, con nombre, glifo, marrón y blanco, sin tapar la pausa (que se puede pulsar) ni el total
+    del constructor al desplazarse;
+  - las fotos de las promociones son del origen propio y no son ilustraciones, y «Martes de copas» lleva la Copa
+    Rosinelda;
+  - sin promociones vigentes, la Copa Frisky con su precio en las promociones, no repetida en la carta y sin errores
+    de axe (las promociones se restauran).
+
+**Pruebas existentes modificadas** (ninguna se debilita):
+- `site.spec.ts`:
+  - el contacto se busca en el pie (`contentinfo` → `#contacto`), con las mismas comprobaciones de dirección, horario
+    y teléfono, más «Llamar» y «Cómo llegar»;
+  - antes Facebook e Instagram aparecían dos veces (`social-*` en la tarjeta y `footer-*` en el pie), y ahora hay un
+    solo enlace de cada uno en el pie, que se comprueba igual (href, nueva pestaña y `rel`);
+  - WhatsApp se comprueba en el botón flotante (`whatsapp-float`) en vez de en la cabecera y la tarjeta;
+  - de los ausentes se quita `social-tiktok`, que ya no existe; `footer-tiktok` sigue comprobado;
+  - el producto elegido en el panel se busca donde está ahora (primero en la carta, o en las promociones), con su
+    precio exacto, y aparece una sola vez (antes, cero veces en la carta porque estaba en el hero).
+- `builder.spec.ts`: el enlace del bento, que ya no existe, se sustituye por el del botón de la cabecera.
+
+### Entrega C · Fondo «Tarde de cielo» (punto 5)
+- `skyAfternoonBgClass` en `site-styles.ts`:
+  `linear-gradient(160deg, color-mix(sky 35 %, white) 0 %, white 45 %, color-mix(yellow 35 %, white) 100 %)`, escrito
+  con `var(--brand-sky)`, `var(--brand-white)` y `var(--brand-yellow)`. Sin HEX y sin colores nuevos en `:root`.
+- Se aplica al contenedor de las páginas públicas (`/` y `/carta`, `data-testid="public-page"`), en lugar de
+  `bg-brand-white`. Las tarjetas siguen blancas. El panel y la caja no cambian.
+- Contraste: en la peor parada, el marrón claro (texto secundario) queda en ≥ 4,5:1.
+  - `brand-contrast.test.ts` lee la clase, calcula cada parada con `mixSrgb` y comprueba el marrón y el marrón claro
+    con AA en cada una, además de la ausencia de HEX.
+  - El e2e comprueba el degradado en `/` y `/carta` (con las paradas diluidas, nunca el token puro), las tarjetas
+    blancas y que `/admin` y `/pos` no tengan ningún degradado de 160°.
+  - axe sigue limpio en `responsive.spec.ts`.
+
+**Corrección tras la revisión de B y C (CTA de la cabecera):** a 1024 px el CTA «Arma tu helado» se partía en dos
+líneas y descompensaba la cabecera. Ahora lleva `whitespace-nowrap` y, entre lg y xl (`lg:max-xl:`), menos relleno,
+texto `base` y sin flecha. Las columnas laterales de la rejilla pasan a `minmax(0,1fr)`, así que nada en ellas desplaza
+la cápsula del centro. `home.spec.ts` comprueba, a 1024 y 1280, que el texto del CTA es una sola línea
+(`getClientRects().length === 1`), que no se solapa con la cápsula y que esta sigue centrada a ±2 px.

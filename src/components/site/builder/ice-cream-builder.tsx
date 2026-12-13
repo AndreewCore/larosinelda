@@ -20,7 +20,8 @@ import {
 } from "@/modules/site/domain/ice-cream-builder";
 import { Money } from "@/shared/money";
 import { cardClass, eyebrowClass, pillButtonClass, pricePillClass, shadow } from "../site-styles";
-import { layoutIceCream, PIECE_SIZES, pieceSrc } from "./builder-layout";
+import { counterClass, floorShadowClass, stageBackdropClass } from "./builder-styles";
+import { layoutIceCream, PIECE_SIZES, pieceSrc, scoopPosition, type PieceMask } from "./builder-layout";
 
 const price = (cents: number) => Money.fromCents(cents).format();
 
@@ -119,7 +120,7 @@ export function IceCreamBuilder({ menu }: { menu: BuilderMenu }) {
                 ? selection.flavourIds.map((flavourId, i) => (
                     <OptionGroup
                       key={i}
-                      legend={`Bola ${i + 1}${built.base.scoops > 1 ? (i === 0 ? " (abajo)" : i === built.base.scoops - 1 ? " (arriba)" : "") : ""}`}
+                      legend={scoopLegend(built.base.kind, i, built.base.scoops)}
                       options={menu.flavours}
                       type="radio"
                       selected={[flavourId]}
@@ -167,6 +168,12 @@ export function IceCreamBuilder({ menu }: { menu: BuilderMenu }) {
   );
 }
 
+/** «Bola 1 · izquierda»: where the scoop sits, as the picture shows it. */
+function scoopLegend(kind: Parameters<typeof scoopPosition>[0], index: number, scoops: number): string {
+  const where = scoopPosition(kind, index, scoops);
+  return `Bola ${index + 1}${where ? ` · ${where}` : ""}`;
+}
+
 const scoopsLabel = (n: number) => `${n} ${n === 1 ? "bola" : "bolas"}`;
 
 function titleFor(step: Exclude<StepId, "final">): string {
@@ -189,9 +196,9 @@ function StepTitle({ index, hint, children, headingRef }: { index: number; hint:
   return (
     <div className="flex flex-col gap-1">
       <span className={eyebrowClass}>Paso {index + 1}</span>
-      <h2 id="builder-step-title" ref={headingRef} tabIndex={-1} className="scroll-mt-[calc(25svh+6rem)] text-3xl leading-tight font-extrabold tracking-tight outline-none sm:text-4xl lg:scroll-mt-6">
+      <h3 id="builder-step-title" ref={headingRef} tabIndex={-1} className="scroll-mt-[calc(25svh+6rem)] text-3xl leading-tight font-extrabold tracking-tight outline-none sm:text-4xl lg:scroll-mt-6">
         {children}
-      </h2>
+      </h3>
       <p className="text-base text-brand-brown-light">{hint}</p>
     </div>
   );
@@ -273,35 +280,57 @@ function OptionGroup({
   );
 }
 
+/** Inline style of a mask (D-039): unprefixed and -webkit- for Safari, whose composite keyword differs. */
+function maskStyle(mask: PieceMask | undefined): React.CSSProperties {
+  if (!mask) return {};
+  return {
+    mask: mask.layers,
+    WebkitMask: mask.layers,
+    ...(mask.composite ? { maskComposite: mask.composite, WebkitMaskComposite: "source-out" } : {}),
+  };
+}
+
 /**
- * The ice cream drawn from its pieces, on a beige counter, with the live
- * total. One image for assistive technology, named by `description`; the
- * pieces themselves are decorative.
+ * The ice cream drawn from its pieces, on a counter, with the live total.
+ * One image for assistive technology, named by `description`; the pieces
+ * themselves are decorative. The stage is a size container: the masks that
+ * sink the scoops into a vessel are measured in its cqw.
  */
 function Stage({ built, description, total }: { built: ReturnType<typeof buildIceCream>; description: string; total: number }) {
-  const pieces = layoutIceCream(built);
+  const { pieces, shadow: floor } = layoutIceCream(built);
   return (
-    <figure data-testid="builder-picture" className={cn(cardClass, shadow.red, "m-0 flex flex-col overflow-hidden bg-brand-beige lg:rounded-[36px]")}>
-      <div className="relative mx-auto aspect-[4/5] h-[25svh] min-h-40 lg:h-[min(640px,calc(100svh-10rem))]" role="img" aria-label={description} data-testid="builder-stage">
-        {pieces.map((p) => (
-          <Image
-            key={`${p.key}-${p.piece}`}
-            src={pieceSrc(p.piece)}
-            alt=""
-            width={PIECE_SIZES[p.piece][0]}
-            height={PIECE_SIZES[p.piece][1]}
-            unoptimized
-            draggable={false}
-            data-piece={p.piece}
-            className={cn(
-              "pointer-events-none absolute h-auto max-w-none select-none",
-              // Movement only when the visitor allows it (prefers-reduced-motion): otherwise pieces just appear in place.
-              "motion-safe:transition-[left,bottom,width] motion-safe:duration-500 motion-safe:ease-out",
-              "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-8 motion-safe:duration-500",
-            )}
-            style={{ left: `${p.left}%`, bottom: `${p.bottom}%`, width: `${p.width}%`, zIndex: p.z, opacity: p.opacity }}
+    <figure data-testid="builder-picture" className={cn(cardClass, shadow.red, "m-0 flex flex-col overflow-hidden lg:rounded-[36px]")}>
+      <div className={cn("relative", stageBackdropClass)}>
+        {/* The counter's front edge: the base stands on it. */}
+        <div aria-hidden className={cn("absolute inset-x-0 bottom-0 h-[11%]", counterClass)} />
+        <div className="relative mx-auto aspect-[4/5] h-[25svh] min-h-40 [container-type:inline-size] lg:h-[min(640px,calc(100svh-10rem))]" role="img" aria-label={description} data-testid="builder-stage">
+          <div
+            aria-hidden
+            data-testid="builder-shadow"
+            className={cn("absolute aspect-[7/2] translate-y-1/2 rounded-[50%] motion-safe:transition-[left,width] motion-safe:duration-500", floorShadowClass)}
+            style={{ left: `${floor.left}%`, bottom: `${floor.bottom}%`, width: `${floor.width}%` }}
           />
-        ))}
+          {pieces.map((p) => (
+            <Image
+              key={`${p.key}-${p.piece}`}
+              src={pieceSrc(p.piece)}
+              alt=""
+              width={PIECE_SIZES[p.piece][0]}
+              height={PIECE_SIZES[p.piece][1]}
+              unoptimized
+              draggable={false}
+              data-piece={p.piece}
+              data-masked={p.mask ? (p.mask.composite ? "sheen" : "rim") : undefined}
+              className={cn(
+                "pointer-events-none absolute h-auto max-w-none select-none",
+                // Movement only when the visitor allows it (prefers-reduced-motion): otherwise pieces just appear in place.
+                "motion-safe:transition-[left,bottom,width] motion-safe:duration-500 motion-safe:ease-out",
+                "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-8 motion-safe:duration-500",
+              )}
+              style={{ left: `${p.left}%`, bottom: `${p.bottom}%`, width: `${p.width}%`, zIndex: p.z, opacity: p.opacity, ...maskStyle(p.mask) }}
+            />
+          ))}
+        </div>
       </div>
       <figcaption className="flex items-center justify-between gap-3 border-t-3 border-brand-brown bg-brand-white px-5 py-2 lg:py-3">
         <span className="flex flex-col">
@@ -337,9 +366,9 @@ function Summary({
   return (
     <div className="flex flex-col gap-5" data-testid="builder-summary">
       <div className="flex flex-col gap-1">
-        <h2 ref={headingRef} tabIndex={-1} className="scroll-mt-[calc(25svh+6rem)] text-3xl leading-tight font-extrabold tracking-tight outline-none sm:text-4xl lg:scroll-mt-6">
+        <h3 ref={headingRef} tabIndex={-1} className="scroll-mt-[calc(25svh+6rem)] text-3xl leading-tight font-extrabold tracking-tight outline-none sm:text-4xl lg:scroll-mt-6">
           Así queda tu helado
-        </h2>
+        </h3>
         <p className="font-heading text-xl font-extrabold text-brand-red">Pídelo así en la caja</p>
         <p className="text-base">{description}.</p>
       </div>

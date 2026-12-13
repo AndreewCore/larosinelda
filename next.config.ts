@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  /** The builder became a section of the home page (D-039): old links land on it. */
+  async redirects() {
+    return [{ source: "/arma-tu-helado", destination: "/#arma-tu-helado", permanent: true }];
+  },
   /** X-Robots-Tag: noindex on every response (D-031). */
   async headers() {
     return xRobotsTagRules();

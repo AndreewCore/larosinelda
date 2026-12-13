@@ -3,7 +3,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { E2E_USERS } from "./support/users";
 
 // Phase 11 (D-038): «Arma tu helado», the step-by-step ice cream builder of
-// the public site. Every option and price comes from the catalogue: a price
+// the public site, a section of the home page since D-039 (/arma-tu-helado
+// redirects to /#arma-tu-helado). Every option and price comes from the catalogue: a price
 // or an activation changed in the panel shows on the next visit. It ends with
 // «Así queda tu helado · Pídelo así en la caja»: no cart, no online order, no
 // order number, no customer account. Desktop and Pixel 7.
@@ -51,7 +52,17 @@ const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 const option = (page: Page, name: string) => page.getByTestId("builder-option").filter({ hasText: name });
 const total = (page: Page) => page.getByTestId("builder-total");
 const next = (page: Page) => page.getByRole("button", { name: /^(Siguiente|Ver cómo queda)/ });
-const stepTitle = (page: Page) => page.getByTestId("builder-step").getByRole("heading", { level: 2 });
+// Level 3 since D-039: the section's «Arma tu helado» is the h2 under the home page's h1.
+const stepTitle = (page: Page) => page.getByTestId("builder-step").getByRole("heading", { level: 3 });
+const builder = (page: Page) => page.locator("#arma-tu-helado");
+
+/** The home page, loaded afresh, scrolled to the builder's section. */
+async function openBuilder(page: Page) {
+  const onHome = page.url() !== "about:blank" && new URL(page.url()).pathname === "/";
+  await page.goto("/#arma-tu-helado");
+  if (onHome) await page.reload(); // from the home page, going to a hash does not load the page again
+  await expect(builder(page).getByTestId("builder-stage")).toBeVisible();
+}
 
 /** No horizontal scroll (desktop and Pixel 7). */
 async function expectNoOverflow(page: Page, label: string) {
@@ -78,18 +89,32 @@ async function expectOwnImages(page: Page) {
 
 const shown = (l: Locator) => l.filter({ visible: true });
 
-test("the home page and the header lead to the builder again (D-035 had replaced «Arma tu helado»)", async ({ page }, testInfo) => {
+test("the builder is a section of the home page right after the hero; the header, the drawer and the old URL lead to it (D-039)", async ({ page }, testInfo) => {
   await page.goto("/");
-  await expect(page.getByTestId("hero-builder")).toHaveAttribute("href", "/arma-tu-helado");
-  await expect(page.getByTestId("bento-builder")).toHaveAttribute("href", "/arma-tu-helado");
+  await expect(page.getByTestId("hero-builder")).toHaveAttribute("href", "/#arma-tu-helado");
+  // D-039: the bento is gone (its section became the promotions); the header's red button takes its place here.
+  await expect(page.getByTestId("header-builder")).toHaveAttribute("href", "/#arma-tu-helado");
+  // Order of the home page: the hero, then the builder.
+  const sections = await page.locator("main section").evaluateAll((els) => els.map((el) => el.id || el.getAttribute("aria-labelledby")));
+  expect(sections.indexOf("arma-tu-helado")).toBe(1);
+  await expect(builder(page).getByRole("heading", { level: 2 })).toHaveText("Arma tu helado");
+
+  await page.goto("/carta");
   if (testInfo.project.name === "mobile") {
     await shown(page.getByTestId("nav-drawer-trigger")).click();
     await page.getByTestId("nav-drawer").getByRole("link", { name: "Arma tu helado" }).click();
   } else {
     await page.getByTestId("header-builder").click();
   }
-  await expect(page).toHaveURL(/\/arma-tu-helado$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Arma tu helado");
+  await expect(page).toHaveURL(/\/#arma-tu-helado$/);
+  await expect(builder(page).getByTestId("builder-stage")).toBeInViewport();
+
+  // Permanent redirect from the old page, to the section.
+  const res = await page.request.get("/arma-tu-helado", { maxRedirects: 0 });
+  expect(res.status()).toBe(308);
+  expect(res.headers().location).toBe("/#arma-tu-helado");
+  await page.goto("/arma-tu-helado");
+  await expect(page).toHaveURL(/\/#arma-tu-helado$/);
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
 });
 
@@ -98,7 +123,7 @@ test("step by step with the live price from the catalogue, ending in the summary
   const products = await catalog(page);
   const price = (name: string) => products.get(name)!.priceCents;
 
-  await page.goto("/arma-tu-helado");
+  await openBuilder(page);
   await expect(stepTitle(page)).toHaveText("Elige la base");
   // Every base of the builder is a product of the catalogue, with its price.
   for (const name of ["Cono simple", "Cono doble", "Cono triple", "Canasta de waffle", "Vaso de helado", "Copa de cristal"]) {
@@ -113,7 +138,9 @@ test("step by step with the live price from the catalogue, ending in the summary
   await expect(stepTitle(page)).toBeFocused();
   await expect(page.getByRole("group", { name: /^Bola/ })).toHaveCount(3); // the glass holds three scoops
   await expect(page.getByRole("group", { name: /^Bola/ }).first().getByTestId("builder-option")).toHaveCount(8); // the eight flavours
-  await page.getByRole("group", { name: "Bola 1 (abajo)" }).getByText("Mora").click();
+  // Each scoop is named where the picture puts it (the prototype's where()).
+  await expect(page.getByRole("group", { name: /^Bola/ })).toHaveText([/^Bola 1 · izquierda/, /^Bola 2 · derecha/, /^Bola 3 · arriba, al centro/]);
+  await page.getByRole("group", { name: "Bola 1 · izquierda" }).getByText("Mora").click();
   await expect(total(page)).toHaveText(usd(price("Copa de cristal"))); // scoops are included in the base
 
   await next(page).click();
@@ -128,11 +155,18 @@ test("step by step with the live price from the catalogue, ending in the summary
   const expected = ["Copa de cristal", "Salsa de frutilla", "Kiwi picado", "Barquillo", "Crema con chocolate", "Cereza"].reduce((n, name) => n + price(name), 0);
   await expect(total(page)).toHaveText(usd(expected));
   await expect(page.getByTestId("builder-stage")).toHaveAttribute("aria-label", /Copa de cristal de Mora/);
-  await expect(page.getByTestId("builder-stage").locator("img")).toHaveCount(3 + 2 + 1 + 2 + 1 + 1); // glass and its front wall, 3 scoops, sauce, 2 toppings, crown, cherry
+  await expect(page.getByTestId("builder-stage").locator("img")).toHaveCount(2 + 3 + 1 + 2 + 1 + 1); // glass and its front wall, 3 scoops, sauce, 2 toppings, crown, cherry
+  // The two lower scoops are clipped at the rim with a CSS mask, the front wall has the rim cut out (D-039).
+  const stage = page.getByTestId("builder-stage");
+  await expect(stage.locator('img[data-masked="rim"]')).toHaveCount(2);
+  await expect(stage.locator('img[data-masked="sheen"]')).toHaveCount(1);
+  const masks = await stage.locator("img[data-masked]").evaluateAll((imgs) => imgs.map((img) => getComputedStyle(img).maskImage || getComputedStyle(img).getPropertyValue("-webkit-mask-image")));
+  for (const m of masks) expect(m).toContain("gradient");
+  await expect(stage.getByTestId("builder-shadow")).toBeAttached();
 
   await next(page).click();
   const summary = page.getByTestId("builder-summary");
-  await expect(summary.getByRole("heading", { level: 2 })).toHaveText("Así queda tu helado");
+  await expect(summary.getByRole("heading", { level: 3 })).toHaveText("Así queda tu helado");
   await expect(summary).toContainText("Pídelo así en la caja");
   await expect(summary.getByTestId("builder-line")).toHaveCount(6); // base, sauce, two toppings, crown and cherry: what the cashier rings up
   await expect(summary.getByTestId("builder-line").first()).toContainText("Mora");
@@ -153,7 +187,7 @@ test("a price changed in the panel shows in the builder, and a product deactivat
   const original = await patchProduct(page, "Cono doble", { priceCents: 215 });
   await patchProduct(page, "Frambuesa", { active: false });
   try {
-    await page.goto("/arma-tu-helado");
+    await openBuilder(page);
     await expect(option(page, "Cono doble")).toContainText("$2.15");
     await option(page, "Cono doble").click();
     await expect(total(page)).toHaveText("$2.15");
@@ -165,13 +199,13 @@ test("a price changed in the panel shows in the builder, and a product deactivat
     await patchProduct(page, "Cono doble", { priceCents: original.priceCents });
     await patchProduct(page, "Frambuesa", { active: true });
   }
-  await page.goto("/arma-tu-helado");
+  await openBuilder(page);
   await expect(option(page, "Cono doble")).toContainText(usd(original.priceCents));
 });
 
 test("keyboard: options are radios and checkboxes, and each new step takes the focus", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "mobile", "keyboard flow checked on desktop");
-  await page.goto("/arma-tu-helado");
+  await openBuilder(page);
   const bases = page.getByRole("group", { name: "Base" }).getByRole("radio");
   await expect(bases).toHaveCount(6);
   await bases.first().focus();
@@ -190,7 +224,7 @@ test("keyboard: options are radios and checkboxes, and each new step takes the f
 test("every step fits the screen and passes axe; with reduced motion nothing slides or animates", async ({ page }, testInfo) => {
   test.setTimeout(90_000);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/arma-tu-helado");
+  await openBuilder(page);
   const steps = page.getByRole("navigation", { name: "Pasos" }).getByRole("button");
   const count = await steps.count();
   for (let i = 0; i < count; i++) {
@@ -215,7 +249,7 @@ test("every step fits the screen and passes axe; with reduced motion nothing sli
 
 test("with motion allowed, a new piece drops in", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/arma-tu-helado");
+  await openBuilder(page);
   const names = await page.getByTestId("builder-stage").locator("img").evaluateAll((imgs) => imgs.map((img) => getComputedStyle(img).animationName));
   expect(names.every((n) => n !== "none")).toBe(true);
 });

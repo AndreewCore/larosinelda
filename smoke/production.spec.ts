@@ -81,11 +81,15 @@ test("a catalogue picture is served from the project's own Blob store", async ({
   expect(res.headers()["content-type"]).toMatch(/^image\//);
 });
 
-test("the ice cream builder loads with a total in dollars and the cone drawn from the site's own origin (D-038; read only)", async ({ page, request }) => {
-  const res = await page.goto("/arma-tu-helado");
+test("the ice cream builder is on the home page with a total in dollars and the cone drawn from the site's own origin; the old URL redirects to it (D-038, D-039; read only)", async ({ page, request }) => {
+  const old = await request.get("/arma-tu-helado", { maxRedirects: 0 });
+  expect(old.status()).toBe(308);
+  expect(old.headers().location).toBe("/#arma-tu-helado");
+  const res = await page.goto("/#arma-tu-helado");
   expect(res?.status()).toBe(200);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Arma tu helado");
-  await expect(page.getByTestId("builder-total")).toHaveText(/^\$\d+\.\d{2}$/);
+  const section = page.locator("#arma-tu-helado");
+  await expect(section.getByRole("heading", { level: 2 })).toHaveText("Arma tu helado");
+  await expect(section.getByTestId("builder-total")).toHaveText(/^\$\d+\.\d{2}$/);
   const cone = page.getByTestId("builder-stage").locator('img[data-piece="cono-0"]');
   await expect(cone).toBeVisible();
   const src = await cone.evaluate((img) => (img as HTMLImageElement).currentSrc || (img as HTMLImageElement).src);

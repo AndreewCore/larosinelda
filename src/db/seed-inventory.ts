@@ -49,6 +49,10 @@ export const SUPPLY_SEED: readonly SupplySeed[] = [
 /** One scoop: 80 g. */
 const SCOOP = 80;
 
+/** The basket's recipe as seeded before D-039 (two scoops) and the scoop the upgrade adds to it. */
+export const LEGACY_BASKET_RECIPE = [["Canasta de waffle", 1], ["Helado de frutilla", SCOOP], ["Helado de vainilla", SCOOP]] as const;
+export const BASKET_THIRD_SCOOP = ["Helado de chocolate", SCOOP] as const;
+
 const scoop = (flavour: string) => [[`Helado de ${flavour}`, SCOOP], ["Vaso desechable", 1]] as const;
 
 export const RECIPE_SEED: RecipeSeed = {
@@ -63,7 +67,7 @@ export const RECIPE_SEED: RecipeSeed = {
 
   "conos/Cono simple": [["Cono de galleta", 1], ["Helado de vainilla", SCOOP]],
   "conos/Cono doble": [["Cono de galleta", 1], ["Helado de vainilla", SCOOP], ["Helado de chocolate", SCOOP]],
-  "conos/Canasta de waffle": [["Canasta de waffle", 1], ["Helado de frutilla", SCOOP], ["Helado de vainilla", SCOOP]],
+  "conos/Canasta de waffle": [...LEGACY_BASKET_RECIPE, BASKET_THIRD_SCOOP],
   "conos/Cono triple": [["Cono de galleta", 1], ["Helado de vainilla", SCOOP], ["Helado de chocolate", SCOOP], ["Helado de frutilla", SCOOP]],
 
   // The glass is washed and reused: only the ice cream is consumed.

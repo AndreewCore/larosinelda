@@ -8,6 +8,7 @@ import {
   mixSrgb,
 } from "@/components/brand/contrast";
 import { BRAND_COLORS, BRAND_CSS_VARS } from "@/components/brand/tokens";
+import { skyAfternoonBgClass } from "@/components/site/site-styles";
 
 const css = readFileSync(
   fileURLToPath(new URL("../../src/app/globals.css", import.meta.url)),
@@ -108,5 +109,28 @@ describe("brand tokens", () => {
     expect(ratio("--input", "--background")).toBeGreaterThanOrEqual(AA_NON_TEXT);
     expect(ratio("--ring", "--background")).toBeGreaterThanOrEqual(AA_NON_TEXT);
     expect(ratio("--sidebar-ring", "--sidebar")).toBeGreaterThanOrEqual(AA_NON_TEXT);
+  });
+});
+
+describe("«Tarde de cielo», the public pages' background (D-039)", () => {
+  const byVar = new Map(Object.entries(BRAND_CSS_VARS).map(([key, name]) => [name, BRAND_COLORS[key as keyof typeof BRAND_COLORS]]));
+  /** Each stop of the utility's gradient as a HEX: a token or color-mix(in srgb, token N%, token). */
+  const stops = [...skyAfternoonBgClass.matchAll(/color-mix\(in_srgb,var\((--[\w-]+)\)_(\d+)%,var\((--[\w-]+)\)\)|var\((--[\w-]+)\)_\d+%/g)].map((m) =>
+    m[4] ? byVar.get(m[4])! : mixSrgb(byVar.get(m[1])!, byVar.get(m[3])!, Number(m[2]) / 100),
+  );
+
+  it("is the 160° diagonal of the brief: sky 35 % at 0, white at 45 %, yellow 35 % at 100 %, with tokens only", () => {
+    expect(skyAfternoonBgClass).toBe(
+      "bg-[linear-gradient(160deg,color-mix(in_srgb,var(--brand-sky)_35%,var(--brand-white))_0%,var(--brand-white)_45%,color-mix(in_srgb,var(--brand-yellow)_35%,var(--brand-white))_100%)]",
+    );
+    expect(skyAfternoonBgClass).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+    expect(stops).toHaveLength(3);
+  });
+
+  it("keeps brown and light brown text at AA on every stop", () => {
+    for (const stop of stops) {
+      expect(contrastRatio(BRAND_COLORS.brown, stop), stop).toBeGreaterThanOrEqual(AA_TEXT);
+      expect(contrastRatio(BRAND_COLORS.brownLight, stop), stop).toBeGreaterThanOrEqual(AA_TEXT);
+    }
   });
 });

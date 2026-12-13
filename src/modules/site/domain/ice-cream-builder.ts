@@ -54,14 +54,15 @@ const toppings = (name: string): CatalogRef => ({ categorySlug: "toppings", name
 
 /**
  * Bases in the order the builder offers them. The scoop count matches the
- * seeded description ("con dos bolas"); the base's price includes its scoops,
+ * seeded description and recipe ("con tres bolas" for the basket since
+ * D-039); the base's price includes its scoops,
  * as at the till, where a «Cono doble» is rung up alone.
  */
 export const BUILDER_BASES: readonly BaseSpec[] = [
   { ref: conos("Cono simple"), kind: "cone", scoops: 1, thumb: "cono-1" },
   { ref: conos("Cono doble"), kind: "cone", scoops: 2, thumb: "cono-2" },
   { ref: conos("Cono triple"), kind: "cone", scoops: 3, thumb: "cono-3" },
-  { ref: conos("Canasta de waffle"), kind: "basket", scoops: 2, thumb: "canasta" },
+  { ref: conos("Canasta de waffle"), kind: "basket", scoops: 3, thumb: "canasta" },
   { ref: { categorySlug: "vasos-y-copas", name: "Vaso de helado" }, kind: "cup", scoops: 2, thumb: "vaso" },
   { ref: { categorySlug: "vasos-y-copas", name: "Copa de cristal" }, kind: "glass", scoops: 3, thumb: "copa" },
 ];

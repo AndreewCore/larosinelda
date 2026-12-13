@@ -1,32 +1,33 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { ChocolateDrip } from "@/components/site/decor";
-import { HomeHero, MenuTeaser, PresentationSection, PromotionsAndContact, TodayBento } from "@/components/site/home-sections";
+import { BuilderSection } from "@/components/site/builder/builder-section";
+import { HomeHero, MenuTeaser, PromotionsSection } from "@/components/site/home-sections";
 import { SiteBand, SiteBandFrame, SiteFooter, SiteHeader } from "@/components/site/site-chrome";
-import { containerClass } from "@/components/site/site-styles";
+import { skyAfternoonBgClass } from "@/components/site/site-styles";
 import { Skeleton } from "@/components/ui/skeleton";
-import { pickHighlights } from "@/modules/site/domain/menu";
-import { buildIceCreamShopJsonLd, serializeJsonLd } from "@/modules/site/domain/shop-info";
 import { cn } from "@/lib/utils";
+import { pickHighlights, promotionPictures } from "@/modules/site/domain/menu";
+import { buildIceCreamShopJsonLd, serializeJsonLd } from "@/modules/site/domain/shop-info";
 import { getContainer } from "@/shared/container";
 import { resolveSiteUrl } from "@/shared/seo";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
-/** Products with a photo on the home page: three in the bento, four in the teaser. */
-const BENTO_PHOTOS = 3;
-const TEASER_PHOTOS = 4;
+/** Products in «La carta en cuatro bocados». */
+const TEASER_SIZE = 4;
 
 /**
  * Public promotional site (M8), no login. The frame is static; everything the
  * shop edits (information, links, hero product, menu, prices, promotions, video) is read
  * from the database on each request, so a change in the panel shows on the
- * next visit. Look: «bold warm» redesign (D-035).
+ * next visit. Look: «bold warm» redesign (D-035). Order (D-039): the video
+ * hero, the ice cream builder, the live promotions and the menu teaser; the
+ * contact is in the footer.
  */
 export default function Home() {
   return (
-    <div className="flex min-h-full flex-1 flex-col bg-brand-white text-brand-brown">
+    <div data-testid="public-page" className={cn("flex min-h-full flex-1 flex-col text-brand-brown", skyAfternoonBgClass)}>
       <Suspense fallback={<SiteBandFrame />}>
         <SiteBand />
       </Suspense>
@@ -44,18 +45,22 @@ export default function Home() {
 /** Reads the site at request time and renders its sections, plus the IceCreamShop JSON-LD. */
 async function HomeContent() {
   await connection(); // never prerendered: prices and promotions must be current
-  const { shop, menu, promotions, featured, video } = await getContainer().site.publicSite();
+  const site = getContainer().site;
+  const [{ shop, menu, promotions, featured, video }, builderMenu] = await Promise.all([site.publicSite(), site.builderMenu()]);
   const jsonLd = buildIceCreamShopJsonLd(shop, resolveSiteUrl(process.env).href);
-  const photos = pickHighlights(menu, BENTO_PHOTOS + TEASER_PHOTOS, featured?.id ?? null);
+  // D-039: with live promotions, the featured product leads the teaser; without, it stands in the promotions.
+  const pictures = promotionPictures(promotions, menu, featured?.id ?? null);
+  const featuredInTeaser = featured !== null && promotions.length > 0;
+  const used = new Set(pictures);
+  const highlights = pickHighlights(menu, Infinity, featured?.id ?? null).filter((p) => !used.has(p.imageUrl));
+  const teaser = [...(featuredInTeaser ? [featured] : []), ...highlights].slice(0, TEASER_SIZE);
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
-      <HomeHero shop={shop} featured={featured} />
-      <ChocolateDrip belowClassName="bg-brand-beige" />
-      <TodayBento shop={shop} menu={menu} highlights={photos.slice(0, BENTO_PHOTOS)} />
-      <PresentationSection shop={shop} video={video} />
-      <MenuTeaser products={photos.slice(BENTO_PHOTOS)} />
-      <PromotionsAndContact shop={shop} promotions={promotions} />
+      <HomeHero shop={shop} video={video} />
+      <BuilderSection menu={builderMenu} />
+      <PromotionsSection promotions={promotions} pictures={pictures} featured={featured} />
+      <MenuTeaser products={teaser} featuredId={featuredInTeaser ? featured.id : null} />
     </>
   );
 }
@@ -63,14 +68,10 @@ async function HomeContent() {
 /** Placeholder while the database answers, shaped like the hero. */
 function HomeSkeleton() {
   return (
-    <div aria-busy="true" className={cn(containerClass, "grid gap-10 py-10 lg:grid-cols-2")}>
+    <div aria-busy="true" className="flex min-h-[min(78svh,760px)] flex-col items-center justify-center gap-6 bg-brand-brown">
       <span className="sr-only">Cargando…</span>
-      <Skeleton className="aspect-[4/4.6] w-full rounded-[36px]" />
-      <div className="space-y-5">
-        <Skeleton className="h-5 w-2/3" />
-        <Skeleton className="h-20 w-3/4" />
-        <Skeleton className="h-10 w-1/2" />
-      </div>
+      <Skeleton className="h-20 w-3/4 max-w-xl bg-brand-brown-light" />
+      <Skeleton className="h-10 w-1/2 max-w-md bg-brand-brown-light" />
     </div>
   );
 }

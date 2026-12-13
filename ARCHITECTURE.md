@@ -45,8 +45,9 @@ pública, que reutiliza la lista vendible del catálogo) y `PromotionsService`, 
 `site/domain/ice-cream-builder.ts` (puro) fija la composición (producto de cada paso por slug de categoría y nombre,
 bolas por base, ilustración) y calcula las líneas de caja y el total. `SiteService.builderMenu()` la cruza con los
 productos vendibles que lee `site/infrastructure/drizzle-builder-catalog.ts` en cada petición, así que los precios solo
-salen de la BD. `src/components/site/builder/` contiene el dibujo (`builder-layout.ts`, puro) y la pantalla cliente de
-`/arma-tu-helado`.
+salen de la BD. `src/components/site/builder/` contiene el dibujo (`builder-layout.ts`, puro, con la geometría y las
+máscaras CSS del prototipo) y la pantalla cliente, que desde D-039 es la sección `#arma-tu-helado` de `/`
+(`/arma-tu-helado` redirige con un 308).
 
 Módulos: `auth`, `settings`, `catalog`, `promotions`, `inventory`, `sales`, `payments`, `billing`,
 `dashboard`, `site`.

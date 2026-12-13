@@ -33,7 +33,12 @@ function browserFetch(page: Page, path: string, init: { method: string; json?: u
 /** Only what is on screen: Next keeps recently visited routes mounted but hidden (React Activity). */
 const shown = (l: Locator) => l.filter({ visible: true });
 const siteProduct = (page: Page, name: string) => page.locator(`[data-testid="site-product"][data-product="${name}"]`);
-const heroProduct = (page: Page) => page.getByTestId("hero-product");
+/**
+ * The product chosen in the panel (D-039): first in «La carta en cuatro bocados» while promotions are live, in the
+ * promotions section otherwise.
+ */
+const featuredProduct = (page: Page) => page.locator('[data-testid="home-product"][data-featured="true"], [data-testid="featured-product"]');
+const featuredPrice = (page: Page) => featuredProduct(page).locator('[data-testid="home-price"], [data-testid="featured-price"]');
 const sitePromotion = (page: Page, title: string) => page.locator(`[data-testid="site-promotion"][data-promotion="${title}"]`);
 const unique = (label: string, project: string) => `${label} ${project} ${Date.now().toString(36)}`;
 
@@ -97,32 +102,33 @@ test("the public site opens without login, shows the seeded shop data and real l
   expect(response?.headers()["x-robots-tag"]).toBe("noindex, nofollow");
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { level: 1, name: "La Rosinelda" })).toBeVisible();
-  // D-035: the hero names the seeded Copa Frisky with its catalogue price; the band carries city and hours.
-  await expect(heroProduct(page)).toHaveAttribute("data-product", "Copa Frisky");
-  await expect(heroProduct(page).getByTestId("hero-price")).toHaveText(/^\$\d+\.\d{2}$/);
+  // D-039: the seeded Copa Frisky leads the menu teaser (promotions are live) with its catalogue price; the band
+  // carries city and hours.
+  await expect(featuredProduct(page)).toHaveAttribute("data-product", "Copa Frisky");
+  await expect(featuredPrice(page)).toHaveText(/^\$\d+\.\d{2}$/);
   await expect(page.getByTestId("site-band")).toHaveText(/Ibarra.*Cierra a las 19:00/i);
   await expect(page.getByTestId("home-product").first()).toBeVisible();
   await expect(page.locator("#promociones")).toBeVisible(); // always there: the header links to it
   await expect(page.getByText(/N\.º|Agregar|Carrito/i)).toHaveCount(0);
 
-  const contact = page.locator("#contacto");
+  // D-039: the contact moved into the footer (still #contacto), Facebook and Instagram are its links there, and
+  // WhatsApp is the floating button; each link is still checked for its href, new tab and rel.
+  const contact = page.getByRole("contentinfo").locator("#contacto");
   await expect(contact.getByTestId("contact-address")).toContainText("Bartolomé García 345");
   await expect(contact.getByTestId("contact-hours")).toContainText("Cierra a las 19:00");
   await expect(contact.getByRole("link", { name: "(06) 264-0108" })).toHaveAttribute("href", "tel:062640108");
-  // D-037: Facebook and Instagram in the contact and the footer, WhatsApp in the header and the contact.
-  await expectSafeExternalLink(contact.getByTestId("social-facebook"), LINKS.facebookUrl);
-  await expectSafeExternalLink(contact.getByTestId("social-instagram"), LINKS.instagramUrl);
-  await expectSafeExternalLink(contact.getByTestId("contact-whatsapp"), LINKS.whatsappUrl);
-  await expectSafeExternalLink(page.getByTestId("header-whatsapp"), LINKS.whatsappUrl);
-  await expectSafeExternalLink(page.getByTestId("footer-facebook"), LINKS.facebookUrl);
-  await expectSafeExternalLink(page.getByTestId("footer-instagram"), LINKS.instagramUrl);
-  for (const id of ["header-whatsapp", "contact-whatsapp", "social-facebook", "social-instagram", "footer-facebook", "footer-instagram"]) {
+  await expect(contact.getByRole("link", { name: "Llamar" })).toHaveAttribute("href", "tel:062640108");
+  await expect(contact.getByRole("link", { name: /^Cómo llegar/ })).toHaveAttribute("href", /google\.com\/maps/);
+  await expectSafeExternalLink(contact.getByTestId("footer-facebook"), LINKS.facebookUrl);
+  await expectSafeExternalLink(contact.getByTestId("footer-instagram"), LINKS.instagramUrl);
+  await expectSafeExternalLink(page.getByTestId("whatsapp-float"), LINKS.whatsappUrl);
+  for (const id of ["whatsapp-float", "footer-facebook", "footer-instagram"]) {
     await expect(page.getByTestId(id), id).toBeVisible();
   }
-  await expect(page.getByRole("link", { name: /^WhatsApp/ }).first()).toBeVisible(); // named even when only the icon shows (phone header)
+  await expect(page.getByRole("link", { name: /^WhatsApp/ })).toBeVisible(); // the icon-only float is named
   await expect(page.getByRole("contentinfo").getByRole("link", { name: /^Facebook/ })).toBeVisible();
   // D-037: no public field is empty; email and TikTok have no real value and are left out, never shown blank.
-  for (const hidden of ["contact-email", "social-tiktok", "footer-tiktok"]) await expect(page.getByTestId(hidden)).toHaveCount(0);
+  for (const hidden of ["contact-email", "footer-tiktok"]) await expect(page.getByTestId(hidden)).toHaveCount(0);
   await expect(page.getByText(/Desde 1988 servimos helados artesanales/)).toBeVisible(); // demo «about» (seed)
   await expect(page.getByTestId("site-promotion").first()).toContainText("Promoción de demostración.");
 
@@ -228,7 +234,7 @@ test("the menu page lists the catalogue with category counts, filters and search
   await expectNoOverflow(page);
 });
 
-test("the hero's product chosen in the panel shows on the site with its catalogue price", async ({ page }) => {
+test("the product chosen in the panel shows on the home page with its catalogue price", async ({ page }) => {
   await login(page, "admin");
   try {
     await page.goto("/admin/sitio");
@@ -239,21 +245,21 @@ test("the hero's product chosen in the panel shows on the site with its catalogu
     const tropical = products.find((p) => p.name === "Copa Tropical")!;
 
     await page.goto("/");
-    await expect(heroProduct(page)).toHaveAttribute("data-product", "Copa Tropical");
-    await expect(heroProduct(page).getByTestId("hero-price")).toHaveText(`$${(tropical.priceCents / 100).toFixed(2)}`);
-    await expect(page.getByTestId("home-product").filter({ hasText: "Copa Tropical" })).toHaveCount(0); // not repeated below
+    await expect(featuredProduct(page)).toHaveAttribute("data-product", "Copa Tropical");
+    await expect(featuredPrice(page)).toHaveText(`$${(tropical.priceCents / 100).toFixed(2)}`);
+    await expect(page.getByTestId("home-product").filter({ hasText: "Copa Tropical" })).toHaveCount(1); // shown once, not repeated
 
     await page.goto("/admin/sitio");
     await page.getByLabel("Producto de la portada").selectOption({ label: "Ninguno (solo la foto)" });
     await page.getByRole("button", { name: "Guardar información" }).click();
     await expect(page.locator("#shop-info-message")).toContainText("Información guardada");
     await page.goto("/");
-    await expect(heroProduct(page)).toHaveCount(0);
+    await expect(featuredProduct(page)).toHaveCount(0);
   } finally {
     await restoreShopInfo(page);
   }
   await page.goto("/");
-  await expect(heroProduct(page)).toHaveAttribute("data-product", "Copa Frisky");
+  await expect(featuredProduct(page)).toHaveAttribute("data-product", "Copa Frisky");
 });
 
 test("a promotion created in the panel shows on the site and leaves it when deactivated", async ({ page }, testInfo) => {
@@ -362,8 +368,8 @@ test("a network link edited in the panel shows on the site; a link on another ho
     await expect(page.locator("#shop-info-message")).toContainText("Información guardada");
 
     await page.goto("/");
-    await expectSafeExternalLink(page.locator("#contacto").getByTestId("social-facebook"), facebook);
-    await expectSafeExternalLink(page.getByTestId("footer-facebook"), facebook);
+    // D-039: the contact's Facebook link is the footer's (one link where there were two).
+    await expectSafeExternalLink(page.locator("#contacto").getByTestId("footer-facebook"), facebook);
     await page.goto("/carta"); // the footer of every public page follows the panel
     await expectSafeExternalLink(page.getByTestId("footer-facebook"), facebook);
   } finally {
