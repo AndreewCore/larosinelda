@@ -2,6 +2,7 @@
 
 import {
   BadgePercent,
+  ChefHat,
   Boxes,
   Globe,
   IceCreamCone,
@@ -32,6 +33,7 @@ const NAV_ICONS = {
   settings: Settings,
   till: Store,
   users: UsersRound,
+  kitchen: ChefHat,
 } satisfies Record<string, LucideIcon>;
 
 export type NavIconName = keyof typeof NAV_ICONS;

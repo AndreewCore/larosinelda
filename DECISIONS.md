@@ -1929,3 +1929,23 @@ la contraseña actual en «Mi cuenta» no cuenta para el límite: exige una sesi
   (así la recarga tras el ingreso no ofrece la misma entrada dos veces).
 - Pruebas: unitarias de la regla (sin ventas, con ventas, sobre el objetivo, redondeo) e integración del borde de la
   ventana. Ninguna prueba existente modificada.
+
+## D-047 · Pantalla de cocina mínima (fase 12c) (2026-12-13)
+
+- **0010, solo aditiva y escrita a mano:** `sales.kitchen_status` TEXT NOT NULL DEFAULT 'DELIVERED' con CHECK
+  (PREPARING, READY, DELIVERED) en un solo `ALTER TABLE ADD COLUMN`. drizzle-kit generaba la reconstrucción entera de
+  `sales` (por el CHECK), que borraba el trigger `sales_no_delete` de la 0001; por eso se reemplazó. El default deja
+  fuera de cocina a las ventas anteriores; el checkout fija PREPARING en las nuevas.
+- **Dominio** (`kitchen/domain/kitchen.ts`): PREPARING → READY → DELIVERED, solo hacia delante y de un paso.
+- **API** `PATCH /api/kitchen/:saleId` `{ status }`, permiso nuevo `kitchen.manage` (ADMIN y CASHIER). UPDATE
+  condicional al estado leído: un toque repetido o simultáneo da 409 `KITCHEN_STATUS_CHANGED`; saltar un paso, 422;
+  venta anulada o inexistente, 404.
+- **/pos/cocina** (enlace «Cocina» en la caja y el panel): tres columnas («En preparación», «Listo», «Entregado
+  (últimas 10)») de las ventas COMPLETED de hoy (día de Ecuador, reloj de la base), apiladas en celular; tarjeta
+  con «Turno N.º XX» (`turnNumber`), líneas y hora; botón de 48 px; `router.refresh()` cada 5 s, sin websockets.
+- Pruebas: unitarias de la máquina; integración (nace PREPARING → READY → DELIVERED, 409 simultáneo y repetido, 422
+  al saltar, anulada fuera de la lista); `e2e/kitchen.spec.ts`. Pruebas existentes modificadas: la matriz de
+  permisos (`kitchen.manage`), las listas de enlaces de `staff-nav`, `pos-nav`, `vibe` y `staff-sidebar` (nuevo
+  «Cocina») y un caso del CHECK nuevo en `schema-constraints`.
+- Arreglo de la fase 12 (D-045): el gráfico «más vendidos» era un `<ol role="img">` con `<li>`; axe marca
+  `listitem` (el rol img quita el de lista), lo que rompía `staff-sidebar.spec` con el panel abierto. Ahora son `<div>`.

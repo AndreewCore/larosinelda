@@ -43,7 +43,7 @@ test("the administrator goes from the till back to the panel with the «Panel» 
   await login(page, "admin");
   await page.goto("/pos");
   await expect(page.getByTestId("user-role").filter({ visible: true })).toHaveText("Administrador");
-  expect(await sectionLabels(page)).toEqual(["Caja", "Facturas", "Panel"]);
+  expect(await sectionLabels(page)).toEqual(["Caja", "Facturas", "Cocina", "Panel"]);
   await goToSection(page, "Panel");
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("heading", { name: "Panel de administración" })).toBeVisible();
@@ -53,7 +53,7 @@ test("the administrator goes from the till back to the panel with the «Panel» 
 
 test("the cashier sees no «Panel» link in the till and /admin still denies access", async ({ page }) => {
   await login(page, "cashier");
-  expect(await sectionLabels(page)).toEqual(["Caja", "Facturas"]);
+  expect(await sectionLabels(page)).toEqual(["Caja", "Facturas", "Cocina"]);
   await expect(page.getByRole("link", { name: "Panel", exact: true })).toHaveCount(0);
   await page.goto("/admin");
   await expect(page.getByRole("heading", { level: 1, name: "Acceso denegado" })).toBeVisible();

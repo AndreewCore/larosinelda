@@ -24,6 +24,7 @@ const MATRIX: Record<Action, Record<Role, boolean>> = {
   "site.manage": { ADMIN: true, CASHIER: false },
   "operations.recover": { ADMIN: true, CASHIER: false },
   "users.manage": { ADMIN: true, CASHIER: false },
+  "kitchen.manage": { ADMIN: true, CASHIER: true },
 };
 
 describe("can(role, action)", () => {
