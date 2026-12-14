@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ADMIN_NAV, adminNavFor, POS_NAV, posNavFor } from "@/components/staff/nav-items";
+import { ADMIN_NAV, adminAreaFor, adminNavFor, POS_NAV, posNavFor } from "@/components/staff/nav-items";
 import { can } from "@/modules/auth/domain/policy";
 import { ROLES } from "@/modules/auth/domain/roles";
 
@@ -34,9 +34,10 @@ describe("posNavFor", () => {
 
 // Phase 11.4 (D-042): the panel's frame shows its sections only to whoever may enter it.
 describe("adminNavFor", () => {
-  it("gives the administrator the 8 panel sections", () => {
+  it("gives the administrator the 9 panel sections, «Usuarios» included (D-043)", () => {
     expect(adminNavFor("ADMIN")).toEqual(ADMIN_NAV);
-    expect(adminNavFor("ADMIN")).toHaveLength(8);
+    expect(adminNavFor("ADMIN")).toHaveLength(9);
+    expect(adminNavFor("ADMIN").find((i) => i.href === "/admin/usuarios")).toMatchObject({ label: "Usuarios", icon: "users" });
   });
 
   it("gives the cashier the till's links and no /admin link", () => {
@@ -47,5 +48,17 @@ describe("adminNavFor", () => {
   it.each(ROLES)("shows the panel sections to %s exactly when the policy grants admin.access", (role) => {
     expect(adminNavFor(role) === ADMIN_NAV).toBe(can(role, "admin.access"));
     if (!can(role, "admin.access")) expect(adminNavFor(role).some((i) => i.href.startsWith("/admin"))).toBe(false);
+  });
+});
+
+// Phase 11.5 (D-043): the panel frame's name follows the role like its links.
+describe("adminAreaFor", () => {
+  it("names the frame «Administración» for the administrator and «Caja» for the cashier", () => {
+    expect(adminAreaFor("ADMIN")).toBe("Administración");
+    expect(adminAreaFor("CASHIER")).toBe("Caja");
+  });
+
+  it.each(ROLES)("names it «Administración» for %s exactly when the policy grants admin.access", (role) => {
+    expect(adminAreaFor(role) === "Administración").toBe(can(role, "admin.access"));
   });
 });
