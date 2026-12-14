@@ -23,6 +23,8 @@ async function main(): Promise<void> {
       images: new LocalDevStorage(),
       assets: fileSeedAssets("assets/images"),
     });
+    // Rate-limit history of earlier runs (D-043): a repeated "wrong password" test must not lock the seeded admin.
+    await database.client.execute("DELETE FROM login_attempts");
     console.log(`e2e database ready (${url}); users created: ${result.usersCreated.length}, products created: ${result.productsCreated}, supplies created: ${result.suppliesCreated}, recipes created: ${result.recipesCreated}`);
   } finally {
     database.client.close();

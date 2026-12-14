@@ -79,7 +79,7 @@ test.describe("side drawer on phones", () => {
     await login(page, "admin");
     // The panel's links now stream with the session like the till's (D-042): wait for the real ☰.
     await staffNavSettled(page);
-    await expectKeyboardDrawer(page, ["Panel", "Catálogo", "Inventario", "Facturas", "Sitio", "Promociones", "Ajustes", "Caja"]);
+    await expectKeyboardDrawer(page, ["Panel", "Catálogo", "Inventario", "Facturas", "Sitio", "Promociones", "Usuarios", "Ajustes", "Caja"]);
 
     await trigger(page).click();
     await expect(drawer(page).getByRole("link", { name: "Panel", exact: true })).toHaveAttribute("aria-current", "page");

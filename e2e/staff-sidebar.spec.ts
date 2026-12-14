@@ -18,6 +18,7 @@ const PANEL_SECTIONS = [
   ["Facturas", /\/admin\/facturas$/],
   ["Sitio", /\/admin\/sitio$/],
   ["Promociones", /\/admin\/promociones$/],
+  ["Usuarios", /\/admin\/usuarios$/],
   ["Ajustes", /\/admin\/ajustes$/],
   ["Caja", /\/pos$/],
 ] as const;
@@ -262,7 +263,7 @@ test.describe("drawer", () => {
 // The panel's frame shows its sections only to whoever may enter it (D-036, D-042): a cashier
 // who opens /admin by hand gets «Acceso denegado» and the till's links, never a link to /admin/*.
 for (const width of [1440, 1280, 1024, 768]) {
-  test(`at ${width} px a cashier on /admin sees no panel section; the administrator sees the 8`, async ({ page, isMobile }) => {
+  test(`at ${width} px a cashier on /admin sees no panel section and no panel name; the administrator sees the 9`, async ({ page, isMobile }) => {
     test.skip(isMobile, "fixed widths run in the desktop project");
     await page.setViewportSize({ width, height: 900 });
     await login(page, "cashier");
@@ -270,6 +271,9 @@ for (const width of [1440, 1280, 1024, 768]) {
     await expect(page.getByRole("heading", { level: 1, name: "Acceso denegado" })).toBeVisible();
     expect(await sectionLabels(page)).toEqual(TILL_SECTIONS.cashier.map(([n]) => n));
     await expectNoPanelLinks(page);
+    // D-043: the frame's name follows the role like its links.
+    await expect(page.getByText("Administración", { exact: true })).toHaveCount(0);
+    if (width >= 1024) await expect(page.getByTestId("staff-area").filter({ visible: true })).toHaveText("Caja");
   });
 }
 
@@ -286,9 +290,10 @@ test("on a phone a cashier on /admin finds no panel section in the drawer", asyn
   await expect(drawer.locator('a[href^="/admin"]')).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expectNoPanelLinks(page);
+  await expect(page.getByText("Administración", { exact: true })).toHaveCount(0);
 });
 
-test("the administrator still sees the 8 panel sections on /admin, on desktop and phone", async ({ page }) => {
+test("the administrator still sees the 9 panel sections on /admin, on desktop and phone", async ({ page }) => {
   await login(page, "admin");
   await page.goto("/admin/inventario");
   expect(await sectionLabels(page)).toEqual(PANEL_SECTIONS.map(([n]) => n));
