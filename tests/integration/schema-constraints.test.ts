@@ -115,6 +115,7 @@ const CHECK_CASES: CheckCase[] = [
   { constraint: "users_name_not_blank", table: "users", insert: { name: "   " } },
   { constraint: "users_password_hash_format", table: "users", insert: { password_hash: "plaintext" } },
   { constraint: "users_active_bool", table: "users", insert: { active: 2 } },
+  { constraint: "users_must_change_password_bool", table: "users", insert: { must_change_password: 2 } },
   // sessions
   { constraint: "sessions_token_hash_hex", table: "sessions", insert: { token_hash: "abc" } },
   { constraint: "sessions_token_hash_hex", table: "sessions", insert: { token_hash: "A".repeat(64) } },
@@ -122,6 +123,11 @@ const CHECK_CASES: CheckCase[] = [
   // login_failures (D-034): only SHA-256 digests, never an e-mail or an IP in clear
   { constraint: "login_failures_bucket_hex", table: "login_failures", insert: { bucket: "admin@rosinelda.test" } },
   { constraint: "login_failures_bucket_hex", table: "login_failures", insert: { bucket: "B".repeat(64) } },
+  // login_attempts (D-043): HMAC keys only, a closed key kind and a 0/1 outcome
+  { constraint: "login_attempts_key_kind_check", table: "login_attempts", insert: { key_kind: "user" } },
+  { constraint: "login_attempts_key_hex", table: "login_attempts", insert: { key: "203.0.113.7" } },
+  { constraint: "login_attempts_key_hex", table: "login_attempts", insert: { key: "E".repeat(64) } },
+  { constraint: "login_attempts_success_bool", table: "login_attempts", insert: { success: 2 } },
   // settings / shop_info / promotions
   { constraint: "settings_single_row", table: "settings", insert: { id: 2 } },
   { constraint: "settings_iva_rate_range", table: "settings", update: { id: () => 1, set: { iva_rate_bp: 10_001 } } },
