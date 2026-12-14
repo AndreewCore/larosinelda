@@ -41,6 +41,14 @@ const demo = (text: string): string => text;
  * seed upgrades it only while its description and recipe are the seeded ones.
  */
 export const BASKET_DESCRIPTION = "Canasta crocante con tres bolas.";
+/**
+ * Products the seed no longer creates and deactivates where an earlier seed
+ * left them (never deleted: past sales point at them). «Fruta picada» had no
+ * illustration and the builder already offers fresa, kiwi and frambuesa
+ * (participant, 2026-12-13).
+ */
+export const RETIRED_PRODUCTS = [{ categorySlug: "toppings", name: "Fruta picada" }] as const;
+
 export const LEGACY_BASKET = { categorySlug: "conos", name: "Canasta de waffle", description: "Canasta crocante con dos bolas." } as const;
 
 const flavour = (name: string): ProductSeed => ({
@@ -117,7 +125,6 @@ export const CATALOG_SEED: CatalogSeed = [
       { name: "Salsa de chocolate", priceCents: 50, description: demo("Un chorrito de salsa de chocolate."), illustration: "salsa-chocolate" },
       { name: "Chispas de colores", priceCents: 40, description: demo("Chispas de azúcar de colores."), illustration: "top-chispas" },
       { name: "Galleta", priceCents: 50, description: demo("Una galleta crocante para acompañar."), illustration: "top-galleta" },
-      { name: "Fruta picada", priceCents: 75, description: demo("Fruta fresca de temporada, picada.") }, // no illustration yet (D-038): placeholder,
       // Toppings of the ice cream builder (D-038).
       { name: "Salsa de frutilla", priceCents: 50, description: demo("Un chorrito de salsa de frutilla."), illustration: "salsa-frutilla" },
       { name: "Barquillo", priceCents: 50, description: demo("Barquillo crocante en trocitos."), illustration: "top-barquillo" },
