@@ -647,3 +647,4 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-13 | 11.5 | Ensayo de la 0008 | ✅ sobre copias locales de `data/e2e.db` y `data/f114.db` (nunca Turso); detalle en D-043 |
 | 2026-12-13 | 11.6 | lint · typecheck · test · test:int · build · e2e afectados (invoices, site, responsive, home) | ✅ exit 0 en todos; 859/859 unitarias, 392/392 integración, e2e 42 + 2 omitidas (`site.spec` ajustado al mapa de la v1.3.4, D-044) |
 | 2026-12-13 | 12 | lint · typecheck · test · test:int · build · e2e afectados (annex, dashboard, home, site) | ✅ exit 0 en todos; 868/868 unitarias, 393/393 integración, e2e 42 + 2 omitidas; 0009 ensayada en `data/e2e.db` (D-045) |
+| 2026-12-13 | 12b | lint · typecheck · test · test:int · build · e2e afectados (inventory, dashboard) | ✅ exit 0 en todos; 872/872 unitarias, 394/394 integración (D-046) |

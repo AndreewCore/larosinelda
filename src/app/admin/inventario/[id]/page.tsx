@@ -10,7 +10,7 @@ import { AccessDenied } from "@/components/staff/access-denied";
 import { PageBanner } from "@/components/staff/page-banner";
 import { PageSkeleton } from "@/components/staff/page-skeleton";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatQuantity } from "@/modules/inventory/domain/supply";
+import { formatQuantity, isLowStock } from "@/modules/inventory/domain/supply";
 import { getPageAccess } from "@/shared/auth/dal";
 import { getContainer } from "@/shared/container";
 import { NotFoundError } from "@/shared/errors";
@@ -22,17 +22,26 @@ export const metadata = { title: "Insumo · La Rosinelda" };
 const HISTORY_LIMIT = 50;
 
 /** /admin/inventario/:id — stock, entries, history and settings of one supply (administrators). */
-export default function SupplyPage({ params }: PageProps<"/admin/inventario/[id]">) {
+export default function SupplyPage({ params, searchParams }: PageProps<"/admin/inventario/[id]">) {
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <SupplyDetail params={params} />
+      <SupplyDetail params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
 /** Resolves the id inside <Suspense>, checks access and loads the supply with its history. */
-async function SupplyDetail({ params }: { params: Promise<{ id: string }> }) {
+async function SupplyDetail({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { id: raw } = await params;
+  // `?reponer=` from the low-stock alert (D-046): only a positive whole number prefills the entry; anything else is ignored.
+  const reponer = (await searchParams).reponer;
+  const suggested = typeof reponer === "string" && /^[1-9]\d{0,6}$/.test(reponer) ? Number(reponer) : undefined;
   const { user, allowed } = await getPageAccess(["ADMIN"], `/admin/inventario/${raw}`);
   if (!allowed) return <AccessDenied user={user} area="el inventario" />;
   const { inventory } = getContainer();
@@ -75,7 +84,8 @@ async function SupplyDetail({ params }: { params: Promise<{ id: string }> }) {
           <CardContent>
             {supply.active ? (
               // key: after an entry the ledger position changes; remounting keeps the form in step with it.
-              <StockEntryForm key={supply.lastMovementSeq} supplyId={supply.id} unit={supply.unit} lastMovementSeq={supply.lastMovementSeq} />
+              // The prefill only while still low, so the remount after the entry cannot offer the same delivery twice.
+              <StockEntryForm key={supply.lastMovementSeq} supplyId={supply.id} unit={supply.unit} lastMovementSeq={supply.lastMovementSeq} suggested={isLowStock(supply) ? suggested : undefined} />
             ) : (
               <p className="text-muted-foreground">El insumo está desactivado. Actívalo para registrar ingresos.</p>
             )}

@@ -16,7 +16,7 @@ import { parseQuantity } from "./quantity-input";
  * so a double click or a stale page gets a clear 409 instead of adding the
  * same delivery twice.
  */
-export function StockEntryForm({ supplyId, unit, lastMovementSeq }: { supplyId: number; unit: SupplyUnit; lastMovementSeq: number }) {
+export function StockEntryForm({ supplyId, unit, lastMovementSeq, suggested }: { supplyId: number; unit: SupplyUnit; lastMovementSeq: number; suggested?: number }) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +61,7 @@ export function StockEntryForm({ supplyId, unit, lastMovementSeq }: { supplyId: 
     <form onSubmit={onSubmit} noValidate className="space-y-4">
       <div className="space-y-1.5">
         <Label htmlFor="entry-quantity">Cantidad ({UNIT_LABEL[unit].many})</Label>
-        <Input id="entry-quantity" name="quantity" inputMode="numeric" autoComplete="off" required placeholder="1000" className="h-11" {...invalid("quantity")} />
+        <Input id="entry-quantity" name="quantity" defaultValue={suggested} inputMode="numeric" autoComplete="off" required placeholder="1000" className="h-11" {...invalid("quantity")} />
         {hint("quantity")}
       </div>
       <div className="space-y-1.5">

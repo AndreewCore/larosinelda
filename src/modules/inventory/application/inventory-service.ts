@@ -5,11 +5,15 @@ import type {
   StockEntryInput,
   UpdateSupplyInput,
 } from "@/modules/inventory/application/inventory.dto";
-import type { InventoryLedger, InventoryRepository, Movement, RecipeItem, Supply } from "@/modules/inventory/application/ports";
+import type { InventoryLedger, InventoryRepository, LowStockSupply, Movement, RecipeItem, Supply } from "@/modules/inventory/application/ports";
+import { RESTOCK_WINDOW_DAYS, suggestRestock } from "@/modules/inventory/domain/restock";
 import { changedSupplyFields, lowStockAlerts } from "@/modules/inventory/domain/supply";
+import { shopDayOf, shopDayWindow } from "@/shared/domain/shop-calendar";
 import type { DbExecutor, Tx } from "@/shared/db/client";
 import type { UnitOfWork } from "@/shared/db/uow";
 import { ConflictError, NotFoundError, UnprocessableError } from "@/shared/errors";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type InventoryServiceDeps = {
   db: DbExecutor;
@@ -50,9 +54,16 @@ export class InventoryService {
     return this.reader.listSupplies();
   }
 
-  /** Active supplies at or below their minimum, most urgent first. */
-  async lowStock(): Promise<Supply[]> {
-    return lowStockAlerts(await this.reader.listSupplies());
+  /** Active supplies at or below their minimum, most urgent first, each with its suggested restock (D-046). */
+  async lowStock(): Promise<LowStockSupply[]> {
+    const reader = this.reader;
+    const [supplies, now] = await Promise.all([reader.listSupplies(), reader.now()]);
+    const low = lowStockAlerts(supplies);
+    if (low.length === 0) return [];
+    // The last 7 Ecuador shop days, today included, like the panel's «7 días».
+    const { toMs } = shopDayWindow(shopDayOf(now));
+    const consumption = await reader.saleConsumption(toMs - RESTOCK_WINDOW_DAYS * DAY_MS, toMs);
+    return low.map((s) => ({ ...s, restock: suggestRestock(s, consumption.get(s.id) ?? 0) }));
   }
 
   /** One supply; NotFoundError if it does not exist. */

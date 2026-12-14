@@ -1,4 +1,5 @@
 import type { MOVEMENT_TYPES } from "@/db/schema/enums";
+import type { RestockSuggestion } from "@/modules/inventory/domain/restock";
 import type { RecipeLine } from "@/modules/inventory/domain/stock";
 import type { SupplyFields, SupplyUnit } from "@/modules/inventory/domain/supply";
 
@@ -14,6 +15,9 @@ export type Supply = SupplyFields & {
   version: number;
   updatedAt: number;
 };
+
+/** A low-stock supply with its suggested restock (D-046). */
+export type LowStockSupply = Supply & { restock: RestockSuggestion };
 
 /** One row of the append-only history, with who recorded it. */
 export type Movement = {
@@ -45,6 +49,14 @@ export interface InventoryRepository {
   insertSupply(data: SupplyFields & { unit: SupplyUnit }): Promise<number>;
   /** Applies `changes` only at `expectedVersion` and bumps it; rows updated (0 or 1). */
   updateSupply(id: number, expectedVersion: number, changes: Partial<SupplyFields>): Promise<number>;
+
+  /** The database clock, in ms: the restock window follows the same clock as the sales. */
+  now(): Promise<number>;
+  /**
+   * Net sale consumption per supply in [fromMs, toMs): SALE_OUT minus
+   * VOID_RETURN, aggregated in SQL (D-046). Supplies with no movement are absent.
+   */
+  saleConsumption(fromMs: number, toMs: number): Promise<Map<number, number>>;
 
   /** Latest movements of a supply first (by `supply_seq`, never by time). */
   listMovements(supplyId: number, limit: number): Promise<Movement[]>;
