@@ -231,6 +231,20 @@
  * section. A mask over a 6 % brown, so the colour stays a mix of the tokens;
  * text on top keeps AA (it darkens the sky by at most 6 %).
  */
+/*
+ * Soft bands of the public home page (hotfix after D-045): the yellow and sky
+ * tints fade in and out over the page's «Tarde de cielo» gradient instead of
+ * flat blocks with hard brown edges. The full tint (--band-yellow,
+ * --band-sky) stays in the middle, where the text sits, so the AA contrast
+ * of tests/unit/brand-contrast.test.ts still holds.
+ */
+.band-soft-yellow {
+  background-image: linear-gradient(180deg, transparent 0%, var(--band-yellow) 22%, var(--band-yellow) 78%, transparent 100%);
+}
+.band-soft-sky {
+  background-image: linear-gradient(180deg, transparent 0%, var(--band-sky) 22%, var(--band-sky) 78%, transparent 100%);
+}
+
 .since-1988-backdrop {
   background-color: color-mix(in srgb, var(--brand-brown) 6%, transparent);
   -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='560' height='420'><g font-family='Arial,Helvetica,sans-serif' font-weight='800' fill='black' transform='rotate(-8 280 210)'><text x='36' y='180' font-size='150' letter-spacing='-4'>1988</text><text x='300' y='330' font-size='24' letter-spacing='8'>DESDE 1988</text></g></svg>");
