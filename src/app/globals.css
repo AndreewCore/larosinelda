@@ -232,17 +232,28 @@
  * text on top keeps AA (it darkens the sky by at most 6 %).
  */
 /*
- * Soft bands of the public home page (hotfix after D-045): the yellow and sky
- * tints fade in and out over the page's «Tarde de cielo» gradient instead of
- * flat blocks with hard brown edges. The full tint (--band-yellow,
- * --band-sky) stays in the middle, where the text sits, so the AA contrast
- * of tests/unit/brand-contrast.test.ts still holds.
+ * Bands of the public home page (hotfix after D-045): square blocks of their
+ * own flat tint (--band-yellow, --band-sky), like before; only the first
+ * 72 px blend from the section above (the previous band's tint, or the
+ * «Tarde de cielo» page gradient) instead of a hard brown line. The text sits
+ * on the full tint, so the AA contrast of tests/unit/brand-contrast.test.ts
+ * still holds.
  */
 .band-soft-yellow {
-  background-image: linear-gradient(180deg, transparent 0%, var(--band-yellow) 22%, var(--band-yellow) 78%, transparent 100%);
+  --band: var(--band-yellow);
 }
 .band-soft-sky {
-  background-image: linear-gradient(180deg, transparent 0%, var(--band-sky) 22%, var(--band-sky) 78%, transparent 100%);
+  --band: var(--band-sky);
+}
+.band-soft-yellow,
+.band-soft-sky {
+  background-image: linear-gradient(180deg, var(--band-from, transparent) 0, var(--band) 72px, var(--band) 100%);
+}
+.band-soft-sky + .band-soft-yellow {
+  --band-from: var(--band-sky);
+}
+.band-soft-yellow + .band-soft-sky {
+  --band-from: var(--band-yellow);
 }
 
 .since-1988-backdrop {
