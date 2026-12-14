@@ -16,6 +16,7 @@ import {
   CUSTOMER_ID_TYPES,
   DISCOUNT_TYPES,
   INVOICE_STATUSES,
+  KITCHEN_STATUSES,
   OPERATION_STATES,
   PAYMENT_METHODS,
   PAYMENT_STATUSES,
@@ -117,6 +118,11 @@ export const sales = sqliteTable(
     status: text("status", { enum: SALE_STATUSES }).notNull().default("COMPLETED"),
     voidedAt: integer("voided_at"),
     voidedBy: integer("voided_by").references(() => users.id),
+    /**
+     * Kitchen screen state (D-047). Defaults to DELIVERED so sales from before
+     * 0010 never show in the kitchen; checkout sets PREPARING explicitly.
+     */
+    kitchenStatus: text("kitchen_status", { enum: KITCHEN_STATUSES }).notNull().default("DELIVERED"),
     createdAt: createdAt(),
   },
   (t) => [
@@ -124,6 +130,7 @@ export const sales = sqliteTable(
     index("sales_cashier_idx").on(t.cashierId),
     index("sales_status_created_idx").on(t.status, t.createdAt),
     check("sales_status_check", sql`${t.status} IN (${sqlList(SALE_STATUSES)})`),
+    check("sales_kitchen_status_check", sql`${t.kitchenStatus} IN (${sqlList(KITCHEN_STATUSES)})`),
     check("sales_discount_type_check", sql`${t.discountType} IN (${sqlList(DISCOUNT_TYPES)})`),
     check(
       "sales_discount_value_range",

@@ -13,12 +13,14 @@ export const ADMIN_NAV: readonly NavItem[] = [
   { href: "/admin/usuarios", label: "Usuarios", icon: "users" },
   { href: "/admin/ajustes", label: "Ajustes", icon: "settings" },
   { href: "/pos", label: "Caja", icon: "till" },
+  { href: "/pos/cocina", label: "Cocina", icon: "kitchen" },
 ];
 
 /** The till's own sections, the same for every role. */
 export const POS_NAV: readonly NavItem[] = [
   { href: "/pos", label: "Caja", icon: "till", exact: true },
   { href: "/pos/facturas", label: "Facturas", icon: "invoices" },
+  { href: "/pos/cocina", label: "Cocina", icon: "kitchen" },
 ];
 
 const PANEL_LINK: NavItem = { href: "/admin", label: "Panel", icon: "panel" };

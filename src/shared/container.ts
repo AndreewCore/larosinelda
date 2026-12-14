@@ -30,6 +30,8 @@ import { listBuilderCatalog } from "@/modules/site/infrastructure/drizzle-builde
 import { DrizzleShopInfoRepository } from "@/modules/site/infrastructure/drizzle-shop-info-repository";
 import { SettingsService } from "@/modules/settings/application/settings-service";
 import { DrizzleSettingsRepository } from "@/modules/settings/infrastructure/drizzle-settings-repository";
+import { KitchenService } from "@/modules/kitchen/application/kitchen-service";
+import { DrizzleKitchenRepository } from "@/modules/kitchen/infrastructure/drizzle-kitchen-repository";
 import { resolveAuthSecret } from "@/shared/auth/auth-secret";
 import { getDatabase, type Database } from "@/shared/db/client";
 import { UnitOfWork } from "@/shared/db/uow";
@@ -107,6 +109,7 @@ export function createContainer(
         return interleave(names("Sabores"), names("Copas"));
       },
     }),
+    kitchen: new KitchenService({ db, repository: (executor) => new DrizzleKitchenRepository(executor) }),
     billing: new BillingService({
       db,
       uow,

@@ -9,6 +9,7 @@ describe("posNavFor", () => {
     expect(posNavFor("ADMIN").map((i) => [i.label, i.href])).toEqual([
       ["Caja", "/pos"],
       ["Facturas", "/pos/facturas"],
+      ["Cocina", "/pos/cocina"],
       ["Panel", "/admin"],
     ]);
   });
@@ -28,15 +29,15 @@ describe("posNavFor", () => {
 
   it("does not mutate the shared POS_NAV list", () => {
     posNavFor("ADMIN");
-    expect(POS_NAV.map((i) => i.label)).toEqual(["Caja", "Facturas"]);
+    expect(POS_NAV.map((i) => i.label)).toEqual(["Caja", "Facturas", "Cocina"]);
   });
 });
 
 // Phase 11.4 (D-042): the panel's frame shows its sections only to whoever may enter it.
 describe("adminNavFor", () => {
-  it("gives the administrator the 9 panel sections, «Usuarios» included (D-043)", () => {
+  it("gives the administrator the 10 panel sections, «Usuarios» and «Cocina» included (D-043, D-047)", () => {
     expect(adminNavFor("ADMIN")).toEqual(ADMIN_NAV);
-    expect(adminNavFor("ADMIN")).toHaveLength(9);
+    expect(adminNavFor("ADMIN")).toHaveLength(10);
     expect(adminNavFor("ADMIN").find((i) => i.href === "/admin/usuarios")).toMatchObject({ label: "Usuarios", icon: "users" });
   });
 

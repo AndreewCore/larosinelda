@@ -71,6 +71,13 @@
       "when": 1797216964472,
       "tag": "0009_shop_info_daily_product",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797220570933,
+      "tag": "0010_sales_kitchen_status",
+      "breakpoints": true
     }
   ]
 }

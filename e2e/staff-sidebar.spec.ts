@@ -21,16 +21,19 @@ const PANEL_SECTIONS = [
   ["Usuarios", /\/admin\/usuarios$/],
   ["Ajustes", /\/admin\/ajustes$/],
   ["Caja", /\/pos$/],
+  ["Cocina", /\/pos\/cocina$/],
 ] as const;
 const TILL_SECTIONS: Record<Role, ReadonlyArray<readonly [string, RegExp]>> = {
   admin: [
     ["Caja", /\/pos$/],
     ["Facturas", /\/pos\/facturas$/],
+    ["Cocina", /\/pos\/cocina$/],
     ["Panel", /\/admin$/],
   ],
   cashier: [
     ["Caja", /\/pos$/],
     ["Facturas", /\/pos\/facturas$/],
+    ["Cocina", /\/pos\/cocina$/],
   ],
 };
 

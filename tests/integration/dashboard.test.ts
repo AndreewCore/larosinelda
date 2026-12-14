@@ -34,6 +34,7 @@ const checkoutRoute = await import("@/app/api/sales/checkout/route");
 const voidRoute = await import("@/app/api/invoices/[id]/void/route");
 const dashboardRoute = await import("@/app/api/dashboard/route");
 const interruptRoute = await import("@/app/api/sales/operations/[id]/interrupt/route");
+const kitchenRoute = await import("@/app/api/kitchen/[saleId]/route");
 
 const hasher = new ScryptPasswordHasher({ N: 2 ** 10, r: 8, p: 1, keyLength: 32, saltLength: 16 });
 const config = seedConfigFromEnv({
@@ -442,5 +443,55 @@ describe("«Cerrar como interrumpida» (T8, D-028)", () => {
     expect(completed.body.error.code).toBe("OPERATION_ALREADY_CLOSED");
     const [op] = await t.db.select().from(checkoutOperations).where(and(eq(checkoutOperations.id, sold.body.operationId), eq(checkoutOperations.state, "COMPLETED")));
     expect(op.generation).toBe(1);
+  });
+});
+
+describe("kitchen screen (D-047)", () => {
+  /** PATCH /api/kitchen/:saleId as `as`. */
+  async function advance(saleId: number, status: string, as: As = "cashier") {
+    state.token = as === "anon" ? undefined : tokens[as];
+    const res = await kitchenRoute.PATCH(
+      new Request(`http://localhost/api/kitchen/${saleId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ status }) }),
+      { params: Promise.resolve({ saleId: String(saleId) }) },
+    );
+    return { status: res.status, body: (await res.json()) as ErrorBody };
+  }
+  const kitchenStatus = async (saleId: number) => (await t.db.select({ s: sales.kitchenStatus }).from(sales).where(eq(sales.id, saleId)))[0].s;
+
+  it("a new sale is born PREPARING and moves to READY then DELIVERED; a repeated or stale tap is 409", async () => {
+    const res = await checkout(await order([["Copa Amor", 1]], "CASH"));
+    expect(res.status).toBe(201);
+    const id = res.body.saleId;
+    expect(await kitchenStatus(id)).toBe("PREPARING");
+    expect((await state.app!.kitchen.today()).find((o) => o.saleId === id)).toMatchObject({ status: "PREPARING", invoiceNumber: res.body.invoice.number, items: [{ name: "Copa Amor", quantity: 1 }] });
+
+    // Two simultaneous taps from two screens: exactly one wins, the other is 409, and no step is skipped.
+    const [a, b] = await Promise.all([advance(id, "READY"), advance(id, "READY", "admin")]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    expect(await kitchenStatus(id)).toBe("READY");
+    expect((await advance(id, "READY")).status).toBe(409);
+    expect((await advance(id, "DELIVERED")).status).toBe(200);
+    expect(await kitchenStatus(id)).toBe("DELIVERED");
+    expect((await advance(id, "DELIVERED")).status).toBe(409);
+    expect((await advance(id, "PREPARING")).status).toBe(409);
+    expect((await advance(id, "READY", "anon")).status).toBe(401);
+  });
+
+  it("skipping a step is 422; sales from before 0010 default to DELIVERED", async () => {
+    const res = await checkout(await order([["Copa Amor", 1]], "CASH"));
+    expect((await advance(res.body.saleId, "DELIVERED")).status).toBe(422);
+    expect(await kitchenStatus(res.body.saleId)).toBe("PREPARING");
+    const [row] = await t.db.all<{ dflt: string }>(sql`SELECT dflt_value AS dflt FROM pragma_table_info('sales') WHERE name = 'kitchen_status'`);
+    expect(row.dflt).toBe("'DELIVERED'");
+  });
+
+  it("a voided sale leaves the kitchen list and cannot be advanced", async () => {
+    const kept = await checkout(await order([["Copa Amor", 1]], "CASH"));
+    const voided = await checkout(await order([["Copa Frisky", 1]], "CASH"));
+    await voidInvoice(voided.body.invoice.id);
+    const ids = (await state.app!.kitchen.today()).map((o) => o.saleId);
+    expect(ids).toContain(kept.body.saleId);
+    expect(ids).not.toContain(voided.body.saleId);
+    expect((await advance(voided.body.saleId, "READY")).status).toBe(404);
   });
 });
