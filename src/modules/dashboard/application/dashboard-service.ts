@@ -2,7 +2,7 @@ import type { DashboardRepository, StaleOperation } from "@/modules/dashboard/ap
 import { CHART_TOP_LIMIT, resolveCharts, type ChartRange, type SalesCharts } from "@/modules/dashboard/domain/charts";
 import { completeMethodTotals, TOP_PRODUCTS_LIMIT, type MethodTotal, type TopProduct } from "@/modules/dashboard/domain/metrics";
 import { shopDayOf, shopDayWindow } from "@/shared/domain/shop-calendar";
-import type { Supply } from "@/modules/inventory/application/ports";
+import type { LowStockSupply } from "@/modules/inventory/application/ports";
 import type { CheckoutResponse } from "@/modules/sales/application/checkout-service";
 import type { OperationRow } from "@/modules/sales/application/ports";
 import type { DbExecutor } from "@/shared/db/client";
@@ -12,7 +12,7 @@ export type DashboardServiceDeps = {
   db: DbExecutor;
   repository: (executor: DbExecutor) => DashboardRepository;
   /** The phase-3 low-stock alert (M5), reused as is. */
-  lowStock: () => Promise<Supply[]>;
+  lowStock: () => Promise<LowStockSupply[]>;
   /** CheckoutService.recover(): the same takeover the POS uses (T8). */
   recover: (operationId: number) => Promise<CheckoutResponse>;
   findOperation: (operationId: number) => Promise<OperationRow | null>;
@@ -28,7 +28,7 @@ export type DaySummary = {
   methods: MethodTotal[];
   topByUnits: TopProduct[];
   topByRevenue: TopProduct[];
-  lowStock: Supply[];
+  lowStock: LowStockSupply[];
 };
 
 /** What closing an interrupted operation answers. */

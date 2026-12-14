@@ -36,6 +36,22 @@ export const movementColumns = {
 export class DrizzleInventoryRepository implements InventoryRepository {
   constructor(private readonly db: DbExecutor) {}
 
+  async now(): Promise<number> {
+    const [row] = await this.db.all<{ now: number }>(sql`SELECT ${DB_NOW_MS} AS now`);
+    return row.now;
+  }
+
+  async saleConsumption(fromMs: number, toMs: number): Promise<Map<number, number>> {
+    // A voided sale returns its supplies (VOID_RETURN): netting it keeps an annulled order from inflating the need.
+    const rows = await this.db.all<{ supplyId: number; consumed: number }>(sql`
+      SELECT supply_id AS supplyId,
+             sum(CASE type WHEN 'SALE_OUT' THEN quantity ELSE -quantity END) AS consumed
+      FROM inventory_movements
+      WHERE type IN ('SALE_OUT', 'VOID_RETURN') AND created_at >= ${fromMs} AND created_at < ${toMs}
+      GROUP BY supply_id`);
+    return new Map(rows.map((r) => [Number(r.supplyId), Math.max(0, Number(r.consumed))]));
+  }
+
   async listSupplies(): Promise<Supply[]> {
     return this.db.select(supplyColumns).from(supplies).orderBy(asc(supplies.name));
   }
