@@ -67,7 +67,7 @@ describe("seeded shop information (D-031, D-037: real contact data, demo texts m
       phone: "(06) 264-0108",
       whatsappUrl: "https://wa.me/593992579079?text=Hola%2C%20Rosinelda",
       email: null,
-      openingHours: "Cierra a las 19:00",
+      openingHours: "Abierto todos los días de 09:00 a 19:00",
       instagramUrl: "https://www.instagram.com/rosinelda_ec",
       facebookUrl: "https://www.facebook.com/rosineldaec",
       tiktokUrl: null,

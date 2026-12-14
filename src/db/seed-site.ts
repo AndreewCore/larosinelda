@@ -10,6 +10,9 @@ export const SHOP_LINKS = {
 /** Facebook link seeded before D-037; a row still holding it gets the current one. */
 export const LEGACY_FACEBOOK_URL = "https://www.facebook.com/rosineldaec/";
 
+/** Hours seeded before the shop confirmed them (only the closing time was known); the seed swaps it for the current ones. */
+export const LEGACY_OPENING_HOURS = "Cierra a las 19:00";
+
 /**
  * DEMO CONTENT (D-037): invented for the demonstration so that no public
  * field is empty. Not published by the shop; the administrator replaces it
@@ -34,8 +37,8 @@ export const SHOP_INFO_SEED: Omit<ShopInfoFields, "heroImageUrl" | "featuredProd
   phone: "(06) 264-0108",
   whatsappUrl: SHOP_LINKS.whatsappUrl,
   email: null,
-  // Only the closing time is confirmed (Google Business); opening time and days are not published (D-031).
-  openingHours: "Cierra a las 19:00",
+  // Confirmed by the participant on 2026-12-13: every day from 09:00 to 19:00.
+  openingHours: "Abierto todos los días de 09:00 a 19:00",
   instagramUrl: SHOP_LINKS.instagramUrl,
   facebookUrl: SHOP_LINKS.facebookUrl,
   tiktokUrl: null,

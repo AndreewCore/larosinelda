@@ -6,7 +6,7 @@ import { AnimatedBrandLogo } from "@/components/brand/interaction/animated-logo"
 import { drawerLinkClass } from "@/components/brand/interaction/drawer-styles";
 import { NavDrawer } from "@/components/brand/interaction/nav-drawer";
 import { cn } from "@/lib/utils";
-import { mapsHref, telHref } from "@/modules/site/domain/shop-info";
+import { mapsHref, SHOP_LOCATION, telHref } from "@/modules/site/domain/shop-info";
 import { getContainer } from "@/shared/container";
 import { containerClass, eyebrowClass, pillButtonClass } from "./site-styles";
 import { ScrollToHash } from "./scroll-to-hash";
@@ -266,6 +266,17 @@ export function SiteFooter() {
             <FooterContact />
           </Suspense>
         </section>
+      </div>
+      {/* The shop on the map, at the very end of every public page. */}
+      <div className={cn(containerClass, "pb-10")}>
+        <iframe
+          data-testid="shop-map"
+          title="Mapa de Google con la ubicación de La Rosinelda en Ibarra"
+          src={SHOP_LOCATION.embedUrl}
+          loading="lazy"
+          referrerPolicy="no-referrer-when-downgrade"
+          className="block h-72 w-full rounded-[28px] border-3 border-brand-white bg-brand-brown-light sm:h-96"
+        />
       </div>
       <div className="border-t-3 border-brand-brown-light">
         <p data-testid="demo-notice" className={cn(containerClass, "py-5 text-center text-sm")}>
