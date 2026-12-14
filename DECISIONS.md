@@ -1915,3 +1915,17 @@ la contraseña actual en «Mi cuenta» no cuenta para el límite: exige una sesi
   `e2e/annex.spec.ts` (los dos gráficos, el rango y el helado del día en la portada). Pruebas existentes
   modificadas: `schema-constraints` cuenta 25 claves foráneas (antes 24) y `site.test` deja las dos columnas nuevas
   fuera del cuerpo del formulario y comprueba el helado del día sembrado.
+
+## D-046 · Reposición sugerida (fase 12b) (2026-12-13)
+
+- Cada insumo de la alerta «Stock bajo» (panel e inventario) muestra cuánto reponer y por qué, p. ej. «Reponer
+  1,700 g: el consumo de 7 días es de 2,450 g y el mínimo es 800 g».
+- Regla pura `suggestRestock` (`inventory/domain/restock.ts`): consumo diario = consumo neto de venta de 7 días ÷ 7;
+  objetivo = máx(2 × mínimo, consumo diario × 7); sugerida = objetivo − stock, redondeada hacia arriba a 100 (g, ml)
+  o a 1 (u.), nunca negativa. Sin ventas, objetivo = 2 × mínimo. El doble del mínimo deja margen sobre el umbral.
+- Consumo en SQL (`saleConsumption`): SALE_OUT menos VOID_RETURN (una venta anulada devuelve sus insumos) agrupado
+  por insumo, en los 7 días de Ecuador que terminan hoy según el reloj de la base, como el panel. Sin migración.
+- «Registrar entrada» abre la ficha del insumo con `?reponer=N` y la cantidad precargada, solo mientras siga bajo
+  (así la recarga tras el ingreso no ofrece la misma entrada dos veces).
+- Pruebas: unitarias de la regla (sin ventas, con ventas, sobre el objetivo, redondeo) e integración del borde de la
+  ventana. Ninguna prueba existente modificada.

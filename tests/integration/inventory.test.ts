@@ -373,6 +373,22 @@ describe("recipe consumption (phase 4 will call it from checkout; tested here on
     expect(rows.every((r) => r.saleItemId === item.saleItemId)).toBe(true);
   });
 
+  it("saleConsumption sums the SALE_OUT of a window in SQL: a movement on the inclusive start counts, one on the exclusive end does not (D-046)", async () => {
+    // The ledger is append-only (a trigger refuses UPDATE), so the window is placed on the movements' real times.
+    const inside = await consume(await saleItemFor("Copa Amor", 1));
+    await new Promise((resolve) => setTimeout(resolve, 5)); // distinct created_at for the second sale
+    const outside = await consume(await saleItemFor("Copa Amor", 2));
+    const fromMs = inside[0].createdAt;
+    const toMs = outside[0].createdAt;
+    expect(toMs).toBeGreaterThan(fromMs);
+    const chocolate = await supplyByName("Helado de chocolate");
+    const repo = new DrizzleInventoryRepository(t.db);
+    // Copa Amor takes 160 g of chocolate each: only the copa on the start edge counts; one ms later both do.
+    expect((await repo.saleConsumption(fromMs, toMs)).get(chocolate.id)).toBe(160);
+    expect((await repo.saleConsumption(fromMs, toMs + 1)).get(chocolate.id)).toBe(480);
+    expect((await repo.saleConsumption(fromMs + 1, toMs + 1)).get(chocolate.id)).toBe(320);
+  });
+
   it("without stock it refuses with every shortage and writes nothing", async () => {
     const item = await saleItemFor("Canasta de waffle", 13); // 12 baskets in stock
     const before = await snapshot();

@@ -8,7 +8,7 @@ import { AccessDenied } from "@/components/staff/access-denied";
 import { PageBanner } from "@/components/staff/page-banner";
 import { PageSkeleton } from "@/components/staff/page-skeleton";
 import { Button } from "@/components/ui/button";
-import { lowStockAlerts, formatQuantity } from "@/modules/inventory/domain/supply";
+import { formatQuantity } from "@/modules/inventory/domain/supply";
 import { getPageAccess } from "@/shared/auth/dal";
 import { getContainer } from "@/shared/container";
 
@@ -27,12 +27,13 @@ export default function InventoryPage() {
 async function InventoryAdmin() {
   const { user, allowed } = await getPageAccess(["ADMIN"], "/admin/inventario");
   if (!allowed) return <AccessDenied user={user} area="el inventario" />;
-  const supplies = await getContainer().inventory.listSupplies();
+  const inventory = getContainer().inventory;
+  const [supplies, low] = await Promise.all([inventory.listSupplies(), inventory.lowStock()]);
 
   return (
     <>
       <PageBanner title="Inventario">{supplies.length} insumos. Cada ingreso queda en el historial del insumo.</PageBanner>
-      <LowStockAlert supplies={lowStockAlerts(supplies)} />
+      <LowStockAlert supplies={low} />
       <div className="mb-6">
         <Button asChild size="lg">
           <Link href="/admin/inventario/nuevo">
