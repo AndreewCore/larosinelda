@@ -15,7 +15,22 @@ la heladería **La Rosinelda** de Ibarra · VibeThon 2026 (IEEE Computer Society
 | Cajero | _pendiente_ | _pendiente_ | `/pos` (vender y consultar facturas) |
 
 Las define el participante y se publican aquí después de sembrar producción; nunca antes ni en otro archivo del
-repositorio. Tras 5 contraseñas erróneas seguidas para un correo, el login espera 15 minutos (D-034).
+repositorio. Tras 5 contraseñas erróneas en 15 minutos para un correo (o 20 desde una misma IP), ese correo (o esa IP)
+queda bloqueado 15 minutos, con el mismo mensaje que una contraseña errónea (D-043).
+
+## Usuarios y acceso (fase 11.5, D-043)
+- **`/admin/usuarios`** (solo administrador, enlace «Usuarios» en la barra lateral): lista nombre, correo, rol, estado y
+  si la persona debe cambiar su contraseña. Se **crean** con nombre, correo y rol: el servidor genera una **contraseña
+  temporal** de 14 caracteres sin caracteres ambiguos, que se muestra **una sola vez** con un botón «Copiar» y nunca se
+  guarda en claro. Se editan el nombre y el rol (el correo no), se **desactivan y reactivan** (no se borran nunca; al
+  desactivar se cierran sus sesiones) y se **restablece la contraseña** (nueva temporal, cierre de sesiones).
+- Nadie puede desactivarse ni cambiarse el rol a sí mismo, y siempre queda al menos un administrador activo.
+- **Primer acceso:** con una contraseña temporal, cualquier página del personal lleva a **«Elige tu contraseña»**
+  (`/cuenta/contrasena`); la nueva no puede ser la temporal.
+- **«Mi cuenta»** (`/cuenta`, al pie de la barra lateral; en el celular, el icono de persona junto a «Salir»): nombre,
+  correo, rol y cambio de la propia contraseña pidiendo la actual. Cambiarla cierra las sesiones en otros equipos.
+- Contraseñas de 10 a 128 caracteres, sin otras reglas: una frase fácil de recordar sirve.
+- Los usuarios sembrados (`SEED_*`) no tienen que cambiar su contraseña.
 
 ## Stack
 Next.js 16.5 (App Router, Route Handlers, Cache Components) · React 19 · TypeScript strict · Tailwind CSS 4 ·
@@ -62,15 +77,17 @@ erDiagram
     int starts_at
     int ends_at
   }
-  login_failures {
-    text bucket "SHA-256 de correo o IP"
-    int failed_at
+  login_attempts {
+    text key_kind "email | ip"
+    text key "HMAC-SHA-256 de correo o IP"
+    int at
+    int success
   }
 ```
 
 | Área | Tablas |
 |------|--------|
-| Acceso | `users`, `sessions`, `login_failures` (límite de intentos, D-034) |
+| Acceso | `users` (con `must_change_password`), `sessions`, `login_attempts` (límite de intentos, D-043); `login_failures` queda obsoleta hasta su borrado |
 | Configuración y sitio | `settings` (IVA 15 %), `shop_info`, `promotions` |
 | Catálogo | `categories`, `products` |
 | Inventario | `supplies`, `recipe_items`, `inventory_movements` (ledger append-only) |
@@ -115,6 +132,7 @@ pnpm dev                     # http://localhost:3000 (sitio público) · persona
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob. Obligatoria en Vercel producción (sin ella el servidor no arranca) y para sembrar una base remota. En local, vacía: las imágenes van a `public/uploads/` (D-022). |
 | `BLOB_STORE_ID` | Id público del almacén de Blob: el primer segmento de sus URL (`https://<id>.public.blob.vercel-storage.com/…`); no es secreto. Obligatoria en Vercel producción: solo se aceptan imágenes de ese almacén (D-032). |
 | `SEED_ADMIN_*`, `SEED_CASHIER_*` | Credenciales demo que crea el seed (contraseña mín. 8). |
+| `AUTH_SECRET` | Secreto del servidor para las claves HMAC del límite de intentos de login: ni la IP ni el correo se guardan en claro. Mínimo 32 caracteres (`openssl rand -base64 32`). Obligatoria en Vercel producción (sin ella el servidor no arranca); en local puede quedar vacía (cada proceso usa una aleatoria) (D-043). |
 | `NEXT_PUBLIC_SITE_URL` | Opcional. URL pública del sitio para canonical, Open Graph y JSON-LD; si falta, se usa el dominio `*.vercel.app` de producción que da Vercel (`VERCEL_PROJECT_PRODUCTION_URL`) y en local `http://localhost:3000` (D-031). |
 
 ### Imágenes y catálogo
@@ -192,6 +210,7 @@ Environment Variables:
 | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | ✅ base de producción | base aparte o ninguna | — (local `file:`) |
 | `BLOB_READ_WRITE_TOKEN` | ✅ (sin él no arranca) | recomendado | opcional |
 | `BLOB_STORE_ID` | ✅ (sin él no arranca) | ✅ | ✅ |
+| `AUTH_SECRET` | ✅ (sin él no arranca) | recomendado (uno distinto) | — |
 | `NEXT_PUBLIC_SITE_URL` | opcional | — | — |
 
 `BLOB_STORE_ID` va en los tres entornos: sin él, hasta la primera subida de cada instancia se rechazan las URL sembradas
@@ -204,6 +223,13 @@ pnpm db:migrate:prod   # aplica drizzle/ a Turso; falla nombrando la variable qu
 pnpm seed:prod         # idempotente: no pisa usuarios, precios, stock ni datos del local existentes
 PLAYWRIGHT_BASE_URL=https://<proyecto>.vercel.app pnpm smoke   # smoke de solo lectura (D-033)
 ```
+
+**Release v1.4.0 (fase 11.5, D-043)**, en este orden y desde la máquina del participante:
+1. Añadir **`AUTH_SECRET`** en Vercel (Production, y otro distinto en Preview): sin él, la instancia de producción no arranca.
+2. `pnpm db:migrate:prod`: aplica la `0008`, solo aditiva (`users.must_change_password` y la tabla `login_attempts`).
+   v1.3.3 sigue funcionando con ella, así que va antes del deploy.
+3. **Deploy** de `main` (v1.4.0).
+4. **Smoke** (`pnpm smoke`). El seed no cambia: los usuarios sembrados conservan su contraseña.
 
 **Release v1.3.0 (fase 11.1, D-039)**, en este orden y desde la máquina del participante. No hay migración nueva y
 no hay ensayo aparte: `.env.turso-dev` apunta a la misma base que producción (`larosinelda-dev-andreewcore`), así que el
