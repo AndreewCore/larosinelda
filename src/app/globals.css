@@ -220,6 +220,22 @@
 }
 
 /*
+ * «Desde 1988» watermark of the public pages (2026-12-13, the participant's
+ * request): the year tiled faintly over the «Tarde de cielo» sky, behind every
+ * section. A mask over a 6 % brown, so the colour stays a mix of the tokens;
+ * text on top keeps AA (it darkens the sky by at most 6 %).
+ */
+.since-1988-backdrop {
+  background-color: color-mix(in srgb, var(--brand-brown) 6%, transparent);
+  -webkit-mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='560' height='420'><g font-family='Arial,Helvetica,sans-serif' font-weight='800' fill='black' transform='rotate(-8 280 210)'><text x='36' y='180' font-size='150' letter-spacing='-4'>1988</text><text x='300' y='330' font-size='24' letter-spacing='8'>DESDE 1988</text></g></svg>");
+  mask-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='560' height='420'><g font-family='Arial,Helvetica,sans-serif' font-weight='800' fill='black' transform='rotate(-8 280 210)'><text x='36' y='180' font-size='150' letter-spacing='-4'>1988</text><text x='300' y='330' font-size='24' letter-spacing='8'>DESDE 1988</text></g></svg>");
+  -webkit-mask-size: 560px 420px;
+  mask-size: 560px 420px;
+  -webkit-mask-repeat: repeat;
+  mask-repeat: repeat;
+}
+
+/*
  * Vibe Pack micro-interaction (D-032): the logo's swirl is "served" once on
  * load and sways on hover, keyboard focus of its link or touch. The pivot is
  * the base of the swirl, on the «desde 1988» band (viewBox units). Transforms

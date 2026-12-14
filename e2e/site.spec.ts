@@ -106,7 +106,7 @@ test("the public site opens without login, shows the seeded shop data and real l
   // carries city and hours.
   await expect(featuredProduct(page)).toHaveAttribute("data-product", "Copa Frisky");
   await expect(featuredPrice(page)).toHaveText(/^\$\d+\.\d{2}$/);
-  await expect(page.getByTestId("site-band")).toHaveText(/Ibarra.*Cierra a las 19:00/i);
+  await expect(page.getByTestId("site-band")).toHaveText(/Ibarra.*Abierto todos los días de 09:00 a 19:00/i);
   await expect(page.getByTestId("home-product").first()).toBeVisible();
   await expect(page.locator("#promociones")).toBeVisible(); // always there: the header links to it
   await expect(page.getByText(/N\.º|Agregar|Carrito/i)).toHaveCount(0);
@@ -115,7 +115,7 @@ test("the public site opens without login, shows the seeded shop data and real l
   // WhatsApp is the floating button; each link is still checked for its href, new tab and rel.
   const contact = page.getByRole("contentinfo").locator("#contacto");
   await expect(contact.getByTestId("contact-address")).toContainText("Bartolomé García 345");
-  await expect(contact.getByTestId("contact-hours")).toContainText("Cierra a las 19:00");
+  await expect(contact.getByTestId("contact-hours")).toContainText("Abierto todos los días de 09:00 a 19:00");
   await expect(contact.getByRole("link", { name: "(06) 264-0108" })).toHaveAttribute("href", "tel:062640108");
   await expect(contact.getByRole("link", { name: "Llamar" })).toHaveAttribute("href", "tel:062640108");
   await expect(contact.getByRole("link", { name: /^Cómo llegar/ })).toHaveAttribute("href", /google\.com\/maps/);
