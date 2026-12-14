@@ -3,6 +3,7 @@ import type { InvoiceDetail } from "@/modules/billing/application/ports";
 import { METHOD_LABEL, TEST_CARDS } from "@/modules/sales/domain/payment";
 import { formatIvaPercent } from "@/modules/settings/domain/iva";
 import { customerLabel, dateTime, money } from "./format";
+import { TurnQr } from "./turn-qr";
 
 /**
  * The invoice as an 80 mm ticket (D-029). Every value comes from the invoice,
@@ -119,6 +120,8 @@ export function InvoiceTicket({ invoice }: { invoice: InvoiceDetail }) {
       ) : (
         <p className="text-center text-xs">¡Gracias por tu visita!</p>
       )}
+
+      <TurnQr invoiceNumber={invoice.number} />
     </article>
   );
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { InvoiceListQuerySchema, invoiceQueryFromParams, VoidInvoiceSchema } from "@/modules/billing/application/billing.dto";
 import { VOID_MESSAGE } from "@/modules/billing/application/billing-service";
-import { parseInvoiceNumberQuery, VOID_REASON_MAX, VOID_REASON_MIN } from "@/modules/billing/domain/invoice";
+import { parseInvoiceNumberQuery, turnNumber, turnQrText, VOID_REASON_MAX, VOID_REASON_MIN } from "@/modules/billing/domain/invoice";
 import { shopDayRangeMs, shopDayStartMs } from "@/shared/domain/shop-calendar";
 import { assertTransition, INVOICE_TRANSITIONS, SALE_TRANSITIONS } from "@/modules/sales/domain/state-machines";
 
@@ -89,5 +89,18 @@ describe("InvoiceListQuerySchema", () => {
 
   it("reads the first value of a key from page search params", () => {
     expect(invoiceQueryFromParams({ status: ["VOIDED", "ISSUED"], page: "2" })).toMatchObject({ status: "VOIDED", page: "2", from: undefined });
+  });
+});
+
+describe("demo turn number (D-044)", () => {
+  it("is the invoice sequence modulo 100 with two digits", () => {
+    expect(turnNumber("001-001-000000123")).toBe("23");
+    expect(turnNumber("001-001-000000007")).toBe("07");
+    expect(turnNumber("001-001-000000099")).toBe("99");
+    expect(turnNumber("001-001-000000100")).toBe("00");
+    expect(turnNumber("001-001-000000101")).toBe("01");
+  });
+  it("encodes a text that says it is a demonstration", () => {
+    expect(turnQrText("001-001-000000123")).toBe("Rosinelda · Turno 23 · Factura 001-001-000000123 · Código de demostración");
   });
 });

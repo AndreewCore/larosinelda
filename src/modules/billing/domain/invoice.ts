@@ -21,3 +21,18 @@ export function parseInvoiceNumberQuery(text: string): number | null {
   const value = Number(match[1]);
   return value >= 1 ? value : null;
 }
+
+/**
+ * Demo pickup turn printed with the ticket's QR (annex, D-044): the invoice's
+ * sequence modulo 100, two digits. Derived from the number so it needs no
+ * column; "001-001-000000123" → "23".
+ */
+export function turnNumber(invoiceNumber: string): string {
+  const sequence = parseInvoiceNumberQuery(invoiceNumber) ?? 0;
+  return String(sequence % 100).padStart(2, "0");
+}
+
+/** Text the demo QR encodes: says it is a demonstration, never a payment or tax code. */
+export function turnQrText(invoiceNumber: string): string {
+  return `Rosinelda · Turno ${turnNumber(invoiceNumber)} · Factura ${invoiceNumber} · Código de demostración`;
+}

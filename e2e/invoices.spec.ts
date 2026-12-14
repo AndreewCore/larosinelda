@@ -81,6 +81,9 @@ test("sell → open the invoice → print view → void with a reason → stock 
   await expect(ticket.getByTestId("ticket-total")).toHaveText("$5.75");
   await expect(ticket.getByTestId("ticket-method")).toHaveText("Efectivo");
   await expect(shown(page.getByTestId("invoice-status"))).toHaveText("Emitida");
+  // Demo turn QR (D-044): the turn is the sequence modulo 100 and the QR is an inline SVG path.
+  await expect(ticket.getByTestId("ticket-turn-number")).toHaveText(number.slice(-2));
+  await expect(ticket.getByTestId("ticket-turn-qr").locator("path")).toHaveAttribute("d", /^M\d/);
 
   // «Imprimir» opens the browser dialog (stubbed: headless browsers have none)…
   await page.evaluate(() => {
@@ -95,6 +98,7 @@ test("sell → open the invoice → print view → void with a reason → stock 
   await expect(page.getByTestId("print-invoice")).toBeHidden();
   await expect(ticket).toBeVisible();
   expect(await ticket.getByTestId("ticket-number").evaluate((el) => getComputedStyle(el).color)).toBe("rgb(0, 0, 0)");
+  await expect(ticket.getByTestId("ticket-turn-qr")).toBeVisible();
   await page.emulateMedia({ media: "screen" });
 
   // The cashier may print but not void (D-020).
