@@ -11,7 +11,7 @@ import type { Metadata, MetadataRoute } from "next";
 export type SeoEnv = Readonly<Record<string, string | undefined>>;
 
 /** Staff and API areas: disallowed in robots.txt. Public pages are not, so crawlers can read their noindex. */
-export const PRIVATE_PATHS = ["/admin", "/pos", "/login", "/api"] as const;
+export const PRIVATE_PATHS = ["/admin", "/pos", "/cuenta", "/login", "/api"] as const;
 
 export const NOINDEX_TAG = "noindex, nofollow";
 

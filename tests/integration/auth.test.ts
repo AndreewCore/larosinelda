@@ -45,7 +45,7 @@ async function storedSessions() {
 describe("login", () => {
   it("opens a session: opaque token to the client, only its hash in the database", async () => {
     const result = await app.auth.login({ email: "admin@rosinelda.test", password: "clave-admin-123" });
-    expect(result.user).toEqual({ id: expect.any(Number), email: "admin@rosinelda.test", name: "Ana Admin", role: "ADMIN" });
+    expect(result.user).toEqual({ id: expect.any(Number), email: "admin@rosinelda.test", name: "Ana Admin", role: "ADMIN", mustChangePassword: false });
     expect(result.user).not.toHaveProperty("passwordHash");
     expect(result.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(result.expiresAt).toBe(T0 + SESSION_TTL_MS);
