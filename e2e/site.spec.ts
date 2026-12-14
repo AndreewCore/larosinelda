@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { goToSection } from "./support/nav";
 import { E2E_USERS } from "./support/users";
+import { SHOP_LOCATION } from "../src/modules/site/domain/shop-info";
 
 // Phase 7 (M8): the public site needs no login, shows only what the database
 // holds and follows the panel: a price, a promotion or the shop's information
@@ -46,7 +47,8 @@ const unique = (label: string, project: string) => `${label} ${project} ${Date.n
  * Media come only from the client's zips, stored by ImageStorage on our own
  * origin (local) or Blob: no picture or video from Facebook or another site,
  * and no embed. Locally every image, video, source and poster is same-origin
- * (D-035, D-037); an <iframe> is never accepted.
+ * (D-035, D-037). The only embed accepted is the footer's location map of
+ * v1.3.4, at its exact Google Maps URL (D-044); any other iframe fails.
  */
 async function expectOwnMediaOnly(page: Page) {
   const sources = await page.evaluate(() => [
@@ -61,7 +63,10 @@ async function expectOwnMediaOnly(page: Page) {
     expect(src, src).not.toMatch(/facebook|fbcdn|instagram|youtube|vimeo/i);
     expect(new URL(src, origin).origin, src).toBe(origin);
   }
-  await expect(page.locator("iframe, embed, object")).toHaveCount(0);
+  await expect(page.locator("embed, object, iframe:not([data-testid='shop-map'])")).toHaveCount(0);
+  for (const map of await page.locator("iframe[data-testid='shop-map']").all()) {
+    expect(await map.getAttribute("src")).toBe(SHOP_LOCATION.embedUrl);
+  }
 }
 
 /** Every external link of the site opens a new tab without handing over `window.opener` or the referrer. */
