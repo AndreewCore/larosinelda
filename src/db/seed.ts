@@ -13,6 +13,7 @@ import {
   HERO_IMAGE_ID,
   HERO_IMAGE_PATHNAME,
   LEGACY_FACEBOOK_URL,
+  LEGACY_OPENING_HOURS,
   LEGACY_HERO_IMAGE_PATHNAME,
   SHOP_INFO_FILLABLE,
   SHOP_INFO_SEED,
@@ -298,6 +299,8 @@ async function fillShopInfo(tx: Tx, video: SiteVideoUrls | null): Promise<boolea
   }
   set.facebookUrl = sql`CASE WHEN ${shopInfo.facebookUrl} IS NULL OR ${shopInfo.facebookUrl} = ${LEGACY_FACEBOOK_URL} THEN ${SHOP_LINKS.facebookUrl} ELSE ${shopInfo.facebookUrl} END`;
   needed.push(eq(shopInfo.facebookUrl, LEGACY_FACEBOOK_URL));
+  set.openingHours = sql`CASE WHEN ${shopInfo.openingHours} IS NULL OR ${shopInfo.openingHours} = ${LEGACY_OPENING_HOURS} THEN ${SHOP_INFO_SEED.openingHours} ELSE ${shopInfo.openingHours} END`;
+  needed.push(eq(shopInfo.openingHours, LEGACY_OPENING_HOURS));
   if (video) {
     for (const [key, url] of Object.entries(video) as [keyof SiteVideoUrls, string][]) {
       set[key] = sql`coalesce(${shopInfo[key]}, ${url})`;

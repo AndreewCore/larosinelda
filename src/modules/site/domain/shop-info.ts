@@ -101,8 +101,19 @@ export function serializeJsonLd(value: JsonLd): string {
   return JSON.stringify(value).replace(/</g, "\\u003c");
 }
 
-/** Google Maps search for the shop's address: derived from shop_info, never typed in the code. */
+/**
+ * Where the shop is (Google Maps place «Rosinelda», confirmed by the
+ * participant on 2026-12-13): its pin for the footer's map and its place page
+ * for «Cómo llegar».
+ */
+export const SHOP_LOCATION = {
+  latitude: 0.342831,
+  longitude: -78.1209187,
+  placeUrl: "https://www.google.com/maps/place/Rosinelda/@0.342831,-78.1209187,17z/data=!3m1!4b1!4m6!3m5!1s0x8e2a3ccf40c97e49:0xdd119ac7229ec005!8m2!3d0.342831!4d-78.1209187!16s%2Fg%2F11cm631129",
+  embedUrl: "https://maps.google.com/maps?q=0.342831,-78.1209187+(Rosinelda)&z=17&hl=es&output=embed",
+} as const;
+
+/** «Cómo llegar»: the shop's Google Maps place, when the shop shows an address at all. */
 export function mapsHref(shop: Pick<ShopInfoFields, "address" | "city">): string | null {
-  const query = [shop.address, shop.address?.includes(shop.city ?? "") ? null : shop.city].filter(Boolean).join(", ");
-  return query ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}` : null;
+  return shop.address || shop.city ? SHOP_LOCATION.placeUrl : null;
 }

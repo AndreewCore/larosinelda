@@ -20,7 +20,9 @@ export const metadata: Metadata = { title: "Carta · La Rosinelda", alternates: 
  */
 export default function CartaPage() {
   return (
-    <div data-testid="public-page" className={cn("flex min-h-full flex-1 flex-col text-brand-brown", skyAfternoonBgClass)}>
+    <div data-testid="public-page" className={cn("relative isolate flex min-h-full flex-1 flex-col text-brand-brown", skyAfternoonBgClass)}>
+      {/* «Desde 1988» watermark over the sky, behind every section (decorative). */}
+      <div aria-hidden data-testid="since-1988" className="since-1988-backdrop pointer-events-none absolute inset-0 -z-10" />
       <Suspense fallback={<SiteBandFrame />}>
         <SiteBand />
       </Suspense>
