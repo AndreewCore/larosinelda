@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { ImageManifest } from "@/db/image-manifest";
 import { DB_NOW_MS } from "@/db/schema/_columns";
 import { categories, invoiceSequence, products, promotions, recipeItems, settings, shopInfo, supplies, users } from "@/db/schema";
-import { BASKET_DESCRIPTION, CATALOG_SEED, LEGACY_BASKET, type CatalogSeed } from "@/db/seed-catalog";
+import { BASKET_DESCRIPTION, CATALOG_SEED, LEGACY_BASKET, RETIRED_PRODUCTS, type CatalogSeed } from "@/db/seed-catalog";
 import {
   DEMO_PROMOTIONS,
   FEATURED_PRODUCT_SEED,
@@ -97,6 +97,8 @@ export type SeedResult = {
   promotionsCreated: number;
   /** The seeded two-scoop waffle basket became the three-scoop one (D-039): description, recipe and version. */
   basketUpgraded: boolean;
+  /** Retired products (RETIRED_PRODUCTS) deactivated by this run. */
+  productsRetired: number;
 };
 
 /** Where the seed finds the catalogue pictures prepared by scripts/prepare-images.ts. */
@@ -338,6 +340,23 @@ async function fillDescriptions(tx: Tx, catalog: CatalogSeed, categoryIds: Map<s
   return filled;
 }
 
+/** Deactivates the products the seed retired (RETIRED_PRODUCTS) where they are still active; never deletes them. */
+async function retireProducts(tx: Tx): Promise<number> {
+  let retired = 0;
+  for (const { categorySlug, name } of RETIRED_PRODUCTS) {
+    const [row] = await tx
+      .select({ id: products.id })
+      .from(products)
+      .innerJoin(categories, eq(categories.id, products.categoryId))
+      .where(and(eq(categories.slug, categorySlug), eq(products.name, name), eq(products.active, true)));
+    if (!row) continue;
+    // Deactivating bumps the version like a panel save, so a stale quote is detected (D-011).
+    await tx.update(products).set({ active: false, version: sql`${products.version} + 1` }).where(eq(products.id, row.id));
+    retired += 1;
+  }
+  return retired;
+}
+
 /**
  * Turns the seeded two-scoop waffle basket into the three-scoop one (D-039):
  * new description, a third scoop in its recipe and the version bumped, as a
@@ -455,6 +474,7 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
 
     const inventory = await seedInventory(tx, options.inventory ?? { supplies: SUPPLY_SEED, recipes: RECIPE_SEED }, new Set(newProducts.map((p) => p.id)));
     const basketUpgraded = await upgradeBasket(tx, new Set(newProducts.map((p) => p.id)));
+    const productsRetired = await retireProducts(tx);
 
     return {
       ...inventory,
@@ -467,6 +487,7 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
       descriptionsFilled,
       promotionsCreated,
       basketUpgraded,
+      productsRetired,
       categoriesCreated: newCategories.length,
       productsCreated: newProducts.length,
       imagesUploaded: imageUrls.created.size + imageUrls.fill.size + imageUrls.sharper.size,
