@@ -25,11 +25,20 @@ Las imágenes se regeneran con `pnpm build && pnpm screenshots` (fuera de CI, D-
 demostración a `data/mockups.db`, la migra, levanta `next start` en el puerto 3210 (`MOCKUP_PORT`) y dibuja los
 marcos genéricos en HTML/CSS. Nunca usa Turso.
 
-## Credenciales de demostración (jurado)
+## Entrega (jurado)
+
+| Recurso | Enlace o dato |
+|---------|---------------|
+| Sitio en producción (Vercel) | https://larosinelda.vercel.app |
+| Video de presentación | _pendiente_ |
+| Carpeta de Google Drive | _pendiente_ |
+
+### Credenciales de demostración
+
 | Rol | Correo | Contraseña | Entra a |
 |-----|--------|------------|---------|
-| Administrador | _pendiente_ | _pendiente_ | `/admin` (todo) |
-| Cajero | _pendiente_ | _pendiente_ | `/pos` (vender y consultar facturas) |
+| Administrador | _pendiente_ | _pendiente_ | `/admin` (todo: panel, catálogo, inventario, facturas, sitio, promociones, usuarios y ajustes) |
+| Cajero | _pendiente_ | _pendiente_ | `/pos` (caja, facturas y cocina) |
 
 Las define el participante y se publican aquí después de sembrar producción; nunca antes ni en otro archivo del
 repositorio. Tras 5 contraseñas erróneas en 15 minutos para un correo (o 20 desde una misma IP), ese correo (o esa IP)
@@ -126,6 +135,14 @@ erDiagram
 7. **Roles**: el cajero ve «Acceso denegado» en `/admin` y la API le responde 403 (M7).
 8. **Sitio** (`/admin/sitio`, `/admin/promociones`): un cambio (frase, contacto, producto de la portada, promoción)
    aparece en `/` al recargar.
+9. **Gráficos de ventas** (`/admin`): total, tickets, ticket promedio, ventas por hora y más vendidos, por día o 7 días.
+   Con menos de 10 facturas reales en el rango se muestran «Valores de demostración» calculados en código (D-045).
+10. **Helado del día** (`/admin`): elige un producto y aparece destacado en la portada (D-045).
+11. **Reposición sugerida**: cada insumo bajo su mínimo muestra cuánto reponer y por qué, con «Registrar entrada»
+    precargado (D-046).
+12. **Ticket con turno y QR** y **pantalla de cocina** (`/pos/cocina`): cada venta lleva un «Turno N.º XX» con QR de
+    demostración y aparece en cocina como «En preparación» → «Listo» → «Entregado» (D-044, D-047).
+13. **Usuarios** (`/admin/usuarios`): crea un cajero con contraseña temporal, entra con ella y elige la suya (D-043).
 
 El panel y la caja se recorren con una barra lateral izquierda con iconos (D-042). En escritorio está desplegada y se
 puede plegar a solo iconos (se recuerda la elección). En una tableta horizontal empieza plegada para dejar sitio a la caja.
