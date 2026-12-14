@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { CartaBrowser } from "@/components/site/carta-browser";
 import { SiteBand, SiteBandFrame, SiteFooter, SiteHeader } from "@/components/site/site-chrome";
 import { cardClass, containerClass, eyebrowClass, shadow, skyAfternoonBgClass } from "@/components/site/site-styles";
-import { Skeleton } from "@/components/ui/skeleton";
+import { CartaSkeleton } from "@/components/site/site-skeletons";
 import { cn } from "@/lib/utils";
 import type { ShopInfo } from "@/modules/site/domain/shop-info";
 import { getContainer } from "@/shared/container";
@@ -56,21 +56,6 @@ function VisitCard({ shop }: { shop: ShopInfo }) {
         Contacto
         <ArrowRight className="size-5" strokeWidth={3} aria-hidden />
       </Link>
-    </div>
-  );
-}
-
-/** Placeholder while the database answers. */
-function CartaSkeleton() {
-  return (
-    <div aria-busy="true" className="flex flex-col gap-10 lg:flex-row">
-      <span className="sr-only">Cargando…</span>
-      <Skeleton className="h-64 rounded-[30px] lg:w-72" />
-      <div className="grid flex-1 gap-7 md:grid-cols-2 xl:grid-cols-3">
-        <Skeleton className="h-80 rounded-[30px] md:col-span-2" />
-        <Skeleton className="h-80 rounded-[30px]" />
-        <Skeleton className="h-80 rounded-[30px]" />
-      </div>
     </div>
   );
 }

@@ -48,7 +48,7 @@ describe("noindex everywhere (D-031)", () => {
 
   it("there is no sitemap route and no indexing variable anywhere in the app", () => {
     for (const file of ["sitemap.ts", "sitemap.xml", "sitemap.js"]) expect(existsSync(`${APP}/${file}`)).toBe(false);
-    for (const file of ["layout.tsx", "robots.ts", "page.tsx"]) expect(read(file)).not.toContain("SITE_INDEXING");
+    for (const file of ["layout.tsx", "robots.ts", "(home)/page.tsx"]) expect(read(file)).not.toContain("SITE_INDEXING");
     expect(readFileSync(fileURLToPath(new URL("../../src/shared/seo.ts", import.meta.url)), "utf8")).not.toContain("SITE_INDEXING");
   });
 });
@@ -67,7 +67,7 @@ describe("site URL, Open Graph and Twitter Card", () => {
     expect(String(metadata.metadataBase)).toBe("https://larosinelda.vercel.app/");
     expect(metadata.openGraph).toMatchObject({ type: "website", locale: "es_EC", siteName: "La Rosinelda", url: "/" });
     expect(metadata.twitter).toMatchObject({ card: "summary_large_image" });
-    expect(read("page.tsx")).toMatch(/alternates: \{ canonical: "\/" \}/);
+    expect(read("(home)/page.tsx")).toMatch(/alternates: \{ canonical: "\/" \}/); // home in the (home) route group (D-044)
     expect(existsSync(`${APP}/opengraph-image.tsx`)).toBe(true);
   });
 });

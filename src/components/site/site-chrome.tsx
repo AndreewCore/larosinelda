@@ -51,12 +51,15 @@ export async function SiteBand() {
   return <SiteBandFrame>{items.length > 0 ? items.join(" · ") : shop.name}</SiteBandFrame>;
 }
 
-/** The band's frame, also used empty as the loading state. */
+/**
+ * The band's frame, also used empty as the loading state. An <aside> so its
+ * text sits in a landmark (axe «region», D-044); it looks the same as before.
+ */
 export function SiteBandFrame({ children }: { children?: ReactNode }) {
   return (
-    <div data-testid="site-band" className={cn("min-h-[43px] border-b-3 border-brand-brown bg-brand-yellow px-4 py-2.5 text-center text-brand-brown", eyebrowClass, "max-sm:tracking-[0.08em]")}>
+    <aside aria-label="Horario" data-testid="site-band" className={cn("min-h-[43px] border-b-3 border-brand-brown bg-brand-yellow px-4 py-2.5 text-center text-brand-brown", eyebrowClass, "max-sm:tracking-[0.08em]")}>
       {children}
-    </div>
+    </aside>
   );
 }
 

@@ -5,7 +5,7 @@ import { BuilderSection } from "@/components/site/builder/builder-section";
 import { HomeHero, MenuTeaser, PromotionsSection } from "@/components/site/home-sections";
 import { SiteBand, SiteBandFrame, SiteFooter, SiteHeader } from "@/components/site/site-chrome";
 import { skyAfternoonBgClass } from "@/components/site/site-styles";
-import { Skeleton } from "@/components/ui/skeleton";
+import { HomeSkeleton } from "@/components/site/site-skeletons";
 import { cn } from "@/lib/utils";
 import { pickHighlights, promotionPictures } from "@/modules/site/domain/menu";
 import { buildIceCreamShopJsonLd, serializeJsonLd } from "@/modules/site/domain/shop-info";
@@ -64,16 +64,5 @@ async function HomeContent() {
       <PromotionsSection promotions={promotions} pictures={pictures} featured={featured} />
       <MenuTeaser products={teaser} featuredId={featuredInTeaser ? featured.id : null} />
     </>
-  );
-}
-
-/** Placeholder while the database answers, shaped like the hero. */
-function HomeSkeleton() {
-  return (
-    <div aria-busy="true" className="flex min-h-[min(78svh,760px)] flex-col items-center justify-center gap-6 bg-brand-brown">
-      <span className="sr-only">Cargando…</span>
-      <Skeleton className="h-20 w-3/4 max-w-xl bg-brand-brown-light" />
-      <Skeleton className="h-10 w-1/2 max-w-md bg-brand-brown-light" />
-    </div>
   );
 }
