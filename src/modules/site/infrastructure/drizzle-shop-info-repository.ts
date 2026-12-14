@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { shopInfo } from "@/db/schema";
 import { DB_NOW_MS } from "@/db/schema/_columns";
-import type { ShopInfoRepository } from "@/modules/site/application/site-service";
+import type { DailySetting, ShopInfoRepository } from "@/modules/site/application/site-service";
 import type { ShopInfo, ShopInfoFields, SiteVideo } from "@/modules/site/domain/shop-info";
 import type { DbExecutor } from "@/shared/db/client";
 
@@ -40,6 +40,21 @@ export class DrizzleShopInfoRepository implements ShopInfoRepository {
       .limit(1);
     // All three or nothing: a half-set video would render a broken player.
     return row?.mp4Url && row.webmUrl && row.posterUrl ? { mp4Url: row.mp4Url, webmUrl: row.webmUrl, posterUrl: row.posterUrl } : null;
+  }
+
+  async getDaily(): Promise<DailySetting> {
+    const [row] = await this.db
+      .select({ productId: shopInfo.dailyProductId, note: shopInfo.dailyNote })
+      .from(shopInfo)
+      .where(eq(shopInfo.id, 1))
+      .limit(1);
+    return row ?? { productId: null, note: null };
+  }
+
+  async setDaily({ productId, note }: DailySetting, userId: number): Promise<number> {
+    // Only the two daily columns: updated_at is the main form's concurrency token and must not move under it.
+    const result = await this.db.update(shopInfo).set({ dailyProductId: productId, dailyNote: note, updatedBy: userId }).where(eq(shopInfo.id, 1)).run();
+    return result.rowsAffected;
   }
 
   async update(fields: ShopInfoFields, expectedUpdatedAt: number, userId: number): Promise<number> {

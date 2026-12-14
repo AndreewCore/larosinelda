@@ -55,6 +55,9 @@ export const shopInfo = sqliteTable(
     videoMp4Url: text("video_mp4_url"),
     videoWebmUrl: text("video_webm_url"),
     videoPosterUrl: text("video_poster_url"),
+    /** «Helado del día» (D-045): a product the admin highlights on the home page, with an optional short note; null hides the card. */
+    dailyProductId: integer("daily_product_id").references(() => products.id),
+    dailyNote: text("daily_note"),
     updatedAt: updatedAt(),
     updatedBy: integer("updated_by").references(() => users.id),
   },

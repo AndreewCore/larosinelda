@@ -1,3 +1,4 @@
+import type { HourBucket } from "@/modules/dashboard/domain/charts";
 import type { MethodTotal, TopProduct } from "@/modules/dashboard/domain/metrics";
 
 export type DayWindow = { fromMs: number; toMs: number };
@@ -26,6 +27,8 @@ export interface DashboardRepository {
   methodTotals(window: DayWindow): Promise<MethodTotal[]>;
   /** Top products from the sale_items snapshots of COMPLETED sales, ties broken deterministically. */
   topProducts(window: DayWindow, by: "units" | "revenue", limit: number): Promise<TopProduct[]>;
+  /** COMPLETED sales of the window grouped by the shop's local hour (0–23) of `created_at` (D-045). */
+  hourlySales(window: DayWindow): Promise<HourBucket[]>;
   /** PROCESSING operations whose lease is already over by the database clock. */
   staleOperations(limit: number): Promise<StaleOperation[]>;
 }

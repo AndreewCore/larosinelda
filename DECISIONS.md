@@ -1894,3 +1894,24 @@ la contraseña actual en «Mi cuenta» no cuenta para el límite: exige una sesi
   `site.spec` fallaba en `dev` desde la v1.3.4 (6 pruebas: el mapa del pie es un `<iframe>` y el ayudante prohibía
   todos): ahora admite solo el `iframe[data-testid=shop-map]` y exige que su `src` sea exactamente
   `SHOP_LOCATION.embedUrl`; cualquier otro `iframe`, `embed` u `object` sigue fallando.
+
+## D-045 · Anexo: gráficos de ventas y helado del día (fase 12) (2026-12-13)
+
+- **Gráficos en `/admin`** (solo ADMIN), los primeros bajo el selector de día: total, tickets y ticket promedio;
+  tickets por hora de 09:00 a 19:00 (barras; lo vendido fuera del horario se suma a la primera o la última barra) y
+  los 8 más vendidos por unidades (barras horizontales). Rango «Día / 7 días» con `?rango=7d` (los 7 días que
+  terminan en el día elegido). Agregación SQL sobre ventas COMPLETED (`hourlySales`, hora local con desfase fijo
+  UTC−5). Sin librería: divs con `var(--brand-*)` y `color-mix`; `role="img"` con `aria-label` que resume los datos.
+- **Valores de demostración.** Con menos de 10 facturas reales en el rango, `demoCharts` dibuja una serie
+  determinista calculada en el código (pico a las 15:00, sabores y copas del catálogo alternados, ×7 en la semana)
+  bajo la etiqueta «Valores de demostración». Nunca se escribe en ninguna base: la secuencia de facturas no se mueve.
+- **Helado del día.** Migración **0009 solo aditiva**: `shop_info.daily_product_id` (FK a products) y `daily_note`.
+  Se elige en el panel (sabores o copas a la venta, texto opcional de 120 caracteres, «Quitar») vía
+  `PUT /api/site/daily` con el permiso `site.manage`; solo toca esas dos columnas, así que no mueve el token
+  `updated_at` del formulario del sitio. La portada lo muestra entre el constructor y las promociones, con foto o
+  ilustración, nombre y precio vigente; sin elección o con el producto inactivo no muestra nada. La portada se lee en
+  cada petición (`connection()`), sin caché que invalidar. El seed elige «Copa Amor» solo si el campo está NULL.
+- Pruebas: unitarias de `hourlyBuckets`, `demoCharts` (determinista, pico) y del umbral de `resolveCharts`;
+  `e2e/annex.spec.ts` (los dos gráficos, el rango y el helado del día en la portada). Pruebas existentes
+  modificadas: `schema-constraints` cuenta 25 claves foráneas (antes 24) y `site.test` deja las dos columnas nuevas
+  fuera del cuerpo del formulario y comprueba el helado del día sembrado.

@@ -14,6 +14,7 @@ import { sessionTokens } from "@/modules/auth/infrastructure/session-tokens";
 import { BillingService, type BillingServiceDeps } from "@/modules/billing/application/billing-service";
 import { DrizzleInvoiceRepository } from "@/modules/billing/infrastructure/drizzle-invoice-repository";
 import { DashboardService } from "@/modules/dashboard/application/dashboard-service";
+import { interleave } from "@/modules/dashboard/domain/charts";
 import { DrizzleDashboardRepository } from "@/modules/dashboard/infrastructure/drizzle-dashboard-repository";
 import { CatalogService } from "@/modules/catalog/application/catalog-service";
 import { DrizzleCatalogRepository } from "@/modules/catalog/infrastructure/drizzle-catalog-repository";
@@ -99,6 +100,12 @@ export function createContainer(
       lowStock: () => inventory.lowStock(),
       recover: (operationId) => checkout.recover(operationId),
       findOperation: (operationId) => new DrizzleCheckoutStore(db).findOperation(operationId),
+      // Flavours and copas alternated, so the demonstration ranking is not all copas (they come first in the catalogue).
+      demoProductNames: async () => {
+        const sellable = await catalog.listProducts("sellable");
+        const names = (category: string) => sellable.filter((p) => p.categoryName === category).map((p) => p.name);
+        return interleave(names("Sabores"), names("Copas"));
+      },
     }),
     billing: new BillingService({
       db,

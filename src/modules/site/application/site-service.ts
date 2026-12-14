@@ -1,4 +1,4 @@
-import type { UpdateShopInfoInput } from "@/modules/site/application/site.dto";
+import type { UpdateDailyInput, UpdateShopInfoInput } from "@/modules/site/application/site.dto";
 import { resolveBuilderMenu, type BuilderCatalogRow, type BuilderMenu } from "@/modules/site/domain/ice-cream-builder";
 import { groupMenu, pickFeatured, type FeaturedProduct, type MenuSection } from "@/modules/site/domain/menu";
 import type { ShopInfo, ShopInfoFields, SiteVideo } from "@/modules/site/domain/shop-info";
@@ -13,9 +13,22 @@ export interface ShopInfoRepository {
   get(): Promise<ShopInfo | null>;
   /** The home page's presentation video, or null unless all its files are set. */
   getVideo(): Promise<SiteVideo | null>;
+  /** The «Helado del día» columns (D-045). */
+  getDaily(): Promise<DailySetting>;
+  /** Writes only the «Helado del día» columns; returns rows updated (0 or 1). */
+  setDaily(daily: DailySetting, userId: number): Promise<number>;
   /** Replaces the row if `updated_at` is still `expectedUpdatedAt`; returns rows updated (0 or 1). */
   update(fields: ShopInfoFields, expectedUpdatedAt: number, userId: number): Promise<number>;
 }
+
+/** What the panel stores for the «Helado del día» (D-045). */
+export type DailySetting = { productId: number | null; note: string | null };
+
+/** The «Helado del día» as the home page shows it: the product on sale plus the admin's note. */
+export type DailyPick = FeaturedProduct & { note: string | null };
+
+/** Categories the «Helado del día» is picked from (by name, as the catalogue lists them). */
+export const DAILY_CATEGORIES = ["Sabores", "Copas"];
 
 export type SiteServiceDeps = {
   db: DbExecutor;
@@ -39,6 +52,8 @@ export type PublicSite = {
   featured: FeaturedProduct | null;
   /** Presentation video from the client's zip (D-037), or null to leave the section out. */
   video: SiteVideo | null;
+  /** «Helado del día» (D-045), or null when none is chosen or it is no longer on sale. */
+  daily: DailyPick | null;
 };
 
 /** The promotional site (M8): the shop's public information and the read model of the public page. */
@@ -54,13 +69,23 @@ export class SiteService {
 
   /** The public page's data: shop, menu, live promotions and the video, read in parallel. */
   async publicSite(): Promise<PublicSite> {
-    const [shop, products, promotions, video] = await Promise.all([
+    const repo = this.deps.repository(this.deps.db);
+    const [shop, products, promotions, video, daily] = await Promise.all([
       this.getShopInfo(),
       this.deps.sellableProducts(),
       this.deps.livePromotions(),
-      this.deps.repository(this.deps.db).getVideo(),
+      repo.getVideo(),
+      repo.getDaily(),
     ]);
-    return { shop, menu: groupMenu(products), promotions, featured: pickFeatured(products, shop.featuredProductId), video };
+    const dailyProduct = pickFeatured(products, daily.productId);
+    return {
+      shop,
+      menu: groupMenu(products),
+      promotions,
+      featured: pickFeatured(products, shop.featuredProductId),
+      video,
+      daily: dailyProduct ? { ...dailyProduct, note: daily.note } : null,
+    };
   }
 
   /**
@@ -88,6 +113,27 @@ export class SiteService {
       if (current.updatedAt !== expectedUpdatedAt || (await repo.update(fields, expectedUpdatedAt, userId)) !== 1) throw changed();
       return (await repo.get())!;
     });
+  }
+
+  /** The panel's «Helado del día» form: what is stored and the flavours and copas on sale to choose from. */
+  async dailyForm(): Promise<{ daily: DailySetting; options: { id: number; name: string; categoryName: string }[] }> {
+    const [daily, products] = await Promise.all([this.deps.repository(this.deps.db).getDaily(), this.deps.sellableProducts()]);
+    const options = products.filter((p) => DAILY_CATEGORIES.includes(p.categoryName)).map(({ id, name, categoryName }) => ({ id, name, categoryName }));
+    return { daily, options };
+  }
+
+  /** Sets or clears the «Helado del día» (D-045). Only a flavour or copa on sale: anything else would leave the card empty. */
+  async setDaily(input: UpdateDailyInput, userId: number): Promise<DailySetting> {
+    if (input.productId !== null) {
+      const product = (await this.deps.sellableProducts()).find((p) => p.id === input.productId);
+      if (!product || !DAILY_CATEGORIES.includes(product.categoryName)) {
+        throw new ValidationError([{ path: "productId", message: "Elige un sabor o una copa activa de la carta." }]);
+      }
+    }
+    // Clearing the product clears its note too, so a stale note never comes back with the next pick.
+    const daily = { productId: input.productId, note: input.productId === null ? null : input.note };
+    if ((await this.deps.repository(this.deps.db).setDaily(daily, userId)) !== 1) throw notInitialised();
+    return daily;
   }
 
   /** Stores a picture for the site or a promotion; nothing touches the database until the form is saved. */

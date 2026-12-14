@@ -1,7 +1,9 @@
 import { Suspense } from "react";
 import { AlertCircle } from "lucide-react";
 import { DayMetrics } from "@/components/dashboard/day-metrics";
+import { DailyForm } from "@/components/dashboard/daily-form";
 import { DayPicker } from "@/components/dashboard/day-picker";
+import { SalesChartsSection } from "@/components/dashboard/sales-charts";
 import { StaleOperations } from "@/components/dashboard/stale-operations";
 import { LowStockAlert } from "@/components/inventory/low-stock-alert";
 import { AccessDenied } from "@/components/staff/access-denied";
@@ -45,15 +47,25 @@ async function AdminHome({ searchParams }: { searchParams: Promise<Record<string
     );
   }
 
-  const [summary, stale] = await Promise.all([dashboard.summary(parsed.data.day), dashboard.staleOperations()]);
+  const day = parsed.data.day ?? (await dashboard.today());
+  const [summary, stale, charts, dailyForm] = await Promise.all([
+    dashboard.summary(day),
+    dashboard.staleOperations(),
+    dashboard.charts(day, parsed.data.rango === "7d" ? "week" : "day"),
+    getContainer().site.dailyForm(),
+  ]);
   return (
     <>
       <PageBanner title="Panel de administración">Hola, {user.name}. Ventas completadas del día, más vendidos, stock bajo y cobros por forma de pago.</PageBanner>
       <div className="mb-6">
         <DayPicker day={summary.day} isToday={summary.isToday} />
       </div>
+      {/* Charts first (D-045): the most visible part of the panel. */}
+      <SalesChartsSection charts={charts} day={summary.day} isToday={summary.isToday} />
       <LowStockAlert supplies={summary.lowStock} />
       <DayMetrics summary={summary} />
+      {/* Keyed by the stored values so the uncontrolled fields reset to them after a save. */}
+      <DailyForm key={`${dailyForm.daily.productId}-${dailyForm.daily.note}`} {...dailyForm} />
       <div className="my-6">
         <StaleOperations operations={stale} />
       </div>

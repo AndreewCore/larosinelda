@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { BuilderSection } from "@/components/site/builder/builder-section";
-import { HomeHero, MenuTeaser, PromotionsSection } from "@/components/site/home-sections";
+import { DailySection, HomeHero, MenuTeaser, PromotionsSection } from "@/components/site/home-sections";
 import { SiteBand, SiteBandFrame, SiteFooter, SiteHeader } from "@/components/site/site-chrome";
 import { skyAfternoonBgClass } from "@/components/site/site-styles";
 import { HomeSkeleton } from "@/components/site/site-skeletons";
@@ -22,7 +22,7 @@ const TEASER_SIZE = 4;
  * shop edits (information, links, hero product, menu, prices, promotions, video) is read
  * from the database on each request, so a change in the panel shows on the
  * next visit. Look: «bold warm» redesign (D-035). Order (D-039): the video
- * hero, the ice cream builder, the live promotions and the menu teaser; the
+ * hero, the ice cream builder, the «Helado del día» when one is picked (D-045), the live promotions and the menu teaser; the
  * contact is in the footer.
  */
 export default function Home() {
@@ -48,7 +48,7 @@ export default function Home() {
 async function HomeContent() {
   await connection(); // never prerendered: prices and promotions must be current
   const site = getContainer().site;
-  const [{ shop, menu, promotions, featured, video }, builderMenu] = await Promise.all([site.publicSite(), site.builderMenu()]);
+  const [{ shop, menu, promotions, featured, video, daily }, builderMenu] = await Promise.all([site.publicSite(), site.builderMenu()]);
   const jsonLd = buildIceCreamShopJsonLd(shop, resolveSiteUrl(process.env).href);
   // D-039: with live promotions, the featured product leads the teaser; without, it stands in the promotions.
   const pictures = promotionPictures(promotions, menu, featured?.id ?? null);
@@ -61,6 +61,7 @@ async function HomeContent() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
       <HomeHero shop={shop} video={video} />
       <BuilderSection menu={builderMenu} />
+      <DailySection daily={daily} />
       <PromotionsSection promotions={promotions} pictures={pictures} featured={featured} />
       <MenuTeaser products={teaser} featuredId={featuredInTeaser ? featured.id : null} />
     </>

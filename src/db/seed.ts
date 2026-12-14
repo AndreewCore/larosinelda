@@ -9,6 +9,7 @@ import { categories, invoiceSequence, products, promotions, recipeItems, setting
 import { BASKET_DESCRIPTION, CATALOG_SEED, LEGACY_BASKET, RETIRED_PRODUCTS, type CatalogSeed } from "@/db/seed-catalog";
 import {
   DEMO_PROMOTIONS,
+  DAILY_PRODUCT_SEED,
   FEATURED_PRODUCT_SEED,
   HERO_IMAGE_ID,
   HERO_IMAGE_PATHNAME,
@@ -285,6 +286,23 @@ async function uploadVideoIfNeeded(database: Database, { images, assets }: SeedO
 }
 
 /**
+ * Picks the demo's «Helado del día» (D-045) while none is set, so a fresh demo
+ * shows the card. Leaves updated_at alone: the main site form's token must not move.
+ */
+async function seedDailyPick(tx: Tx): Promise<void> {
+  const product = tx
+    .select({ id: products.id })
+    .from(products)
+    .innerJoin(categories, eq(categories.id, products.categoryId))
+    .where(and(eq(categories.slug, DAILY_PRODUCT_SEED.categorySlug), eq(products.name, DAILY_PRODUCT_SEED.name)));
+  await tx
+    .update(shopInfo)
+    .set({ dailyProductId: sql`(${product})`, dailyNote: DAILY_PRODUCT_SEED.note })
+    .where(and(eq(shopInfo.id, 1), isNull(shopInfo.dailyProductId)))
+    .run();
+}
+
+/**
  * Fills the public fields of an existing shop_info row that are still null,
  * swaps the Facebook link seeded before D-037 for the current one and sets
  * the video if missing. One UPDATE, conditional on there being something to
@@ -467,6 +485,7 @@ export async function runSeed(database: Database, config: SeedConfig, hasher: Pa
           .run()
       : null;
     const filled = shop.length === 0 && (await fillShopInfo(tx, video));
+    await seedDailyPick(tx);
     const descriptionsFilled = await fillDescriptions(tx, catalog, ids);
     const imagesFilled = await fillImages(tx, imageUrls.fill, ids);
     const photosSharpened = await sharpenPhotos(tx, imageUrls.sharper, ids);

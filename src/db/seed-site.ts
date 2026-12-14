@@ -92,3 +92,6 @@ export const HERO_IMAGE_PATHNAME = "site/seed/copa-frisky.webp";
 export const LEGACY_HERO_IMAGE_PATHNAME = "site/seed/productos.webp";
 /** Seeded product named on the hero photo, by category slug and name. */
 export const FEATURED_PRODUCT_SEED = { categorySlug: "copas", name: "Copa Frisky" } as const;
+
+/** «Helado del día» the demo starts with (D-045), set only while the field is empty. */
+export const DAILY_PRODUCT_SEED = { categorySlug: "copas", name: "Copa Amor", note: "Chocolate con frutillas frescas: la de hoy." } as const;
