@@ -1868,3 +1868,29 @@ la contraseña actual en «Mi cuenta» no cuenta para el límite: exige una sesi
 
 **Pruebas nuevas:** `tests/unit/users.test.ts`, `tests/integration/users.test.ts`, el bloque de la 0008 en
 `tests/integration/migrations.test.ts` y `e2e/users.spec.ts` (detalle en TEST_PLAN, fase 11.5).
+
+## D-044 · Responsive, esqueletos, README con mockups y QR de turno (fase 11.6) (2026-12-13)
+
+- **QR de turno (anexo).** Al final del ticket, «Turno N.º XX» = secuencia de la factura módulo 100 con 2 cifras
+  (`turnNumber`, sin migración; la 100 da «00»). El QR (paquete `qrcode`) se dibuja en el servidor como un solo
+  `<path>` SVG en `currentColor`; codifica «Rosinelda · Turno XX · Factura … · Código de demostración». En impresión
+  mide 30 mm y sale en negro como el resto del ticket. Lo ven `/pos/facturas/[id]` y `/admin/facturas/[id]`.
+- **Esqueletos del sitio.** `src/components/site/site-skeletons.tsx`: `HomeSkeleton` (portada, constructor,
+  promociones y 4 tarjetas) y `CartaSkeleton` (título, buscador, categorías, tarjeta de visita y 6 tarjetas), con
+  alturas reservadas, `aria-busy` y pulso solo con `motion-safe`. Los usan el `Suspense` interno de cada página y los
+  `loading.tsx` de `/` y `/carta`. El inicio pasó a `src/app/(home)/` (grupo de rutas, misma URL) para que su
+  `loading.tsx` no se aplique a `/login` ni a otras rutas sin el suyo.
+- **Responsive.** Recorrido automático de `/`, `/carta`, `/login`, `/admin` y sus 8 secciones, `/cuenta`, `/pos` y
+  `/pos/facturas` a 360, 768 y 1024 (admin y cajero): ningún elemento desborda ni hay scroll horizontal. Único
+  arreglo: la franja amarilla (`site-band`) pasa de `<div>` a `<aside aria-label="Horario">`, landmark para el aviso
+  `region` de axe, con el mismo aspecto.
+- **Mockups del README.** `pnpm screenshots` (`scripts/screenshots.ts`, fuera de CI): copia `data/f114.db` (fotos en
+  `public/uploads`; el Blob da 403 a Chrome sin interfaz) a `data/mockups.db`, la migra, fija contraseñas propias solo
+  en la copia, vende un producto con la tarjeta demo para el ticket y enmarca cada pantalla en marcos genéricos
+  HTML/CSS (grises solo en el script). Salida WebP en `docs/screenshots/`.
+- Pruebas: unitaria del número de turno y del texto del QR; `invoices.spec` comprueba el turno y el SVG del QR en el
+  detalle y en impresión.
+- Pruebas existentes modificadas: `seo.test` lee la portada en su nueva ruta `(home)/page.tsx` (mismas aserciones).
+  `site.spec` fallaba en `dev` desde la v1.3.4 (6 pruebas: el mapa del pie es un `<iframe>` y el ayudante prohibía
+  todos): ahora admite solo el `iframe[data-testid=shop-map]` y exige que su `src` sea exactamente
+  `SHOP_LOCATION.embedUrl`; cualquier otro `iframe`, `embed` u `object` sigue fallando.

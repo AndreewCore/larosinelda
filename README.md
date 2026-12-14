@@ -5,8 +5,25 @@ la heladería **La Rosinelda** de Ibarra · VibeThon 2026 (IEEE Computer Society
 
 **Producción:** https://larosinelda.vercel.app · Vercel + Turso + Vercel Blob.
 
+![La Rosinelda en laptop, tableta y celular: el inicio del sitio y el constructor de helados](docs/screenshots/portada.webp)
+
 > Datos de demostración: productos, precios, ventas, clientes y pagos son simulados. No hay pasarela de pago real ni
 > SRI; las tarjetas son ficticias y la factura es interna, sin validez tributaria. El sitio es `noindex`.
+
+## Pantallas
+
+| | |
+|---|---|
+| ![Inicio del sitio en una laptop: franja de horario, menú y portada con la copa de la casa](docs/screenshots/inicio.webp) | ![Constructor «Arma tu helado» en un celular: vista previa del cono, total y pasos base, sabores y salsa](docs/screenshots/constructor.webp) |
+| **Inicio** (laptop) | **Constructor de helados** (celular) |
+| ![Carta en una tableta vertical: buscador, categorías y tarjetas de productos con foto y precio](docs/screenshots/carta.webp) | ![Caja en una tableta horizontal: productos con foto a la izquierda y el carrito con descuento, cliente y forma de pago a la derecha](docs/screenshots/caja.webp) |
+| **Carta** (tableta) | **Caja** (tableta horizontal) |
+| ![Panel de administración en una laptop: aviso de stock bajo, ventas del día y total por forma de pago, con la barra lateral de secciones](docs/screenshots/panel.webp) | ![Ticket de 80 mm en un celular con el detalle de la venta y el turno 01 con su código QR de demostración](docs/screenshots/ticket.webp) |
+| **Panel** (laptop) | **Ticket con turno y QR** (celular) |
+
+Las imágenes se regeneran con `pnpm build && pnpm screenshots` (fuera de CI, D-044): copia la base local de
+demostración a `data/mockups.db`, la migra, levanta `next start` en el puerto 3210 (`MOCKUP_PORT`) y dibuja los
+marcos genéricos en HTML/CSS. Nunca usa Turso.
 
 ## Credenciales de demostración (jurado)
 | Rol | Correo | Contraseña | Entra a |
