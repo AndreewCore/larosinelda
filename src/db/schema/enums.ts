@@ -21,4 +21,6 @@ export const TEST_CARD_IDS = ["DEMO_APPROVED", "DEMO_DECLINED_FUNDS", "DEMO_DECL
 export const DISCOUNT_TYPES = ["NONE", "PERCENT", "AMOUNT"] as const;
 export const CUSTOMER_ID_TYPES = ["CEDULA", "RUC"] as const;
 export const SALE_STATUSES = ["COMPLETED", "VOIDED"] as const;
+/** Kitchen screen states of a sale (D-047), in order; a sale only moves forward. */
+export const KITCHEN_STATUSES = ["PREPARING", "READY", "DELIVERED"] as const;
 export const INVOICE_STATUSES = ["ISSUED", "VOIDED"] as const;

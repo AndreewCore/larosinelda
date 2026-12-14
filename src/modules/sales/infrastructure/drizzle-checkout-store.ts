@@ -184,6 +184,8 @@ export class DrizzleCheckoutStore implements CheckoutStore {
         totalCents: s.totalCents,
         ivaRateBp: s.ivaRateBp,
         settingsVersion: s.settingsVersion,
+        // A new sale goes to the kitchen; the column default (DELIVERED) is only for sales before 0010 (D-047).
+        kitchenStatus: "PREPARING",
       })
       .returning({ id: sales.id });
     return row.id;

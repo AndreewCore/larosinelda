@@ -207,6 +207,7 @@ const CHECK_CASES: CheckCase[] = [
   { constraint: "payment_attempts_cash_change_identity", table: "payment_attempts", insert: { tendered_cents: 400, change_cents: -100 } },
   // sales
   { constraint: "sales_status_check", table: "sales", insert: { status: "OPEN" } },
+  { constraint: "sales_kitchen_status_check", table: "sales", insert: { kitchen_status: "COOKING" } },
   { constraint: "sales_discount_type_check", table: "sales", insert: { discount_type: "BOGO" } },
   { constraint: "sales_discount_value_range", table: "sales", insert: { discount_type: "NONE", discount_value: 5 } },
   { constraint: "sales_discount_value_range", table: "sales", insert: { discount_type: "PERCENT", discount_value: 0 } },

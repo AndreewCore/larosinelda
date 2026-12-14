@@ -22,6 +22,7 @@ export const ACTIONS = [
   "site.manage",
   "operations.recover",
   "users.manage",
+  "kitchen.manage",
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
@@ -33,6 +34,7 @@ const CASHIER_ACTIONS: ReadonlySet<Action> = new Set<Action>([
   "sales.read",
   "invoices.read",
   "invoices.print",
+  "kitchen.manage",
 ]);
 
 const PERMISSIONS: Record<Role, ReadonlySet<Action>> = {
@@ -68,4 +70,5 @@ export const ACTION_LABEL: Record<Action, string> = {
   "site.manage": "Editar el sitio promocional",
   "operations.recover": "Cerrar cobros interrumpidos",
   "users.manage": "Crear usuarios, cambiar su rol, desactivarlos y restablecer su contraseña",
+  "kitchen.manage": "Ver la pantalla de cocina y avanzar los pedidos",
 };

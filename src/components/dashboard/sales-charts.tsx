@@ -91,9 +91,10 @@ function ProductsChart({ charts }: { charts: Charts }) {
       {charts.products.length === 0 ? (
         <p className="text-muted-foreground">Sin ventas en el rango.</p>
       ) : (
-        <ol role="img" aria-label={summary} data-testid="chart-products" className="space-y-2">
+        // Divs, not <ol>/<li>: role="img" removes the list role and axe flags orphaned list items.
+        <div role="img" aria-label={summary} data-testid="chart-products" className="space-y-2">
           {charts.products.map((p, i) => (
-            <li key={p.name} className="grid grid-cols-[minmax(0,7rem)_1fr_auto] items-center gap-2 sm:grid-cols-[minmax(0,10rem)_1fr_auto]" data-testid="chart-product-bar">
+            <div key={p.name} className="grid grid-cols-[minmax(0,7rem)_1fr_auto] items-center gap-2 sm:grid-cols-[minmax(0,10rem)_1fr_auto]" data-testid="chart-product-bar">
               <span className="truncate text-sm font-medium">{p.name}</span>
               <span className="h-5 min-w-0 rounded-full bg-brand-beige/40">
                 <span
@@ -102,9 +103,9 @@ function ProductsChart({ charts }: { charts: Charts }) {
                 />
               </span>
               <span className="w-12 text-right text-sm font-semibold tabular-nums">{p.units} u.</span>
-            </li>
+            </div>
           ))}
-        </ol>
+        </div>
       )}
     </section>
   );
