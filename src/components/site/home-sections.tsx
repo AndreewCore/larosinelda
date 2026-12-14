@@ -71,7 +71,7 @@ export function HomeHero({ shop, video }: { shop: ShopInfo; video: SiteVideo | n
  */
 export function PromotionsSection({ promotions, pictures, featured }: { promotions: PublicPromotion[]; pictures: (string | null)[]; featured: FeaturedProduct | null }) {
   return (
-    <section id="promociones" aria-labelledby="promociones-title" className="scroll-mt-4 border-b-3 border-brand-brown bg-band-yellow text-brand-brown">
+    <section id="promociones" aria-labelledby="promociones-title" className="band-soft-yellow scroll-mt-4 text-brand-brown">
       <div className={cn(containerClass, "pt-10 pb-16 sm:pt-14 sm:pb-20")}>
         <p className={eyebrowClass}>Hoy en la casa</p>
         <h2 id="promociones-title" className="mt-1 mb-7 text-4xl font-light tracking-tight sm:text-6xl">
@@ -117,7 +117,7 @@ export function PromotionsSection({ promotions, pictures, featured }: { promotio
 export function DailySection({ daily }: { daily: DailyPick | null }) {
   if (!daily) return null;
   return (
-    <section aria-labelledby="daily-title" data-testid="daily-pick" data-product={daily.name} className="border-b-3 border-brand-brown bg-band-sky text-brand-brown">
+    <section aria-labelledby="daily-title" data-testid="daily-pick" data-product={daily.name} className="band-soft-sky text-brand-brown">
       <div className={cn(containerClass, "py-12 sm:py-16")}>
         <figure className={cn(cardClass, shadow.red, "m-0 grid overflow-hidden rounded-[36px] bg-brand-white sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]")}>
           <ProductImage src={daily.imageUrl} alt={daily.name} className="aspect-square border-brand-brown max-sm:border-b-3 sm:border-r-3" sizes="(max-width: 640px) 100vw, 420px" />
@@ -169,7 +169,7 @@ function FeaturedCard({ product }: { product: FeaturedProduct }) {
 export function MenuTeaser({ products, featuredId }: { products: FeaturedProduct[]; featuredId: number | null }) {
   if (products.length === 0) return null;
   return (
-    <section aria-labelledby="teaser-title" data-testid="menu-teaser" className="bg-band-sky">
+    <section aria-labelledby="teaser-title" data-testid="menu-teaser" className="band-soft-sky">
       <div className={cn(containerClass, "py-16 sm:py-20")}>
         <div className="mb-7 flex flex-wrap items-baseline justify-between gap-4">
           <h2 id="teaser-title" className="text-4xl font-light tracking-tight sm:text-6xl">
