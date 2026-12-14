@@ -13,7 +13,7 @@ import { IceCreamBuilder } from "./ice-cream-builder";
  */
 export function BuilderSection({ menu }: { menu: BuilderMenu | null }) {
   return (
-    <section id="arma-tu-helado" aria-labelledby="builder-title" className="scroll-mt-4 border-b-3 border-brand-brown text-brand-brown">
+    <section id="arma-tu-helado" aria-labelledby="builder-title" className="scroll-mt-4 text-brand-brown">
       <div className={cn(containerClass, "pt-6 pb-10 sm:pt-8 sm:pb-12")}>
         <div className="mb-4 flex flex-col gap-1.5 lg:mb-5">
           <p className={eyebrowClass}>Paso a paso · Precios sin IVA</p>
