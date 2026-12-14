@@ -26,15 +26,21 @@ const SIDEBAR_ID = "staff-sidebar";
  * D-042). It reads the session, so it streams inside the same boundaries;
  * `nav` is the prerendered fallback and the links shown when nobody is signed
  * in, so it must only hold links every role may see (empty for the panel).
+ * `areaFor` does the same for the frame's name (D-043): until the session is
+ * read no name shows, so a cashier on /admin never sees «Administración».
+ * While the password is temporary no section is offered: every staff page
+ * sends the user to «Elige tu contraseña» anyway (D-043).
  */
 export function StaffShell({
   area,
+  areaFor,
   home,
   nav,
   navFor,
   children,
 }: {
   area: string;
+  areaFor?: (role: Role) => string;
   /** Where the logo leads: the area's home. */
   home: string;
   nav: readonly NavItem[];
@@ -55,12 +61,14 @@ export function StaffShell({
           <HomeLink
             home={home}
             navFor={navFor}
+            area={area}
+            areaFor={areaFor}
+            areaClassName="truncate font-heading text-sm font-bold sidebar-collapsed:sr-only"
             className="flex min-w-0 flex-1 items-center gap-2 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-sidebar-ring sidebar-collapsed:flex-none"
           >
             <span className="flex shrink-0 rounded-xl bg-brand-white p-1">
               <AnimatedBrandLogo width={44} className="w-11 sidebar-collapsed:w-9" />
             </span>
-            <span className="truncate font-heading text-sm font-bold sidebar-collapsed:sr-only">{area}</span>
           </HomeLink>
           <SidebarToggle controls={SIDEBAR_ID} />
         </div>
@@ -78,9 +86,15 @@ export function StaffShell({
       <div className="flex min-w-0 flex-1 flex-col print:block">
         <header className="sticky top-0 z-10 border-b border-border bg-background lg:hidden print:hidden">
           <div className="flex items-center gap-3 px-4 py-2">
-            <HomeLink home={home} navFor={navFor} className="flex shrink-0 items-center gap-3 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+            <HomeLink
+              home={home}
+              navFor={navFor}
+              area={area}
+              areaFor={areaFor}
+              areaClassName="hidden text-sm font-bold uppercase tracking-wide text-brand-brown-light sm:inline"
+              className="flex shrink-0 items-center gap-3 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
               <AnimatedBrandLogo width={44} />
-              <span className="hidden text-sm font-bold uppercase tracking-wide text-brand-brown-light sm:inline">{area}</span>
             </HomeLink>
             <div className="ml-auto flex min-w-0 items-center gap-2">
               <Suspense fallback={<UserMenuSkeleton variant="bar" />}>
@@ -103,45 +117,59 @@ export function StaffShell({
 type HomeLinkProps = {
   home: string;
   navFor?: (role: Role) => readonly NavItem[];
+  area: string;
+  areaFor?: (role: Role) => string;
+  areaClassName: string;
   className: string;
+  /** The logo. */
   children: ReactNode;
 };
 
 /**
  * The logo and area name, linking to the area's home. With `navFor` the
  * target is the role's first section (a cashier on /admin goes to the till,
- * D-042), so until the session is read the logo shows without a link: no
- * panel link ever reaches a role that may not enter it.
+ * D-042), and with `areaFor` the name is the role's (D-043); until the session
+ * is read the logo shows without a link and, with `areaFor`, without a name:
+ * no panel link or panel name ever reaches a role that may not enter it.
  */
-function HomeLink({ home, navFor, className, children }: HomeLinkProps) {
-  if (!navFor) {
+function HomeLink({ home, navFor, area, areaFor, areaClassName, className, children }: HomeLinkProps) {
+  if (!navFor && !areaFor) {
     return (
       <Link href={home} className={className}>
         {children}
+        <span className={areaClassName} data-testid="staff-area">{area}</span>
       </Link>
     );
   }
+  const fallback = (
+    <div className={className}>
+      {children}
+      {areaFor ? null : <span className={areaClassName} data-testid="staff-area">{area}</span>}
+    </div>
+  );
   return (
-    <Suspense fallback={<div className={className}>{children}</div>}>
-      <RoleHomeLink home={home} navFor={navFor} className={className}>
+    <Suspense fallback={fallback}>
+      <RoleHomeLink home={home} navFor={navFor} area={area} areaFor={areaFor} areaClassName={areaClassName} className={className}>
         {children}
       </RoleHomeLink>
     </Suspense>
   );
 }
 
-/** HomeLink once the session is known: the first section the role may use. */
-async function RoleHomeLink({ home, navFor, className, children }: HomeLinkProps & { navFor: (role: Role) => readonly NavItem[] }) {
+/** HomeLink once the session is known: the first section the role may use, and the role's area name. */
+async function RoleHomeLink({ home, navFor, area, areaFor, areaClassName, className, children }: HomeLinkProps) {
   const user = await getSessionUser();
-  const href = user ? (navFor(user.role)[0]?.href ?? home) : home;
+  const href = user && navFor ? (navFor(user.role)[0]?.href ?? home) : home;
+  const name = user && areaFor ? areaFor(user.role) : area;
   return (
     <Link href={href} className={className}>
       {children}
+      <span className={areaClassName} data-testid="staff-area">{name}</span>
     </Link>
   );
 }
 
-/** The sidebar or drawer links for the signed-in role; `nav` when there is no session. */
+/** The sidebar or drawer links for the signed-in role; `nav` when there is no session, none while the password is temporary. */
 async function RoleNav({
   nav,
   navFor,
@@ -152,6 +180,6 @@ async function RoleNav({
   variant: "sidebar" | "drawer";
 }) {
   const user = await getSessionUser();
-  const items = user ? navFor(user.role) : nav;
+  const items = !user ? nav : user.mustChangePassword ? [] : navFor(user.role);
   return variant === "sidebar" ? <StaffSidebarNav items={items} /> : <StaffNavDrawer items={items} />;
 }

@@ -41,8 +41,8 @@ describe("noindex everywhere (D-031)", () => {
   it("robots.txt disallows only the staff and API areas, never the public pages, and announces no sitemap", () => {
     const result = robots();
     expect(result).toEqual(buildRobots());
-    expect(result.rules).toEqual({ userAgent: "*", allow: "/", disallow: ["/admin", "/pos", "/login", "/api"] });
-    expect(PRIVATE_PATHS).toEqual(["/admin", "/pos", "/login", "/api"]);
+    expect(result.rules).toEqual({ userAgent: "*", allow: "/", disallow: ["/admin", "/pos", "/cuenta", "/login", "/api"] });
+    expect(PRIVATE_PATHS).toEqual(["/admin", "/pos", "/cuenta", "/login", "/api"]);
     expect(result.sitemap).toBeUndefined();
   });
 

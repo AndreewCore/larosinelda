@@ -1,10 +1,14 @@
 import { AuthService, type AuthServiceDeps } from "@/modules/auth/application/auth-service";
 import type { Clock } from "@/modules/auth/application/ports";
+import { UsersService, type UsersServiceDeps } from "@/modules/auth/application/users-service";
+import { cryptoTemporaryPassword } from "@/modules/auth/infrastructure/crypto-temporary-password";
 import {
-  DrizzleLoginFailureStore,
+  DrizzleLoginAttemptStore,
   DrizzleSessionRepository,
+  DrizzleUserAdminRepository,
   DrizzleUserRepository,
 } from "@/modules/auth/infrastructure/drizzle-auth-repositories";
+import { HmacAttemptKeyer } from "@/modules/auth/infrastructure/hmac-attempt-keyer";
 import { ScryptPasswordHasher } from "@/modules/auth/infrastructure/scrypt-password-hasher";
 import { sessionTokens } from "@/modules/auth/infrastructure/session-tokens";
 import { BillingService, type BillingServiceDeps } from "@/modules/billing/application/billing-service";
@@ -25,6 +29,7 @@ import { listBuilderCatalog } from "@/modules/site/infrastructure/drizzle-builde
 import { DrizzleShopInfoRepository } from "@/modules/site/infrastructure/drizzle-shop-info-repository";
 import { SettingsService } from "@/modules/settings/application/settings-service";
 import { DrizzleSettingsRepository } from "@/modules/settings/infrastructure/drizzle-settings-repository";
+import { resolveAuthSecret } from "@/shared/auth/auth-secret";
 import { getDatabase, type Database } from "@/shared/db/client";
 import { UnitOfWork } from "@/shared/db/uow";
 import { createImageStorage } from "@/shared/images/config";
@@ -37,6 +42,7 @@ export type ContainerAdapters = {
   images?: ImageStorage;
   checkoutHooks?: Partial<Pick<CheckoutServiceDeps, "onStep" | "clock">>;
   billingHooks?: Partial<Pick<BillingServiceDeps, "onStep">>;
+  usersHooks?: Partial<Pick<UsersServiceDeps, "temporaryPassword">>;
 };
 
 /** Manual dependency injection: wires use cases to their adapters. Tests pass overrides. */
@@ -66,6 +72,9 @@ export function createContainer(
     ...checkoutHooks,
   });
   const catalog = new CatalogService({ db, uow, images, repository: (executor) => new DrizzleCatalogRepository(executor) });
+  // One hasher and clock for login and user management, so a test's overrides reach both.
+  const hasher = overrides.hasher ?? new ScryptPasswordHasher();
+  const clock = overrides.clock ?? systemClock;
   const promotions = new PromotionsService({ db, uow, images, repository: (executor) => new DrizzlePromotionRepository(executor) });
   return {
     db,
@@ -102,11 +111,23 @@ export function createContainer(
     auth: new AuthService({
       users: new DrizzleUserRepository(db),
       sessions: new DrizzleSessionRepository(db),
-      hasher: new ScryptPasswordHasher(),
+      hasher,
       tokens: sessionTokens,
-      clock: systemClock,
-      failures: new DrizzleLoginFailureStore(db),
+      clock,
+      attempts: new DrizzleLoginAttemptStore(db),
+      keyer: overrides.keyer ?? new HmacAttemptKeyer(resolveAuthSecret(process.env)),
       ...overrides,
+    }),
+    users: new UsersService({
+      db,
+      uow,
+      repository: (executor) => new DrizzleUserAdminRepository(executor),
+      sessions: (executor) => new DrizzleSessionRepository(executor),
+      hasher,
+      tokens: sessionTokens,
+      clock,
+      temporaryPassword: cryptoTemporaryPassword,
+      ...adapters.usersHooks,
     }),
   };
 }

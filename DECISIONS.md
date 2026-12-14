@@ -820,6 +820,9 @@ scrypt, apertura exacta a `T0 + 15 min` (−1 ms sigue en 429), reinicio tras é
 inexistentes, IP en 20 (401) y 21 (429) y sin reinicio por éxito, solo digests guardados y poda. `tests/unit/login-throttle.test.ts`:
 frontera de la ventana, valores documentados, 429 con `Retry-After` y `clientIp`.
 
+*Actualización (fase 11.5): D-043 cambia el 429 por el mismo 401 genérico, guarda los intentos en `login_attempts` con
+HMAC y toma la IP de `x-forwarded-for` solo en Vercel. Los umbrales no cambian.*
+
 ## D-035 · Rediseño «Audaz cálido» del sitio público y página `/carta` (fase 10) (2026-12-12)
 **Contexto.** Referencia visual: lienzo «La Rosinelda — diseño 8 (Audaz cálido)», pantallas `Main.dc.html` y
 `Catalogo.dc.html` (`Constructor.dc.html`, «Arma tu helado», es la fase 11). Se reimplementa en Next con los tokens de
@@ -1732,3 +1735,136 @@ El logo va sobre una pastilla blanca. No hay colores nuevos.
   Las aserciones no cambian.
 - `pos-nav.spec.ts`, `navigation.spec.ts`, `responsive.spec.ts` y `e2e/support/nav.ts` pasan sin
   cambios. El ☰ sigue siendo `nav-drawer-trigger`, y los enlaces siguen en una navegación «Secciones».
+
+## D-043 · Usuarios y acceso: gestión de usuarios, contraseña temporal, «Mi cuenta» y límite de intentos con HMAC (fase 11.5) (2026-12-13)
+**Contexto.** Existían los roles ADMIN y CASHIER (D-020) y `users.active`, pero ninguna pantalla para gestionar usuarios:
+debió estar desde la fase 1. Decisiones del participante (13 dic): contraseña temporal generada y mostrada una sola vez,
+con cambio obligatorio en el primer acceso; los usuarios nunca se borran, solo se desactivan; «Mi cuenta» para todos;
+límite de intentos de login.
+
+**Migración `0008_users_must_change_password_login_attempts`, solo aditiva (expand/contract, D-037).**
+- `users.must_change_password INTEGER NOT NULL DEFAULT 0` con `CHECK IN (0, 1)`, por `ALTER TABLE … ADD COLUMN`
+  **escrito a mano**. drizzle-kit proponía reconstruir `users` (tabla nueva, copia, `DROP TABLE users`, renombrar), y
+  su `INSERT … SELECT` leía `must_change_password` de la tabla vieja, donde aún no existe: habría fallado, y además
+  tocaba la tabla a la que apuntan `sessions`, `sales` y el resto. El snapshot de drizzle sí describe la restricción;
+  `drizzle-kit generate` posterior confirma que no hay deriva («No schema changes»).
+- Tabla `login_attempts` (`id`, `key_kind` `'email'|'ip'`, `key`, `at`, `success`), con `CHECK` de tipo, de 64 hex y
+  de booleano, e índices `(key_kind, key, at)` (el que usa la consulta, comprobado con `EXPLAIN QUERY PLAN`) y `(at)`
+  (la poda).
+- `login_failures` (D-034) queda **obsoleta** en el esquema: v1.4.0 ni la lee ni la escribe, pero v1.3.3 la usa entre
+  `db:migrate:prod` y el despliegue. **Pendiente (contract):** una migración posterior al release v1.4.0 la borra.
+- Los usuarios existentes y los del seed quedan con `must_change_password = 0`; el seed no cambia y sigue idempotente.
+
+**Ensayo de la migración (nunca contra Turso).** Copias de solo lectura (`sqlite3 … ".backup"` con `mode=ro`) de dos bases
+locales que estaban en 0007, en el scratchpad de la sesión, con el migrador de drizzle-orm sobre la carpeta `drizzle/`:
+- copia de `data/e2e.db` (2 usuarios, 944 sesiones, 126 ventas y facturas, 4 filas en `login_failures`): 8 → 9
+  migraciones en 5 ms;
+- copia de `data/f114.db` (2 usuarios, 44 sesiones): 8 → 9 en 12 ms.
+En las dos: usuarios, sesiones, ventas, facturas y `login_failures` con los mismos recuentos; ambos usuarios con
+`must_change_password = 0`; `PRAGMA foreign_key_check` vacío e `integrity_check` «ok»; un `INSERT` como el de v1.3.3
+(sin la columna nueva) funciona y deja 0; `UPDATE … = 2` falla con `users_must_change_password_bool`; repetir la
+migración no hace nada (sigue en 9). La migración la aplica el revisor en el release.
+
+**Límite de intentos (rehace D-034).**
+- Mismos umbrales: **5 fallos en 15 minutos por correo** y **20 por IP** bloquean esa clave hasta que los fallos que lo
+  causaron salen de la ventana, es decir, 15 minutos (`lockedForMs`). Ventana semiabierta: a los 15 min − 1 ms sigue
+  bloqueado; a los 15 min y a los 15 min + 1 ms ya no.
+- **Mensaje genérico:** bloqueado, el login responde el **mismo 401 `INVALID_CREDENTIALS` «Correo o contraseña
+  incorrectos.»** que un fallo normal, sin `Retry-After`. Sustituye al 429 de D-034, que delataba el bloqueo (y, al
+  existir el correo o no, nada; pero sí que alguien lo estaba atacando). Para que tampoco lo delate el tiempo, paga una
+  verificación scrypt contra un hash ficticio; la contraseña real nunca se comprueba mientras dura (ni la correcta) y el
+  intento bloqueado no se registra. Se retiran `TooManyLoginAttemptsError` y el tipo de error 429.
+- **Historial con resultado:** cada intento no bloqueado inserta una fila por correo y otra por IP con `success`. Un
+  login correcto **no borra nada**: reinicia la cuenta del correo (solo cuentan los fallos posteriores a su último
+  éxito, `countedFailures`) y no la de la IP, así que no borra el historial de fallos de otra IP ni desbloquea una IP
+  que prueba otras cuentas. Las filas de más de 15 minutos se purgan al escribir.
+- **HMAC en lugar de SHA-256 (R7):** `key` = HMAC-SHA-256 de `<tipo>:<valor>` con una clave derivada por HKDF-SHA-256
+  (`info` «rosinelda/login-attempts/v1») de una **variable nueva, `AUTH_SECRET`**. Con el SHA-256 simple de D-034 una
+  tabla filtrada se invertía probando las ~4 000 millones de IPv4. También el correo va con HMAC: un correo mal tecleado
+  puede ser otra cosa (a veces la contraseña). No había un secreto del servidor reutilizable: `TURSO_AUTH_TOKEN` es una
+  credencial de la base (rotarla no debería tocar esto) y no existe con `file:`.
+- **`AUTH_SECRET`:** al menos 32 caracteres (`openssl rand -base64 32`). En Vercel producción (`VERCEL_ENV=production`)
+  `instrumentation.ts` impide arrancar sin ella o si es corta, como el token de Blob (D-022), con un mensaje que nombra
+  la variable y nunca su valor. **Nunca hay un valor por defecto en producción**: si faltara en tiempo de ejecución,
+  `resolveAuthSecret` lanza el mismo error. Fuera de producción (local, e2e, un preview sin ella) cada proceso usa una
+  aleatoria de 32 bytes: el límite dura lo que el proceso, suficiente fuera de producción. El participante la añade en
+  Vercel (Production, y otra distinta en Preview) antes del release.
+- **IP:** el primer valor de `x-forwarded-for`, que Vercel sobrescribe «to prevent IP spoofing», y **solo en Vercel**
+  (`VERCEL=1`). Fuera de Vercel nadie reescribe la cabecera: un cliente podría inventarse una IP para esquivar el límite
+  o bloquear la de otro, así que se ignora y rige solo el límite por correo. Antes se leía primero `x-real-ip` (D-034).
+- **Reloj** inyectable (`clock.now()` del servicio), como en D-034.
+
+**Gestión de usuarios.**
+- Permiso nuevo **`users.manage`**, solo ADMIN, con su `ACTION_LABEL`; la matriz completa son ahora 16 acciones × 2 roles
+  (`policy.test.ts`).
+- **`/admin/usuarios`** (enlace «Usuarios», icono `UsersRound`, en `ADMIN_NAV` entre Promociones y Ajustes): lista
+  nombre, correo, rol, estado y «Debe cambiar la contraseña», activos primero. Crear (nombre, correo, rol), editar
+  nombre y rol (el correo no: `UpdateUserSchema` estricto lo rechaza), desactivar y reactivar, restablecer contraseña
+  (con confirmación, porque cierra sus sesiones).
+- **Rutas:** `GET`/`POST /api/users`, `PATCH /api/users/[id]` (`name`, `role`, `active`), `POST
+  /api/users/[id]/password-reset`, todas con `requirePermission("users.manage")`, Zod estricto y `handleRoute`; un cajero
+  recibe 403 por `fetch` directo. Las respuestas llevan `Cache-Control: no-store`.
+- **Contraseña temporal:** la genera el servidor (`generateTemporaryPassword`, dominio puro, con `crypto.randomInt` en
+  producción): 14 caracteres de un alfabeto de 55 sin ambiguos (`0 O o 1 l I i`), unos 81 bits. Se guarda solo con scrypt
+  y `must_change_password = 1`, y aparece **una sola vez**: en la respuesta del `POST` que la crea (o del
+  restablecimiento). No va en logs, URL ni respuestas posteriores (`GET /api/users` no la trae, la prueba lo comprueba).
+  En la UI vive solo en el estado del aviso, con «Copiar» y «Listo», que la descarta.
+- **Salvaguardas (dominio puro, `user-safeguards.ts`):** nadie se desactiva ni se cambia el rol a sí mismo, y siempre
+  queda al menos un ADMIN activo (no se desactiva ni se degrada al último). Además, **nadie restablece su propia
+  contraseña desde la lista**: cerraría su propia sesión; para eso está «Mi cuenta». Responden 409 con el código
+  (`SELF_DEACTIVATION`, `SELF_ROLE_CHANGE`, `SELF_PASSWORD_RESET`, `LAST_ACTIVE_ADMIN`).
+- **Concurrencia (D-019, D-027):** cada escritura es una UoW (`BEGIN IMMEDIATE`) que relee dentro de la transacción al
+  usuario afectado, el número de otros administradores activos y **al propio actor** (activo y con `users.manage`).
+  Con dos administradores que se desactivan a la vez, el segundo en escribir ve que el primero ya lo desactivó (403) o
+  que no quedaría ningún administrador (409); probado por la ruta y por el servicio. El hash scrypt se calcula antes de
+  la transacción para que esta sea corta.
+- Desactivar borra las sesiones del usuario en la misma transacción (antes solo dejaban de resolverse, D-020);
+  restablecer también.
+
+**Primer acceso y «Mi cuenta».**
+- Con `must_change_password = 1`: el login devuelve `redirectTo: /cuenta/contrasena` («Elige tu contraseña»);
+  `getPageAccess` redirige allí desde cualquier página del personal; `requireUser`, `requireRole` y `requirePermission`
+  responden **403 `PASSWORD_CHANGE_REQUIRED`**, salvo donde se pide explícitamente `requireUser({
+  allowPendingPasswordChange: true })`: `GET /api/auth/session` y `PUT /api/account/password` (la meta-prueba de guardias
+  sigue viendo `requireUser(`). El marco no ofrece secciones mientras tanto. «Elige tu contraseña» no pide la temporal
+  otra vez (acaba de usarse para entrar); la nueva **no puede ser igual** a la actual, comprobado contra su hash. Al
+  guardarla, `must_change_password = 0`, se cierran las demás sesiones del usuario y se va a la caja o al panel.
+- **«Mi cuenta» (`/cuenta`)**, para administrador y cajero: enlace al pie de la barra lateral (en el celular, un botón de
+  icono con nombre accesible junto a «Salir»). Muestra nombre, correo y rol y cambia la propia contraseña **pidiendo la
+  actual** (422 en `currentPassword` si no coincide); cierra las demás sesiones y conserva la actual. El marco de
+  `/cuenta` usa la navegación del rol (`adminNavFor`). `/cuenta` entra en el `matcher` de `proxy.ts`, lleva `noindex` y
+  se añade a los `Disallow` de `robots.txt` como las otras áreas del personal.
+- **Contraseñas:** de 10 a 128 caracteres contados en puntos de código, sin otras reglas de composición
+  (`password-rules.ts`). Los usuarios del seed conservan su contraseña aunque tenga menos (el seed sigue pidiendo 8).
+
+**Detalle pendiente de la F11.4.** El nombre del marco de `/admin` sigue al rol igual que los enlaces: `adminAreaFor`
+(«Administración» con `admin.access`, si no «Caja»), resuelto dentro del `Suspense` que ya lee la sesión (`RoleHomeLink`).
+Hasta leerla, el logo se muestra sin enlace y sin nombre, así que un cajero nunca ve «Administración».
+
+**Límites aceptados.** Como en D-034, peticiones simultáneas pueden pasar la comprobación antes de que se registre el fallo
+de la otra (exceso acotado por la concurrencia), y un atacante puede bloquear 15 minutos una cuenta conocida. Fallar
+la contraseña actual en «Mi cuenta» no cuenta para el límite: exige una sesión válida de esa misma cuenta.
+
+**Pruebas existentes modificadas** (ninguna aserción se debilita):
+- `tests/integration/login-throttle.test.ts` y `tests/unit/login-throttle.test.ts`: reescritas. **Motivo:** el
+  participante pidió el mensaje genérico, así que el bloqueo ya no es 429 con `Retry-After`; ahora se exige que la
+  respuesta bloqueada sea **idéntica** a un fallo (estado, código, mensaje y sin `Retry-After`), además de lo que ya se
+  comprobaba (apertura exacta, sin verificar la contraseña real, aislamiento por correo, correos inexistentes, IP en
+  20, sin reinicio de IP por éxito). La tabla y las claves cambian a `login_attempts` con HMAC; la IP llega por
+  `x-forwarded-for` con `VERCEL=1`. Se añaden RBVA 19/20 por IP, 15 min + 1 ms, el historial de otra IP intacto tras un
+  éxito y que `login_failures` ya no se escribe. Se quitan las pruebas de `TooManyLoginAttemptsError` (la clase ya no
+  existe).
+- `tests/integration/auth.test.ts`: el usuario devuelto por el login incluye `mustChangePassword: false`.
+- `tests/unit/policy.test.ts`: la matriz gana la fila `users.manage` y una prueba de navegación tras el login.
+- `tests/unit/staff-nav.test.ts`: el administrador tiene 9 secciones (antes 8), con «Usuarios»; se añade `adminAreaFor`.
+- `tests/integration/schema-constraints.test.ts` y `helpers/rows.ts`: fila válida de `login_attempts` y casos de sus
+  `CHECK` y del de `must_change_password` (la meta-prueba exige un caso por cada `CHECK`).
+- `tests/unit/seo.test.ts` y `e2e/site.spec.ts`: `/cuenta` entre los `Disallow`.
+- `e2e/staff-sidebar.spec.ts` y `e2e/vibe.spec.ts`: «Usuarios» en la lista de secciones del panel; en el primero, además,
+  el cajero en `/admin` no ve el texto «Administración» y el nombre del marco es «Caja».
+- `scripts/e2e-db.ts` vacía `login_attempts` de la base del e2e al prepararla: la prueba de credenciales erróneas de
+  `auth.spec.ts` falla dos veces por ejecución con el administrador sembrado, y tres ejecuciones seguidas lo habrían
+  bloqueado.
+
+**Pruebas nuevas:** `tests/unit/users.test.ts`, `tests/integration/users.test.ts`, el bloque de la 0008 en
+`tests/integration/migrations.test.ts` y `e2e/users.spec.ts` (detalle en TEST_PLAN, fase 11.5).

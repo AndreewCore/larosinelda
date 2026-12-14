@@ -11,7 +11,7 @@ un solo proyecto desplegado en Vercel, sobre Turso (libSQL) con Drizzle ORM.
 
 ```
 src/
-  app/                      rutas Next (delgadas): (public)/, login, admin/, pos/, api/**/route.ts
+  app/                      rutas Next (delgadas): (public)/, login, admin/, pos/, cuenta/ (fase 11.5), api/**/route.ts
   modules/<módulo>/
     domain/                 entidades, value objects, máquinas de estado, funciones puras
     application/            casos de uso, puertos, DTOs (zod), normalización
@@ -224,8 +224,24 @@ rollback. `COMMIT` ambiguo → se relee la factura, sin reintento a ciegas. El n
   página admin/POS (detrás de `<Suspense>`). Antes de resolver la sesión el DAL hace `await io()` (D-025).
   `handleRoute` devuelve a Next sus errores de control con `unstable_rethrow` (D-025). Sin Server Actions de
   mutación. Las comprobaciones viven en `shared/auth/guard.ts`, sin Next, para probarlas en integración.
-- Límite de intentos de login (fase 9, D-034): 5 fallos por correo y 20 por IP en 15 minutos → 429 con `Retry-After`,
-  persistido en `login_failures` (solo digests SHA-256), sin verificar la contraseña mientras dura el bloqueo.
+- Límite de intentos de login (fase 9, D-034; rehecho en la fase 11.5, D-043): 5 fallos por correo y 20 por IP en 15
+  minutos bloquean esa clave 15 minutos. El bloqueo responde **el mismo 401 genérico** que unas credenciales erróneas
+  (no revela si el correo existe ni si está bloqueado) y paga una verificación scrypt contra un hash ficticio, nunca
+  contra el real. Persistido en `login_attempts` con HMAC-SHA-256 (clave derivada con HKDF de `AUTH_SECRET`), nunca el
+  correo ni la IP en claro; un login correcto reinicia la cuenta del correo, no la de la IP. La IP es el primer valor
+  de `x-forwarded-for` solo en Vercel (`VERCEL=1`); fuera, esa cabecera no es de fiar y se ignora. Reloj inyectable.
+- Usuarios (fase 11.5, D-043): `UsersService` (`modules/auth/application/users-service.ts`) crea, edita, desactiva,
+  reactiva y restablece contraseñas en una UoW cada una, releyendo dentro de la transacción al actor y el número de
+  administradores activos; las salvaguardas (nadie se desactiva ni se cambia el rol a sí mismo, siempre queda un
+  administrador activo) son dominio puro (`domain/user-safeguards.ts`). Contraseñas temporales generadas en el
+  servidor (`domain/temporary-password.ts`, CSPRNG), mostradas una vez en una respuesta `no-store`, con
+  `must_change_password = 1`. Mientras dura, `getPageAccess` redirige toda página del personal a `/cuenta/contrasena`
+  y `requireUser`/`requirePermission` responden 403 `PASSWORD_CHANGE_REQUIRED`, salvo las rutas que lo permiten
+  explícitamente (`requireUser({ allowPendingPasswordChange: true })`: sesión y cambio de la propia contraseña).
+  Cambiar la contraseña cierra las demás sesiones del usuario; desactivar y restablecer cierran todas.
+- `AUTH_SECRET` (D-043): obligatorio en Vercel producción, como el token de Blob (D-022): `instrumentation.ts` impide
+  arrancar sin él o con menos de 32 caracteres. Nunca hay valor por defecto en producción; fuera de ella, sin la
+  variable, cada proceso usa uno aleatorio.
 - Política pura `can(role, action)`: el cajero vende y consulta; anular es solo de administrador.
 
 ## 12. Imágenes y Vibe Pack
@@ -263,8 +279,8 @@ rollback. `COMMIT` ambiguo → se relee la factura, sin reintento a ciegas. El n
 
 ## 13. SEO (fase 7, D-031)
 - Noindex siempre, sin interruptor: `src/shared/seo.ts` es la única fuente. `metadata.robots` `noindex, nofollow` en el
-  layout raíz (y repetido en `/admin`, `/pos`, `/login`); `X-Robots-Tag: noindex, nofollow` en todas las rutas desde
-  `next.config.ts`; `robots.txt` con `Allow: /` y `Disallow` solo en `/admin`, `/pos`, `/login` y `/api`, para que el
+  layout raíz (y repetido en `/admin`, `/pos`, `/cuenta`, `/login`); `X-Robots-Tag: noindex, nofollow` en todas las rutas desde
+  `next.config.ts`; `robots.txt` con `Allow: /` y `Disallow` solo en `/admin`, `/pos`, `/cuenta` (fase 11.5), `/login` y `/api`, para que el
   rastreador pueda leer el noindex de las páginas públicas. Sin sitemap.
 - `metadataBase` = `NEXT_PUBLIC_SITE_URL` → `https://$VERCEL_PROJECT_PRODUCTION_URL` → `http://localhost:3000`; se fija al
   construir. Canonical `/`, Open Graph `es_EC`, Twitter `summary_large_image`, `lang="es-EC"`.

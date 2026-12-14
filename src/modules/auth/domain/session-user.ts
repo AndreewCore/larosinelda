@@ -6,4 +6,6 @@ export type SessionUser = {
   readonly email: string;
   readonly name: string;
   readonly role: Role;
+  /** The password is temporary: every staff page sends the user to «Elige tu contraseña» (D-043). */
+  readonly mustChangePassword: boolean;
 };

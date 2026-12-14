@@ -13,6 +13,8 @@ export const users = sqliteTable(
     role: text("role", { enum: ROLES }).notNull(),
     passwordHash: text("password_hash").notNull(),
     active: flag("active"),
+    /** Set when the password is a temporary one (new user or reset): the next login must replace it (D-043). */
+    mustChangePassword: integer("must_change_password", { mode: "boolean" }).notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -22,6 +24,7 @@ export const users = sqliteTable(
     check("users_name_not_blank", sql`length(trim(${t.name})) > 0`),
     check("users_password_hash_format", sql`${t.passwordHash} LIKE 'scrypt$%'`),
     check("users_active_bool", sql`${t.active} IN (0, 1)`),
+    check("users_must_change_password_bool", sql`${t.mustChangePassword} IN (0, 1)`),
   ],
 );
 
@@ -46,6 +49,10 @@ export const sessions = sqliteTable(
 );
 
 /**
+ * OBSOLETE since D-043 (expand/contract): replaced by `login_attempts`. Kept
+ * only so v1.3.3 keeps working between `db:migrate:prod` and the deploy of
+ * v1.4.0; no code reads or writes it, and a later migration drops it.
+ *
  * Failed logins kept for the rate limit (D-034). `bucket` is the SHA-256 of
  * `email:<address>` or `ip:<address>`, so neither the typed e-mail nor the
  * visitor's IP is stored in clear (R7); rows older than the window are pruned.
@@ -61,5 +68,33 @@ export const loginFailures = sqliteTable(
     index("login_failures_bucket_failed_at_idx").on(t.bucket, t.failedAt),
     index("login_failures_failed_at_idx").on(t.failedAt),
     check("login_failures_bucket_hex", sql`length(${t.bucket}) = 64 AND ${t.bucket} NOT GLOB '*[^0-9a-f]*'`),
+  ],
+);
+
+/** Which value a login attempt is counted against (D-043). */
+export const LOGIN_ATTEMPT_KEY_KINDS = ["email", "ip"] as const;
+
+/**
+ * Login attempts for the rate limit (D-043, replaces `login_failures`). One
+ * row per attempt and key kind. `key` is the HMAC-SHA-256 of the normalised
+ * e-mail or of the client IP under a server secret, so neither is stored in
+ * clear and a leaked table cannot be brute-forced back to addresses (R7).
+ * Rows older than the window are purged on write.
+ */
+export const loginAttempts = sqliteTable(
+  "login_attempts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    keyKind: text("key_kind", { enum: LOGIN_ATTEMPT_KEY_KINDS }).notNull(),
+    key: text("key").notNull(),
+    at: integer("at").notNull(),
+    success: integer("success", { mode: "boolean" }).notNull(),
+  },
+  (t) => [
+    index("login_attempts_kind_key_at_idx").on(t.keyKind, t.key, t.at),
+    index("login_attempts_at_idx").on(t.at),
+    check("login_attempts_key_kind_check", sql`${t.keyKind} IN (${sqlList(LOGIN_ATTEMPT_KEY_KINDS)})`),
+    check("login_attempts_key_hex", sql`length(${t.key}) = 64 AND ${t.key} NOT GLOB '*[^0-9a-f]*'`),
+    check("login_attempts_success_bool", sql`${t.success} IN (0, 1)`),
   ],
 );

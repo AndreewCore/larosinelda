@@ -53,6 +53,7 @@ export const validRow: Record<string, (b: Baseline) => Row> = {
   users: () => ({ email: `u${next()}@rosinelda.test`, name: "Usuario", role: "CASHIER", password_hash: "scrypt$x" }),
   sessions: (b) => ({ token_hash: hex64(next()), user_id: b.admin, created_at: 1_000, expires_at: 2_000 }),
   login_failures: () => ({ bucket: hex64(next()), failed_at: 1_000 }),
+  login_attempts: () => ({ key_kind: "ip", key: hex64(next()), at: 1_000, success: 0 }),
   promotions: () => ({ title: "Promo", active: 1 }),
   categories: () => ({ name: "Categoría", slug: `cat-${next()}` }),
   products: (b) => ({ category_id: b.category, name: `Producto ${next()}`, price_cents: 150 }),

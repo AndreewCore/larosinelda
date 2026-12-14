@@ -5,7 +5,6 @@ import {
   DomainError,
   ForbiddenError,
   NotFoundError,
-  TooManyLoginAttemptsError,
   UnprocessableError,
   ValidationError,
   type ErrorKind,
@@ -20,7 +19,6 @@ const STATUS_BY_KIND: Record<ErrorKind, number> = {
   NOT_FOUND: 404,
   CONFLICT: 409,
   UNPROCESSABLE: 422,
-  TOO_MANY_REQUESTS: 429,
 };
 
 /** Uniform error body: `{ error: { code, message, issues? } }`. */
@@ -32,9 +30,7 @@ export type ErrorBody = {
 export function errorResponse(error: DomainError, init?: ResponseInit): Response {
   const body: ErrorBody = { error: { code: error.code, message: error.message } };
   if (error instanceof ValidationError) body.error.issues = error.issues;
-  const headers = new Headers(init?.headers);
-  if (error instanceof TooManyLoginAttemptsError) headers.set("Retry-After", String(error.retryAfterS));
-  return Response.json(body, { ...init, headers, status: STATUS_BY_KIND[error.kind] });
+  return Response.json(body, { ...init, status: STATUS_BY_KIND[error.kind] });
 }
 
 /** Generic 500 that never leaks internals (stack, SQL, driver messages). */
@@ -154,3 +150,6 @@ export function handleRoute<C = unknown>(handler: Handler<C>): Handler<C> {
     }
   };
 }
+
+/** For responses that must never be cached: personal data, and the one response that shows a temporary password (D-043). */
+export const NO_STORE = { headers: { "cache-control": "no-store" } } as const;
