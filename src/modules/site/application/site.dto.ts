@@ -46,3 +46,13 @@ export const UpdateShopInfoSchema = z.strictObject({
   featuredProductId: z.int().positive().nullable(),
 });
 export type UpdateShopInfoInput = z.output<typeof UpdateShopInfoSchema>;
+
+/** Longest note under the «Helado del día» card. */
+export const DAILY_NOTE_MAX = 120;
+
+/** PUT /api/site/daily body (D-045): a product id, or null to take the card down, and an optional short note. */
+export const UpdateDailySchema = z.strictObject({
+  productId: z.int().positive().nullable(),
+  note: text(DAILY_NOTE_MAX),
+});
+export type UpdateDailyInput = z.output<typeof UpdateDailySchema>;

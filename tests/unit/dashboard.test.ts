@@ -1,3 +1,4 @@
+import { chartTotals, DEMO_THRESHOLD, demoCharts, hourlyBuckets, interleave, resolveCharts } from "@/modules/dashboard/domain/charts";
 import { describe, expect, it } from "vitest";
 import { ACTIONS, can } from "@/modules/auth/domain/policy";
 import { dashboardQueryFromParams, DashboardQuerySchema } from "@/modules/dashboard/application/dashboard.dto";
@@ -62,5 +63,44 @@ describe("policy for the panel (M7)", () => {
     expect(can("ADMIN", "operations.recover")).toBe(true);
     expect(can("CASHIER", "dashboard.read")).toBe(false);
     expect(can("CASHIER", "operations.recover")).toBe(false);
+  });
+});
+
+describe("panel charts (D-045)", () => {
+  const names = ["Mora", "Frutilla", "Copa Amor", "Chocolate"];
+
+  it("hourlyBuckets: one bar per opening hour, zeros filled, edges folded so the sum is kept", () => {
+    const hours = hourlyBuckets([
+      { hour: 15, salesCount: 3, totalCents: 1200 },
+      { hour: 7, salesCount: 1, totalCents: 100 },
+      { hour: 21, salesCount: 2, totalCents: 500 },
+    ]);
+    expect(hours.map((h) => h.hour)).toEqual([9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+    expect(hours.find((h) => h.hour === 15)).toEqual({ hour: 15, salesCount: 3, totalCents: 1200 });
+    expect(hours[0]).toEqual({ hour: 9, salesCount: 1, totalCents: 100 });
+    expect(hours[9]).toEqual({ hour: 18, salesCount: 2, totalCents: 500 });
+    expect(chartTotals(hours)).toEqual({ tickets: 6, totalCents: 1800, averageCents: 300 });
+  });
+
+  it("demo series is deterministic, peaks mid-afternoon and names catalogue products", () => {
+    const a = demoCharts("day", names, 2);
+    expect(demoCharts("day", names, 2)).toEqual(a);
+    expect(a.demo).toBe(true);
+    const peak = a.hours.reduce((best, h) => (h.salesCount > best.salesCount ? h : best));
+    expect(peak.hour).toBeGreaterThanOrEqual(14);
+    expect(peak.hour).toBeLessThanOrEqual(16);
+    expect(a.products.map((p) => p.name)).toEqual(names);
+    expect(demoCharts("week", names, 2).totals.tickets).toBe(a.totals.tickets * 7);
+    expect(interleave(["Mora", "Coco"], ["Copa Amor"])).toEqual(["Mora", "Copa Amor", "Coco"]);
+  });
+
+  it("resolveCharts switches to the demo series under the threshold and keeps real data at or above it", () => {
+    const few = resolveCharts("day", { hours: [{ hour: 10, salesCount: DEMO_THRESHOLD - 1, totalCents: 900 }], products: [] }, names);
+    expect(few.demo).toBe(true);
+    expect(few.realInvoices).toBe(DEMO_THRESHOLD - 1);
+    const enough = resolveCharts("day", { hours: [{ hour: 10, salesCount: DEMO_THRESHOLD, totalCents: 4000 }], products: [{ name: "Mora", units: 12 }] }, names);
+    expect(enough.demo).toBe(false);
+    expect(enough.totals).toEqual({ tickets: DEMO_THRESHOLD, totalCents: 4000, averageCents: 4000 / DEMO_THRESHOLD });
+    expect(enough.products).toEqual([{ name: "Mora", units: 12 }]);
   });
 });
