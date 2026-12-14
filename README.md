@@ -15,7 +15,7 @@ la heladería **La Rosinelda** de Ibarra · VibeThon 2026 (IEEE Computer Society
 | Recurso | Enlace o dato |
 |---------|---------------|
 | Sitio en producción (Vercel) | [https://larosinelda.vercel.app](https://larosinelda.vercel.app) |
-| Panel de Administración (Vercel) | [https://larosinelda.vercel.app](https://larosinelda.vercel.app/login) |
+| Panel de Administración (Vercel) | [https://larosinelda.vercel.app/login](https://larosinelda.vercel.app/login) |
 | Video de presentación | [https://youtu.be/SHuXFZspMHs](https://youtu.be/SHuXFZspMHs) |
 | Carpeta de Google Drive | [https://drive.google.com/drive/folders/1ayfBAJtDwG03mXCgKfnOql3kXO6mp6bx?usp=sharing](https://drive.google.com/drive/folders/1ayfBAJtDwG03mXCgKfnOql3kXO6mp6bx?usp=sharing) |
 
