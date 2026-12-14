@@ -94,6 +94,7 @@ describe("seed", () => {
       descriptionsFilled: 0,
       promotionsCreated: 2,
       basketUpgraded: false,
+      productsRetired: 0,
     });
     const rows = await t.db.select().from(users);
     expect(rows.map((u) => [u.email, u.role, u.active])).toEqual([
@@ -140,6 +141,7 @@ describe("seed", () => {
       descriptionsFilled: 0,
       promotionsCreated: 0,
       basketUpgraded: false,
+      productsRetired: 0,
     });
     expect(await snapshot()).toEqual(before); // same rows, same password hashes, same catalogue
     expect(images.files.size).toBe(uploadsBefore);
@@ -248,12 +250,22 @@ describe("seed: catalogue (R9)", () => {
     expect(await runSeed(t, config, hasher, options)).toMatchObject({ productsCreated: 0, suppliesCreated: 0, recipesCreated: 0, basketUpgraded: false });
   });
 
+  it("deactivates a retired «Fruta picada» left by an earlier seed, once, and never deletes it", async () => {
+    await runSeed(t, config, hasher, options);
+    const [toppings] = await t.db.select().from(categories).where(eq(categories.slug, "toppings"));
+    await t.db.insert(products).values({ categoryId: toppings.id, name: "Fruta picada", priceCents: 75 });
+    expect(await runSeed(t, config, hasher, options)).toMatchObject({ productsRetired: 1 });
+    const [row] = await t.db.select().from(products).where(eq(products.name, "Fruta picada"));
+    expect({ active: row.active, version: row.version }).toEqual({ active: false, version: 2 });
+    expect(await runSeed(t, config, hasher, options)).toMatchObject({ productsRetired: 0 });
+  });
+
   it("on a v1.1.0 catalogue, fills only the NULL pictures with their illustration, keeps a panel picture and the version (D-038)", async () => {
     await runSeed(t, config, hasher, { ...options, catalog: withoutIllustrations(CATALOG_SEED) });
     const panelPicture = `${FakeImageStorage.BASE_URL}catalog/uploads/subida-en-el-panel.webp`;
     await t.db.update(products).set({ imageUrl: panelPicture }).where(eq(products.name, "Mora"));
     const before = await t.db.select().from(products).orderBy(asc(products.id));
-    expect(before.filter((p) => p.imageUrl === null)).toHaveLength(ILLUSTRATION_COUNT); // the illustrated ones but Mora, plus Fruta picada
+    expect(before.filter((p) => p.imageUrl === null)).toHaveLength(ILLUSTRATION_COUNT - 1); // the illustrated ones but Mora
     const uploadsBefore = images.files.size;
 
     const result = await runSeed(t, config, hasher, options);
@@ -270,7 +282,6 @@ describe("seed: catalogue (R9)", () => {
     const cereza = before.find((p) => p.name === "Cereza")!;
     expect(after.get(cereza.id)!.imageUrl).toBe(`${FakeImageStorage.BASE_URL}${seedIllustrationPathname("toppings", "Cereza")}`);
     expect(after.get(cereza.id)!.updatedAt).toBeGreaterThan(cereza.updatedAt);
-    expect(after.get(before.find((p) => p.name === "Fruta picada")!.id)!.imageUrl).toBeNull(); // no piece yet: placeholder
 
     // A second run has nothing left to fill and uploads nothing.
     const snapshot = await t.db.select().from(products).orderBy(asc(products.id));

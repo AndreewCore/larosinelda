@@ -299,7 +299,7 @@ describe("illustrations as product pictures (D-038)", () => {
     }
   });
 
-  it("flavours, bases and toppings take the builder's own piece; only «Fruta picada» keeps the placeholder", () => {
+  it("flavours, bases and toppings take the builder's own piece; none is left on the placeholder («Fruta picada» was retired)", () => {
     const byKey = new Map(seeded.map((p) => [p.key, p.illustration]));
     for (const f of menu.flavours) expect(byKey.get(`sabores/${f.name}`), f.name).toBe(f.piece);
     for (const b of BUILDER_BASES) {
@@ -308,7 +308,7 @@ describe("illustrations as product pictures (D-038)", () => {
     for (const e of [...BUILDER_SAUCES, ...BUILDER_TOPPINGS, ...BUILDER_CROWNS, BUILDER_CHERRY]) {
       expect(byKey.get(`${e.ref.categorySlug}/${e.ref.name}`), e.ref.name).toBe(e.piece);
     }
-    expect(seeded.filter((p) => !p.image && !p.illustration).map((p) => p.key)).toEqual(["toppings/Fruta picada"]);
+    expect(seeded.filter((p) => !p.image && !p.illustration).map((p) => p.key)).toEqual([]);
   });
 
   it("recognises a seeded illustration's URL on Blob and on the local fallback, and nothing else", () => {
@@ -339,6 +339,7 @@ describe("seed report (pnpm seed and seed:prod)", () => {
     imagesFilled: 0,
     photosSharpened: 0,
     basketUpgraded: false,
+    productsRetired: 0,
     ...over,
   });
 

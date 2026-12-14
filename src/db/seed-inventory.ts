@@ -108,7 +108,6 @@ export const RECIPE_SEED: RecipeSeed = {
   "toppings/Salsa de chocolate": [["Salsa de chocolate", 30]],
   "toppings/Chispas de colores": [["Chispas de colores", 15]],
   "toppings/Galleta": [["Galleta", 1]],
-  "toppings/Fruta picada": [["Fruta tropical picada", 60]],
   "toppings/Salsa de frutilla": [["Salsa de frutilla", 30]],
   "toppings/Barquillo": [["Barquillo", 1]],
   "toppings/Fresa picada": [["Frutilla fresca", 60]],

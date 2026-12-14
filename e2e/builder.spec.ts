@@ -265,7 +265,7 @@ test("the menu, the POS and the panel show the builder's illustrations as produc
     expect(new URL(src).origin).toBe(new URL(page.url()).origin);
     expect(src).toContain("/catalog/seed/illustrations/");
   }
-  await expect(card("Fruta picada").getByTestId("image-placeholder")).toBeVisible(); // no piece yet (D-038)
+  await expect(card("Fruta picada")).toHaveCount(0); // retired: no illustration, and fresa, kiwi and frambuesa are offered
   await expect(card("Copa Frisky").locator("img")).toHaveCSS("object-fit", "cover"); // the client's photos do not change
   await expectOwnImages(page);
   await expectNoOverflow(page, "/carta");
