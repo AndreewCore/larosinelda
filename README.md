@@ -10,6 +10,24 @@ la heladería **La Rosinelda** de Ibarra · VibeThon 2026 (IEEE Computer Society
 > Datos de demostración: productos, precios, ventas, clientes y pagos son simulados. No hay pasarela de pago real ni
 > SRI; las tarjetas son ficticias y la factura es interna, sin validez tributaria. El sitio es `noindex`.
 
+## Entrega 
+
+| Recurso | Enlace o dato |
+|---------|---------------|
+| Sitio en producción (Vercel) | https://larosinelda.vercel.app |
+| Video de presentación | https://youtu.be/SHuXFZspMHs |
+| Carpeta de Google Drive | https://drive.google.com/drive/folders/1ayfBAJtDwG03mXCgKfnOql3kXO6mp6bx?usp=sharing |
+
+### Credenciales de demostración
+
+| Rol | Correo | Contraseña | Entra a |
+|-----|--------|------------|---------|
+| Administrador | admin@larosinelda.test | larosinelda | `/admin` (todo: panel, catálogo, inventario, facturas, sitio, promociones, usuarios y ajustes) |
+| Cajero | cajero@larosinelda.test | lacajera | `/pos` (caja, facturas y cocina) |
+
+Tras 5 contraseñas erróneas en 15 minutos para un correo (o 20 desde una misma IP), ese correo (o esa IP)
+queda bloqueado 15 minutos, con el mismo mensaje que una contraseña errónea (D-043).
+
 ## Pantallas
 
 | | |
@@ -24,25 +42,6 @@ la heladería **La Rosinelda** de Ibarra · VibeThon 2026 (IEEE Computer Society
 Las imágenes se regeneran con `pnpm build && pnpm screenshots` (fuera de CI, D-044): copia la base local de
 demostración a `data/mockups.db`, la migra, levanta `next start` en el puerto 3210 (`MOCKUP_PORT`) y dibuja los
 marcos genéricos en HTML/CSS. Nunca usa Turso.
-
-## Entrega (jurado)
-
-| Recurso | Enlace o dato |
-|---------|---------------|
-| Sitio en producción (Vercel) | https://larosinelda.vercel.app |
-| Video de presentación | _pendiente_ |
-| Carpeta de Google Drive | _pendiente_ |
-
-### Credenciales de demostración
-
-| Rol | Correo | Contraseña | Entra a |
-|-----|--------|------------|---------|
-| Administrador | _pendiente_ | _pendiente_ | `/admin` (todo: panel, catálogo, inventario, facturas, sitio, promociones, usuarios y ajustes) |
-| Cajero | _pendiente_ | _pendiente_ | `/pos` (caja, facturas y cocina) |
-
-Las define el participante y se publican aquí después de sembrar producción; nunca antes ni en otro archivo del
-repositorio. Tras 5 contraseñas erróneas en 15 minutos para un correo (o 20 desde una misma IP), ese correo (o esa IP)
-queda bloqueado 15 minutos, con el mismo mensaje que una contraseña errónea (D-043).
 
 ## Usuarios y acceso (fase 11.5, D-043)
 - **`/admin/usuarios`** (solo administrador, enlace «Usuarios» en la barra lateral): lista nombre, correo, rol, estado y
