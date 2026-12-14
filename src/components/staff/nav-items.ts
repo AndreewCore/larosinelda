@@ -10,6 +10,7 @@ export const ADMIN_NAV: readonly NavItem[] = [
   { href: "/admin/facturas", label: "Facturas", icon: "invoices" },
   { href: "/admin/sitio", label: "Sitio", icon: "site" },
   { href: "/admin/promociones", label: "Promociones", icon: "promotions" },
+  { href: "/admin/usuarios", label: "Usuarios", icon: "users" },
   { href: "/admin/ajustes", label: "Ajustes", icon: "settings" },
   { href: "/pos", label: "Caja", icon: "till" },
 ];
@@ -39,4 +40,14 @@ export function posNavFor(role: Role): readonly NavItem[] {
  */
 export function adminNavFor(role: Role): readonly NavItem[] {
   return can(role, "admin.access") ? ADMIN_NAV : posNavFor(role);
+}
+
+/**
+ * Name of the /admin frame for `role`: «Administración» for whoever may enter
+ * the panel, «Caja» for anyone else, whose links there are the till's (D-042,
+ * D-043). Read with the session, like the links, so a cashier never sees the
+ * panel's name.
+ */
+export function adminAreaFor(role: Role): string {
+  return can(role, "admin.access") ? "Administración" : "Caja";
 }

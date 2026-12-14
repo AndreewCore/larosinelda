@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { homeFor, resolvePostLoginPath } from "@/modules/auth/application/navigation";
+import { CHOOSE_PASSWORD_PATH, homeFor, postLoginPath, resolvePostLoginPath } from "@/modules/auth/application/navigation";
 import { ACTIONS, ACTION_LABEL, allowedActions, can, type Action } from "@/modules/auth/domain/policy";
 import { ROLES, isRole, type Role } from "@/modules/auth/domain/roles";
 
@@ -23,6 +23,7 @@ const MATRIX: Record<Action, Record<Role, boolean>> = {
   "settings.manage": { ADMIN: true, CASHIER: false },
   "site.manage": { ADMIN: true, CASHIER: false },
   "operations.recover": { ADMIN: true, CASHIER: false },
+  "users.manage": { ADMIN: true, CASHIER: false },
 };
 
 describe("can(role, action)", () => {
@@ -42,6 +43,12 @@ describe("can(role, action)", () => {
     expect(can("CASHIER", "settings.manage")).toBe(false);
   });
 
+  it("only the administrator manages users (D-043)", () => {
+    expect(can("ADMIN", "users.manage")).toBe(true);
+    expect(can("CASHIER", "users.manage")).toBe(false);
+    expect(ACTION_LABEL["users.manage"]).toMatch(/usuarios/);
+  });
+
   it("allowedActions follows the policy and every action has a label", () => {
     expect(allowedActions("ADMIN")).toEqual([...ACTIONS]);
     expect(allowedActions("CASHIER")).toEqual(ACTIONS.filter((a) => MATRIX[a].CASHIER));
@@ -57,6 +64,13 @@ describe("can(role, action)", () => {
 });
 
 describe("post-login navigation", () => {
+  it("a temporary password always goes to «Elige tu contraseña» first (D-043)", () => {
+    expect(postLoginPath({ role: "CASHIER", mustChangePassword: true }, "/pos")).toBe(CHOOSE_PASSWORD_PATH);
+    expect(postLoginPath({ role: "ADMIN", mustChangePassword: true }, undefined)).toBe("/cuenta/contrasena");
+    expect(postLoginPath({ role: "ADMIN", mustChangePassword: false }, "/admin/usuarios")).toBe("/admin/usuarios");
+    expect(postLoginPath({ role: "CASHIER", mustChangePassword: false }, "/admin")).toBe("/pos");
+  });
+
   it("sends each role to its home", () => {
     expect(homeFor("ADMIN")).toBe("/admin");
     expect(homeFor("CASHIER")).toBe("/pos");

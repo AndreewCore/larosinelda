@@ -3,6 +3,7 @@ import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { CHOOSE_PASSWORD_PATH } from "@/modules/auth/application/navigation";
 import type { Role } from "@/modules/auth/domain/roles";
 import type { SessionUser } from "@/modules/auth/domain/session-user";
 import { createAuthGuard } from "@/shared/auth/guard";
@@ -41,11 +42,22 @@ export type PageAccess = { user: SessionUser; allowed: boolean };
 
 /**
  * Check for staff pages: redirects to /login without a valid session (the
- * cookie may exist but be expired or revoked) and reports whether the role may
- * see the page, so the page renders an access-denied state instead of content.
+ * cookie may exist but be expired or revoked), to «Elige tu contraseña» while
+ * the password is temporary (D-043), and reports whether the role may see the
+ * page, so the page renders an access-denied state instead of content.
  */
 export async function getPageAccess(roles: readonly Role[], returnTo: string): Promise<PageAccess> {
+  const user = await requireSignedInPageUser(returnTo);
+  if (user.mustChangePassword) redirect(CHOOSE_PASSWORD_PATH);
+  return { user, allowed: roles.includes(user.role) };
+}
+
+/**
+ * The signed-in user of a page, temporary password or not; redirects to
+ * /login without a session. Only the account pages use it directly.
+ */
+export async function requireSignedInPageUser(returnTo: string): Promise<SessionUser> {
   const user = await getSessionUser();
   if (!user) redirect(`/login?next=${encodeURIComponent(returnTo)}`);
-  return { user, allowed: roles.includes(user.role) };
+  return user;
 }

@@ -160,7 +160,7 @@ test("SEO: noindex in the page and the header, robots.txt only blocks private ar
   const robots = await request.get("/robots.txt");
   const text = await robots.text();
   expect(text).toContain("Allow: /");
-  for (const path of ["/admin", "/pos", "/login", "/api"]) expect(text).toContain(`Disallow: ${path}`);
+  for (const path of ["/admin", "/pos", "/cuenta", "/login", "/api"]) expect(text).toContain(`Disallow: ${path}`);
   expect(text).not.toMatch(/Disallow: \/\s*$/m);
   expect(text).not.toContain("Sitemap");
   expect((await request.get("/sitemap.xml")).status()).toBe(404);

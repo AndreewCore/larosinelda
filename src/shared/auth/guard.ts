@@ -1,13 +1,25 @@
 import { can, type Action } from "@/modules/auth/domain/policy";
 import type { Role } from "@/modules/auth/domain/roles";
 import type { SessionUser } from "@/modules/auth/domain/session-user";
-import { AuthenticationError, ForbiddenError } from "@/shared/errors";
+import { AuthenticationError, ForbiddenError, PasswordChangeRequiredError } from "@/shared/errors";
+
+export type RequireUserOptions = {
+  /**
+   * Accept a user who still has a temporary password (D-043). Only the routes
+   * that let them see who they are and replace it pass this.
+   */
+  allowPendingPasswordChange?: boolean;
+};
 
 export type AuthGuard = {
   /** The verified user of this request, or null. */
   getSessionUser(): Promise<SessionUser | null>;
-  /** The verified user; throws AuthenticationError (401) without a valid session. */
-  requireUser(): Promise<SessionUser>;
+  /**
+   * The verified user; throws AuthenticationError (401) without a valid
+   * session and PasswordChangeRequiredError (403) while their password is
+   * temporary, unless `allowPendingPasswordChange`.
+   */
+  requireUser(options?: RequireUserOptions): Promise<SessionUser>;
   /** Like requireUser, and throws ForbiddenError (403) if the role is not listed. */
   requireRole(roles: readonly Role[]): Promise<SessionUser>;
   /** Like requireUser, and throws ForbiddenError (403) unless `can(role, action)`. */
@@ -25,9 +37,10 @@ export function createAuthGuard(
 ): AuthGuard {
   const getSessionUser = async () => resolve(await readToken());
 
-  const requireUser = async () => {
+  const requireUser = async (options: RequireUserOptions = {}) => {
     const user = await getSessionUser();
     if (!user) throw new AuthenticationError();
+    if (user.mustChangePassword && !options.allowPendingPasswordChange) throw new PasswordChangeRequiredError();
     return user;
   };
 

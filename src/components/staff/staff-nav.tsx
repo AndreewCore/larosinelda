@@ -9,6 +9,7 @@ import {
   ReceiptText,
   Settings,
   Store,
+  UsersRound,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -30,6 +31,7 @@ const NAV_ICONS = {
   promotions: BadgePercent,
   settings: Settings,
   till: Store,
+  users: UsersRound,
 } satisfies Record<string, LucideIcon>;
 
 export type NavIconName = keyof typeof NAV_ICONS;

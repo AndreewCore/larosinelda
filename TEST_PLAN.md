@@ -241,6 +241,10 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
 | Píxeles (≤ 40 MP) | — | — | — | — | 8000 × 4999 ✓ | 8000 × 5000 ✓ | 8000 × 5001 ✗ | `fitsImageCaps`; 6324² ✓, 6325² ✗ |
 | Descuento por importe (≤ subtotal 1 000 ¢) | — | — | — | 150 ✓ | 999 ✓ (total 1 ¢ + IVA 0) | 1 000 ✓ (total 0) | 1 001 ✗ | `quoteOrder` |
 | Efectivo (≥ total 1 549 ¢) | 1 548 ✗ | 1 549 ✓ (vuelto 0) | 1 550 ✓ (vuelto 1 ¢) | — | — | — | — | `simulatePayment` y `checkoutRequestSchema` |
+| Contraseña nueva (10–128 caracteres, D-043) | 9 ✗ | 10 ✓ | — | — | — | 128 ✓ | 129 ✗ | `passwordLengthProblem`, `ChangePasswordSchema` (unitaria) y `PUT /api/account/password` (integración) |
+| Fallos de login por correo (5 en 15 min, D-043) | — | — | — | — | 4: abierto | 5: el 6.º bloqueado | 6: bloqueado | `countedFailures` + `lockedForMs` (unitaria) y `POST /api/auth/login` (integración, 401 genérico idéntico) |
+| Fallos de login por IP (20 en 15 min, D-043) | — | — | — | — | 19: abierto | 20: bloqueado | — | `POST /api/auth/login` con `VERCEL=1` (integración) |
+| Fin del bloqueo (15 min desde el primer fallo, D-043) | 15 min − 1 ms: bloqueado | 15 min: abierto | 15 min + 1 ms: abierto | — | — | — | — | `lockedForMs` (unitaria) y la ruta con reloj inyectado (integración) |
 
 ## Fase 9 (despliegue)
 - Integración: `login-throttle.test.ts` por la ruta real `POST /api/auth/login` con reloj inyectado (D-034). RBVA por
@@ -442,6 +446,40 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
 - Pruebas existentes modificadas: `auth.spec.ts` y `catalog.spec.ts`, cuyos localizadores de `user-name` y `user-role`
   pasan a filtrar los visibles, igual que el logo de `auth.spec.ts` (motivo en D-042).
 
+## Fase 11.5 (usuarios y acceso, D-043)
+- Unitarias (`users.test.ts`, `login-throttle.test.ts`, `policy.test.ts`, `staff-nav.test.ts`):
+  - salvaguardas puras: nadie se desactiva, se cambia el rol ni se restablece la contraseña a sí mismo; el último
+    administrador activo no se desactiva ni se degrada (con 0 y 1 administradores más);
+  - generador de temporales: 14 caracteres sin ambiguos (`0Oo1lIi`), fuente determinista y 200 muestras del CSPRNG
+    válidas y distintas;
+  - reglas de contraseña (RBVA 9, 10, 128, 129; puntos de código) y DTO estrictos (sin contraseña desde el cliente, sin
+    editar el correo, confirmación igual);
+  - ventana de intentos: RBVA 4, 5 y 6 fallos y 15 min − 1 ms, 15 min y 15 min + 1 ms; un éxito reinicia el correo y no la
+    IP; claves HMAC; `clientIp` solo en Vercel; `AUTH_SECRET` obligatorio en producción y aleatorio fuera;
+  - matriz de permisos con `users.manage` (16 acciones × 2 roles); `adminNavFor` con 9 secciones y `adminAreaFor`.
+- Integración contra libSQL (`users.test.ts`, `login-throttle.test.ts`, `migrations.test.ts`, `schema-constraints.test.ts`):
+  - 0008 sobre una base con datos de 0007 (usuarios, sesión, fallos de D-034): filas y sesiones intactas,
+    `must_change_password = 0`, `INSERT` de v1.3.3 sin la columna, `CHECK` e índice usado por la consulta;
+  - crear (temporal una vez, `no-store`, solo hash scrypt, 409 `EMAIL_TAKEN`), primer acceso (403
+    `PASSWORD_CHANGE_REQUIRED`, la temporal no se puede repetir, cierre de la otra sesión), «Mi cuenta» (pide la actual,
+    RBVA de longitud, cierra las demás), desactivar (cierra sus sesiones, no entra) y reactivar, restablecer (cierra
+    sesiones, la vieja deja de valer);
+  - salvaguardas por la ruta (409) y dos administradores desactivándose a la vez, por la ruta y por el servicio: uno gana
+    y queda exactamente un administrador activo;
+  - cajero 403 en todas las rutas de usuarios por `fetch` directo; sin sesión 401;
+  - límite de login por la ruta real: bloqueo con el mismo 401 que un fallo, sin verificar la contraseña real, apertura
+    exacta, solo claves HMAC guardadas, poda, `login_failures` ya no se escribe.
+- E2E (`users.spec.ts`, escritorio y Pixel 7; cada cuenta creada tiene un correo propio y nadie cambia la contraseña de
+  los usuarios del seed): el administrador crea un cajero y ve la temporal una vez; el cajero entra, tiene que cambiarla
+  (no puede repetirla) y llega a la caja; desactivarlo corta su sesión; «Mi cuenta» cambia la contraseña; el 6.º intento,
+  con la contraseña correcta, recibe el mensaje genérico; un cajero no ve ni abre `/admin/usuarios` (403 por API); axe
+  limpio y sin scroll horizontal en `/admin/usuarios`, la temporal, «Elige tu contraseña» y «Mi cuenta».
+- `scripts/e2e-db.ts` vacía `login_attempts` de la base del e2e al prepararla, para que ejecuciones repetidas de la
+  prueba de credenciales erróneas no bloqueen al administrador sembrado.
+- Pruebas existentes modificadas (motivo en D-043): `login-throttle.test.ts` (unitaria e integración), `auth.test.ts`,
+  `policy.test.ts`, `staff-nav.test.ts`, `schema-constraints.test.ts` (+ `helpers/rows.ts`), `seo.test.ts`,
+  `staff-sidebar.spec.ts` y `vibe.spec.ts`.
+
 ## E2E críticos
 1. Login por rol; cajero bloqueado en UI y API (403 por `fetch` directo).
 2. Venta completa en efectivo → factura → stock descontado → panel actualizado.
@@ -450,6 +488,7 @@ exit 0; `pnpm test` y `pnpm test:all` conservan el comportamiento estricto. El C
 5. Stock insuficiente → venta bloqueada.
 6. Anular factura con motivo → stock devuelto.
 7. Cambio de precio en el panel → visible en POS y sitio público; carrito con precio viejo → aviso y recotización.
+8. Usuario nuevo con contraseña temporal → cambio obligatorio → caja; desactivarlo corta su sesión (fase 11.5).
 
 Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en producción.
 
@@ -600,3 +639,9 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-13 | 11.4 (revisión) | `pnpm build` | ✅ exit 0 |
 | 2026-12-13 | 11.4 (revisión) | `home.spec` (colores de D-041) con `--repeat-each=10` | ✅ 20/20 (escritorio y Pixel 7) |
 | 2026-12-13 | 11.4 (revisión) | `pnpm e2e` (`E2E_PORT=3202`, con build) | ✅ 176/176 + 28 omitidas (nuevo: el cajero en `/admin` sin enlaces del panel, a 1440, 1280, 1024, 768 y Pixel 7, y el administrador con sus 8). La ejecución anterior falló 1 prueba, `vibe.spec` del cajón del personal en Pixel 7, por la propia prueba: pulsaba el ☰ del fallback antes de que llegaran los enlaces por streaming. Se corrigió con `staffNavSettled`, como ya se hacía en `/pos`, y pasa 10/10 (D-042) |
+| 2026-12-13 | 11.5 | `pnpm lint` / `pnpm typecheck` | ✅ exit 0 / exit 0 |
+| 2026-12-13 | 11.5 | `pnpm test` | ✅ 849/849 (30 archivos; nuevo: `users.test.ts`) |
+| 2026-12-13 | 11.5 | `pnpm test:int` | ✅ 392/392 (19 archivos; nuevo: `users.test.ts` y el bloque de la 0008 en `migrations.test.ts`) |
+| 2026-12-13 | 11.5 | `pnpm build` | ✅ exit 0; 0 apariciones de «unexpected error», `HANGING_PROMISE` y «unstable value» |
+| 2026-12-13 | 11.5 | `pnpm e2e` (`E2E_PORT=3202`, con build) | ✅ 190/190 + 28 omitidas (nuevo: `users.spec`, 7 pruebas en escritorio y Pixel 7). La primera ejecución de `users.spec` falló por axe (`label-content-name-mismatch`: el nombre accesible del botón «Restablecer contraseña» no contenía su texto visible), corregido antes de las dos ejecuciones completas, ambas en verde. Capturas a 1440, 1024 y Pixel 7 de `/admin/usuarios`, la temporal mostrada, «Elige tu contraseña» y «Mi cuenta» (administrador y cajero), revisadas |
+| 2026-12-13 | 11.5 | Ensayo de la 0008 | ✅ sobre copias locales de `data/e2e.db` y `data/f114.db` (nunca Turso); detalle en D-043 |

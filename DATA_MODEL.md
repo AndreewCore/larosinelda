@@ -85,9 +85,10 @@ helado no necesita tablas nuevas: sus bases y extras son productos del catálogo
 ### Acceso
 | Tabla | Columnas clave | Restricciones |
 |-------|----------------|---------------|
-| users | email, name, role, password_hash, active | `UNIQUE(email)`, `CHECK(role IN ('ADMIN','CASHIER'))` |
+| users | email, name, role, password_hash, active, must_change_password | `UNIQUE(email)`, `CHECK(role IN ('ADMIN','CASHIER'))`, `CHECK` booleanos de `active` y `must_change_password` (D-043); nunca se borran, se desactivan |
 | sessions | token_hash, user_id, expires_at | `UNIQUE(token_hash)` |
-| login_failures | bucket, failed_at | `CHECK` bucket = 64 hex; índices `(bucket, failed_at)`, `(failed_at)` (D-034) |
+| login_attempts | key_kind, key, at, success | `CHECK` key_kind ∈ (`email`, `ip`), key = 64 hex (HMAC), success 0/1; índices `(key_kind, key, at)`, `(at)` (D-043) |
+| login_failures | bucket, failed_at | **obsoleta** desde D-043 (se borra tras v1.4.0); `CHECK` bucket = 64 hex (D-034) |
 
 ### Configuración y sitio
 | Tabla | Columnas clave | Restricciones |
@@ -145,9 +146,11 @@ Triggers `BEFORE DELETE … RAISE(ABORT)` en `sales`, `sale_items`, `invoices`, 
 ```mermaid
 erDiagram
   users ||--o{ sessions : tiene
-  login_failures {
-    text bucket
-    int failed_at
+  login_attempts {
+    text key_kind
+    text key
+    int at
+    int success
   }
   users ||--o{ sales : registra
   categories ||--o{ products : agrupa

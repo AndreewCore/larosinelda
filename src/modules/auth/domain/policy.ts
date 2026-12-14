@@ -21,6 +21,7 @@ export const ACTIONS = [
   "settings.manage",
   "site.manage",
   "operations.recover",
+  "users.manage",
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
@@ -66,4 +67,5 @@ export const ACTION_LABEL: Record<Action, string> = {
   "settings.manage": "Configurar el IVA",
   "site.manage": "Editar el sitio promocional",
   "operations.recover": "Cerrar cobros interrumpidos",
+  "users.manage": "Crear usuarios, cambiar su rol, desactivarlos y restablecer su contraseña",
 };
