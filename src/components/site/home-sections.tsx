@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { ProductImage } from "@/components/catalog/product-image";
 import { cn } from "@/lib/utils";
 import type { PublicPromotion } from "@/modules/promotions/domain/promotion";
+import type { DailyPick } from "@/modules/site/application/site-service";
 import type { FeaturedProduct } from "@/modules/site/domain/menu";
 import type { ShopInfo, SiteVideo } from "@/modules/site/domain/shop-info";
 import { Money } from "@/shared/money";
@@ -103,6 +104,37 @@ export function PromotionsSection({ promotions, pictures, featured }: { promotio
             </Link>
           </div>
         )}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * «Helado del día» (D-045): the flavour or copa the admin picked in the panel,
+ * with its photo or illustration, catalogue price and optional note. On the
+ * diluted sky band, like the teaser; nothing at all when none is picked.
+ */
+export function DailySection({ daily }: { daily: DailyPick | null }) {
+  if (!daily) return null;
+  return (
+    <section aria-labelledby="daily-title" data-testid="daily-pick" data-product={daily.name} className="border-b-3 border-brand-brown bg-band-sky text-brand-brown">
+      <div className={cn(containerClass, "py-12 sm:py-16")}>
+        <figure className={cn(cardClass, shadow.red, "m-0 grid overflow-hidden rounded-[36px] bg-brand-white sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]")}>
+          <ProductImage src={daily.imageUrl} alt={daily.name} className="aspect-square border-brand-brown max-sm:border-b-3 sm:border-r-3" sizes="(max-width: 640px) 100vw, 420px" />
+          <figcaption className="flex flex-col items-start justify-center gap-4 p-7 sm:p-9">
+            <span className={eyebrowClass}>Hoy recomendamos</span>
+            <h2 id="daily-title" className="text-4xl leading-tight font-light tracking-tight sm:text-5xl">
+              Helado <b className="font-extrabold">del día</b>
+            </h2>
+            <span className="text-3xl leading-tight font-extrabold tracking-tight" data-testid="daily-name">
+              {daily.name}
+            </span>
+            {daily.note ? <span className="text-lg">{daily.note}</span> : daily.description ? <span className="text-lg">{daily.description}</span> : null}
+            <span data-testid="daily-price" className={cn(pricePillClass, "text-2xl")}>
+              {price(daily.priceCents)}
+            </span>
+          </figcaption>
+        </figure>
       </div>
     </section>
   );

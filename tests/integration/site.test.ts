@@ -6,7 +6,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { categories, products, promotions, shopInfo } from "@/db/schema";
 import { fileSeedAssets, runSeed, seedConfigFromEnv } from "@/db/seed";
-import { DEMO_ABOUT, DEMO_PROMOTIONS, HERO_IMAGE_PATHNAME, LEGACY_FACEBOOK_URL, LEGACY_HERO_IMAGE_PATHNAME, SHOP_INFO_SEED, SHOP_LINKS, SITE_VIDEO_SEED } from "@/db/seed-site";
+import { DAILY_PRODUCT_SEED, DEMO_ABOUT, DEMO_PROMOTIONS, HERO_IMAGE_PATHNAME, LEGACY_FACEBOOK_URL, LEGACY_HERO_IMAGE_PATHNAME, SHOP_INFO_SEED, SHOP_LINKS, SITE_VIDEO_SEED } from "@/db/seed-site";
 import { ScryptPasswordHasher } from "@/modules/auth/infrastructure/scrypt-password-hasher";
 import type { Promotion } from "@/modules/promotions/domain/promotion";
 import type { ShopInfo } from "@/modules/site/domain/shop-info";
@@ -80,7 +80,7 @@ async function call(handler: Handler, { as = "admin", method = "GET", body, id }
 const site = () => state.app!.site.publicSite();
 const shopRow = async () => (await t.db.select().from(shopInfo))[0];
 /** Columns the PUT body never carries: the key, the audit pair and the seeded video (D-037). */
-const NOT_IN_FORM = ["id", "updatedAt", "updatedBy", "videoMp4Url", "videoWebmUrl", "videoPosterUrl"];
+const NOT_IN_FORM = ["id", "updatedAt", "updatedBy", "videoMp4Url", "videoWebmUrl", "videoPosterUrl", "dailyProductId", "dailyNote"];
 /** The full PUT body for the current row, with `patch` applied. */
 async function shopBody(patch: Record<string, unknown> = {}) {
   const row = await shopRow();
@@ -96,7 +96,7 @@ const FAKE = "https://images.fake.test/";
 
 describe("seed of shop_info (D-031, D-037)", () => {
   it("creates the row with the real data and links, the demo «about», the Copa Frisky photo and that product on the hero, and the video", async () => {
-    const { id, updatedAt, updatedBy, heroImageUrl, featuredProductId, videoMp4Url, videoWebmUrl, videoPosterUrl, ...fields } = await shopRow();
+    const { id, updatedAt, updatedBy, heroImageUrl, featuredProductId, videoMp4Url, videoWebmUrl, videoPosterUrl, dailyProductId, dailyNote, ...fields } = await shopRow();
     expect({ id, updatedBy }).toEqual({ id: 1, updatedBy: null });
     expect(updatedAt).toBeGreaterThan(0);
     expect(fields).toEqual(SHOP_INFO_SEED);
@@ -117,6 +117,10 @@ describe("seed of shop_info (D-031, D-037)", () => {
     expect(featuredProductId).toBe(frisky.id);
     const { featured } = await site();
     expect(featured).toMatchObject({ id: frisky.id, name: "Copa Frisky", categoryName: "Copas", priceCents: 425 });
+    // D-045: the demo starts with a «Helado del día», which the home page reads.
+    const [amor] = await t.db.select({ id: products.id }).from(products).where(eq(products.name, DAILY_PRODUCT_SEED.name));
+    expect({ dailyProductId, dailyNote }).toEqual({ dailyProductId: amor.id, dailyNote: DAILY_PRODUCT_SEED.note });
+    expect((await site()).daily).toMatchObject({ id: amor.id, name: "Copa Amor", note: DAILY_PRODUCT_SEED.note });
   });
 
   it("a re-run swaps only the hero seeded before the redesign, moving the concurrency token; one set in the panel stays", async () => {

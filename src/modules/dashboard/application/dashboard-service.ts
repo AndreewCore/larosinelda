@@ -1,4 +1,5 @@
 import type { DashboardRepository, StaleOperation } from "@/modules/dashboard/application/ports";
+import { CHART_TOP_LIMIT, resolveCharts, type ChartRange, type SalesCharts } from "@/modules/dashboard/domain/charts";
 import { completeMethodTotals, TOP_PRODUCTS_LIMIT, type MethodTotal, type TopProduct } from "@/modules/dashboard/domain/metrics";
 import { shopDayOf, shopDayWindow } from "@/shared/domain/shop-calendar";
 import type { Supply } from "@/modules/inventory/application/ports";
@@ -15,6 +16,8 @@ export type DashboardServiceDeps = {
   /** CheckoutService.recover(): the same takeover the POS uses (T8). */
   recover: (operationId: number) => Promise<CheckoutResponse>;
   findOperation: (operationId: number) => Promise<OperationRow | null>;
+  /** Names of the flavours and copas on sale, which name the demonstration chart's bars (D-045). */
+  demoProductNames: () => Promise<string[]>;
 };
 
 /** Everything the panel shows for one shop day (M6). */
@@ -71,6 +74,21 @@ export class DashboardService {
     return { day: target, isToday: target === today, sales, methods: completeMethodTotals(methods), topByUnits, topByRevenue, lowStock };
   }
 
+  /**
+   * The panel's charts (D-045) for `day` alone or the seven days ending on it.
+   * Under the threshold of real invoices they carry the demonstration series.
+   */
+  async charts(day: string, range: ChartRange): Promise<SalesCharts> {
+    const window = range === "week" ? weekWindow(day) : shopDayWindow(day);
+    const reader = this.reader;
+    const [hours, top, names] = await Promise.all([
+      reader.hourlySales(window),
+      reader.topProducts(window, "units", CHART_TOP_LIMIT),
+      this.deps.demoProductNames(),
+    ]);
+    return resolveCharts(range, { hours, products: top.map((p) => ({ name: p.name, units: p.units })) }, names);
+  }
+
   /** PROCESSING operations with an expired lease, waiting for an administrator. */
   async staleOperations(): Promise<StaleOperation[]> {
     return this.reader.staleOperations(STALE_LIST_LIMIT);
@@ -96,6 +114,12 @@ export class DashboardService {
     if (code !== "INTERRUPTED" || !after) throw alreadyClosed(after?.state ?? op.state);
     return { operationId, state: "FAILED", code: "INTERRUPTED", generation: after.generation, message: INTERRUPT_MESSAGE };
   }
+}
+
+/** The seven shop days ending on `day`, both ends included; Ecuador days are a fixed 24 h (no DST). */
+function weekWindow(day: string): { fromMs: number; toMs: number } {
+  const { fromMs, toMs } = shopDayWindow(day);
+  return { fromMs: fromMs - 6 * 24 * 60 * 60 * 1000, toMs };
 }
 
 /** 409 for an operation that is no longer PROCESSING. */

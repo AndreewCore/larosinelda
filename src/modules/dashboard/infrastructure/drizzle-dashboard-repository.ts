@@ -1,7 +1,9 @@
 import { sql } from "drizzle-orm";
 import { DB_NOW_MS } from "@/db/schema/_columns";
 import type { DashboardRepository, DayWindow, StaleOperation } from "@/modules/dashboard/application/ports";
+import type { HourBucket } from "@/modules/dashboard/domain/charts";
 import type { MethodTotal, PaymentMethodKey, TopProduct } from "@/modules/dashboard/domain/metrics";
+import { SHOP_UTC_OFFSET_MS } from "@/shared/domain/shop-calendar";
 import type { DbExecutor } from "@/shared/db/client";
 
 /**
@@ -62,6 +64,16 @@ export class DrizzleDashboardRepository implements DashboardRepository {
       JOIN sale_items x ON x.id = r.lastItemId
       ORDER BY ${order}`);
     return rows.map((r) => ({ ...r, productId: Number(r.productId), units: Number(r.units), revenueCents: Number(r.revenueCents) }));
+  }
+
+  async hourlySales({ fromMs, toMs }: DayWindow): Promise<HourBucket[]> {
+    // Ecuador has a fixed offset (no DST), so the local hour is plain integer arithmetic on created_at.
+    const rows = await this.db.all<HourBucket>(sql`
+      SELECT ((created_at + ${SHOP_UTC_OFFSET_MS}) / 3600000) % 24 AS hour, count(*) AS salesCount, sum(total_cents) AS totalCents
+      FROM sales
+      WHERE status = 'COMPLETED' AND created_at >= ${fromMs} AND created_at < ${toMs}
+      GROUP BY hour`);
+    return rows.map((r) => ({ hour: Number(r.hour), salesCount: Number(r.salesCount), totalCents: Number(r.totalCents) }));
   }
 
   async staleOperations(limit: number): Promise<StaleOperation[]> {
