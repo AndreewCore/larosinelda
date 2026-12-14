@@ -12,10 +12,12 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 import { createClient } from "@libsql/client";
 import { chromium, type Browser, type Page } from "@playwright/test";
-import { drizzle } from "drizzle-orm/libsql";
 import { migrate } from "drizzle-orm/libsql/migrator";
 import sharp from "sharp";
+import { fileSeedAssets, runSeed } from "@/db/seed";
 import { ScryptPasswordHasher } from "@/modules/auth/infrastructure/scrypt-password-hasher";
+import { createDatabase } from "@/shared/db/client";
+import { LocalDevStorage } from "@/shared/images/adapters";
 
 const SOURCE_DB = process.env.MOCKUP_SOURCE_DB ?? "data/f114.db";
 const MOCKUP_DB = "data/mockups.db";
@@ -36,15 +38,22 @@ const VIEWPORT: Record<Device, { width: number; height: number; mobile: boolean 
   phone: { width: 390, height: 844, mobile: true },
 };
 
-/** Fresh copy of the demo database with every migration applied. */
+/**
+ * Fresh copy of the demo database with every migration and the current seed
+ * applied, so the copy carries today's shop data (hours, retired products)
+ * even when the source file predates them.
+ */
 async function prepareDatabase() {
   rmSync(MOCKUP_DB, { force: true });
   const source = createClient({ url: `file:${SOURCE_DB}` });
   await source.execute(`VACUUM INTO '${MOCKUP_DB}'`);
   source.close();
-  const client = createClient({ url: `file:${MOCKUP_DB}` });
-  await migrate(drizzle(client), { migrationsFolder: "drizzle" });
+  const database = createDatabase({ url: `file:${MOCKUP_DB}` });
+  const client = database.client;
+  await migrate(database.db, { migrationsFolder: "drizzle" });
   const hasher = new ScryptPasswordHasher();
+  // Local images only: the mockups never write to a real Blob store.
+  await runSeed(database, { admin: ADMIN, cashier: CASHIER }, hasher, { images: new LocalDevStorage(), assets: fileSeedAssets("assets/images") });
   for (const who of [ADMIN, CASHIER]) {
     await client.execute({ sql: "UPDATE users SET password_hash = ?, must_change_password = 0, active = 1 WHERE email = ?", args: [await hasher.hash(who.password), who.email] });
   }
