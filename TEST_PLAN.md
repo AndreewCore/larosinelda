@@ -639,3 +639,9 @@ Fase 9: suites 1, 8, 9, 12, 13 y 15 contra una BD Turso de desarrollo; smoke en 
 | 2026-12-13 | 11.4 (revisión) | `pnpm build` | ✅ exit 0 |
 | 2026-12-13 | 11.4 (revisión) | `home.spec` (colores de D-041) con `--repeat-each=10` | ✅ 20/20 (escritorio y Pixel 7) |
 | 2026-12-13 | 11.4 (revisión) | `pnpm e2e` (`E2E_PORT=3202`, con build) | ✅ 176/176 + 28 omitidas (nuevo: el cajero en `/admin` sin enlaces del panel, a 1440, 1280, 1024, 768 y Pixel 7, y el administrador con sus 8). La ejecución anterior falló 1 prueba, `vibe.spec` del cajón del personal en Pixel 7, por la propia prueba: pulsaba el ☰ del fallback antes de que llegaran los enlaces por streaming. Se corrigió con `staffNavSettled`, como ya se hacía en `/pos`, y pasa 10/10 (D-042) |
+| 2026-12-13 | 11.5 | `pnpm lint` / `pnpm typecheck` | ✅ exit 0 / exit 0 |
+| 2026-12-13 | 11.5 | `pnpm test` | ✅ 849/849 (30 archivos; nuevo: `users.test.ts`) |
+| 2026-12-13 | 11.5 | `pnpm test:int` | ✅ 392/392 (19 archivos; nuevo: `users.test.ts` y el bloque de la 0008 en `migrations.test.ts`) |
+| 2026-12-13 | 11.5 | `pnpm build` | ✅ exit 0; 0 apariciones de «unexpected error», `HANGING_PROMISE` y «unstable value» |
+| 2026-12-13 | 11.5 | `pnpm e2e` (`E2E_PORT=3202`, con build) | ✅ 190/190 + 28 omitidas (nuevo: `users.spec`, 7 pruebas en escritorio y Pixel 7). La primera ejecución de `users.spec` falló por axe (`label-content-name-mismatch`: el nombre accesible del botón «Restablecer contraseña» no contenía su texto visible), corregido antes de las dos ejecuciones completas, ambas en verde. Capturas a 1440, 1024 y Pixel 7 de `/admin/usuarios`, la temporal mostrada, «Elige tu contraseña» y «Mi cuenta» (administrador y cajero), revisadas |
+| 2026-12-13 | 11.5 | Ensayo de la 0008 | ✅ sobre copias locales de `data/e2e.db` y `data/f114.db` (nunca Turso); detalle en D-043 |
