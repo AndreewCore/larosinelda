@@ -27,7 +27,8 @@
     "seed:prod": "node --env-file-if-exists=.env.production.local --import tsx scripts/prod.ts seed",
     "check": "pnpm lint && pnpm typecheck && pnpm test:all",
     "prepare-images": "tsx scripts/prepare-images.ts",
-    "upload:brand-font": "node --env-file-if-exists=.env.production.local --import tsx scripts/upload-brand-font.ts"
+    "upload:brand-font": "node --env-file-if-exists=.env.production.local --import tsx scripts/upload-brand-font.ts",
+    "screenshots": "tsx scripts/screenshots.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",
